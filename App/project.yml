@@ -25,8 +25,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.d0d0d9.Luce
         PRODUCT_NAME: Luce
-        MARKETING_VERSION: "0.1.1"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.1.2"
+        CURRENT_PROJECT_VERSION: "3"
         # 只做 Apple 芯片版 (自编的 FFmpeg 等只有 arm64)
         ARCHS: arm64
         SWIFT_EMIT_LOC_STRINGS: YES
