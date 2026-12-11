@@ -85,8 +85,11 @@ final class PlaybackEngine {
     private var audioShift = CMTime.zero   // 音频延迟: 正值 = 声音晚于画面
     private var stopped = false
     private var starved = false         // 暂时没有数据可给: 已停止渲染器的"要数据"回调 (否则它会不停回调, 空转占满 CPU)
-    private(set) var videoEnqueued = 0
-    private(set) var audioEnqueued = 0
+    // Counted on the engine queue, read by the info panel on the main thread: behind a lock
+    private let countLock = NSLock()
+    private var _videoEnqueued = 0, _audioEnqueued = 0
+    var videoEnqueued: Int { countLock.withLock { _videoEnqueued } }
+    var audioEnqueued: Int { countLock.withLock { _audioEnqueued } }
 
     // 主线程状态
     private(set) var playing = true
@@ -377,7 +380,7 @@ final class PlaybackEngine {
                 let sb = pendingVideo.removeFirst()
                 videoRenderer.enqueue(sb)
                 promiseUpcomingTimes(after: sb)
-                videoEnqueued += 1
+                countLock.withLock { _videoEnqueued += 1 }
                 let t = CMSampleBufferGetPresentationTimeStamp(sb)
                 if t.isValid && (!videoBufferedUntil.isValid || t > videoBufferedUntil) { videoBufferedUntil = t }
             }
@@ -386,7 +389,7 @@ final class PlaybackEngine {
                     var sb = pendingAudio.removeFirst()
                     if audioShift != .zero, let shifted = Self.shifted(sb, by: audioShift) { sb = shifted }
                     a.enqueue(sb)
-                    audioEnqueued += 1
+                    countLock.withLock { _audioEnqueued += 1 }
                     audioBufferedUntil = CMSampleBufferGetPresentationTimeStamp(sb) + CMSampleBufferGetDuration(sb)
                 }
             }

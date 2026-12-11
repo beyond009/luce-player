@@ -208,7 +208,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.setVolume(volume)
         playerView.pipAvailable = !d.audioOnly
         window?.representedURL = url.isFileURL ? url : nil
-        if url.isFileURL { NSDocumentController.shared.noteNewRecentDocumentURL(url) } else { URLHistory.add(url) }
+        if isScriptedRun {}   // test scripts leave no trace in Recent
+        else if url.isFileURL { NSDocumentController.shared.noteNewRecentDocumentURL(url) } else { URLHistory.add(url) }
         fitWindow(to: frameSize)
         playerView.hasMedia = true
         nowPlaying.didOpen(url: url, demuxer: d)
@@ -478,7 +479,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     private func selectExternal(_ k: Int) {
         guard externalSubs.indices.contains(k) else { return }
-        if demuxer?.subtitle != nil { engine?.selectSubtitle(-1) }
+        if demuxer?.selection.subtitleIndex != nil { engine?.selectSubtitle(-1) }
         activeExternal = k
         refreshSubtitles(force: true)
         playerView.showToast(String(localized: "字幕: \(externalSubs[k].name)"))
@@ -514,7 +515,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     @objc func cycleAudio(_ sender: Any?) {
         guard let d = demuxer, !d.audioTracks.isEmpty else { return }
-        let cur = d.audioTracks.firstIndex { $0.index == d.audio?.index } ?? -1
+        let cur = d.audioTracks.firstIndex { $0.index == d.selection.audioIndex } ?? -1
         let t = d.audioTracks[(cur + 1) % d.audioTracks.count]
         selectAudio(t.index)
     }
@@ -526,7 +527,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         guard n + m > 0 else { return }
         var cur = n + m   // 关闭
         if let k = activeExternal { cur = n + k }
-        else if let k = d.subtitleTracks.firstIndex(where: { $0.index == d.subtitle?.index }) { cur = k }
+        else if let k = d.subtitleTracks.firstIndex(where: { $0.index == d.selection.subtitleIndex }) { cur = k }
         let next = (cur + 1) % (n + m + 1)
         if next < n { selectSubtitle(d.subtitleTracks[next].index) }
         else if next < n + m { selectExternal(next - n) }
@@ -564,7 +565,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             let it = NSMenuItem(title: t.label, action: #selector(audioItemChosen(_:)), keyEquivalent: "")
             it.target = self
             it.tag = Int(t.index)
-            it.state = t.index == d.audio?.index ? .on : .off
+            it.state = t.index == d.selection.audioIndex ? .on : .off
             m.addItem(it)
         }
         return m
@@ -579,14 +580,14 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         let off = NSMenuItem(title: String(localized: "关闭"), action: #selector(subtitleItemChosen(_:)), keyEquivalent: "")
         off.target = self
         off.tag = -1
-        off.state = d.subtitle == nil && activeExternal == nil ? .on : .off
+        off.state = d.selection.subtitleIndex == nil && activeExternal == nil ? .on : .off
         m.addItem(off)
         if !d.subtitleTracks.isEmpty || !externalSubs.isEmpty { m.addItem(.separator()) }
         for t in d.subtitleTracks {
             let it = NSMenuItem(title: t.label, action: #selector(subtitleItemChosen(_:)), keyEquivalent: "")
             it.target = self
             it.tag = Int(t.index)
-            it.state = activeExternal == nil && t.index == d.subtitle?.index ? .on : .off
+            it.state = activeExternal == nil && t.index == d.selection.subtitleIndex ? .on : .off
             m.addItem(it)
         }
         for (k, x) in externalSubs.enumerated() {
@@ -723,12 +724,13 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         var dv = i.dovi?.label ?? String(localized: "无")
         if !i.doviNote.isEmpty { dv += String(localized: " (\(i.doviNote), RPU 已转 \(d.rpuConverted) 失败 \(d.rpuFailed))") }
         var audio = d.audioTracks.isEmpty ? String(localized: "无音轨") : String(localized: "关闭")
-        if let a = d.audio { audio = a.label }
+        let sel = d.selection
+        if let a = sel.audioLabel { audio = a }
         if let ar = e.audioRenderer, ar.status == .failed { audio += String(localized: "  失败: \(ar.error?.localizedDescription ?? "?")") }
         var sub = d.subtitleTracks.isEmpty && externalSubs.isEmpty ? String(localized: "无字幕轨") : String(localized: "关闭")
         if let k = activeExternal { sub = externalSubs[k].name + String(localized: " (\(externalSubs[k].events.count) 条)") }
-        if let s = d.subtitle, let t = d.subtitleTracks.first(where: { $0.index == s.index }) {
-            sub = t.label + (s.isBitmap ? String(localized: " (图形)") : String(localized: " (文本)"))
+        if let si = sel.subtitleIndex, let t = d.subtitleTracks.first(where: { $0.index == si }) {
+            sub = t.label + (sel.subtitleIsBitmap ? String(localized: " (图形)") : String(localized: " (文本)"))
         }
         let videoLine = d.audioOnly ? String(localized: "纯音频") + (d.coverArt != nil ? String(localized: " (带封面)") : "")
             : String(localized: "\(i.codec.uppercased())  \(i.width)×\(i.height)  \(String(format: "%.3g", i.fps)) fps  标签 \(i.tag)")
@@ -779,8 +781,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         var want: String?
         if let k = activeExternal {
             if externalSubs[k].assData != nil { want = "file:\(externalSubs[k].url.path)" }
-        } else if let sd = demuxer?.subtitle, sd.isASS {
-            want = "stream:\(sd.index)"
+        } else if let sel = demuxer?.selection, let si = sel.subtitleIndex, sel.subtitleIsASS {
+            want = "stream:\(si)"
         }
         guard let want else { return nil }
         if ass == nil { ass = AssRenderer(fonts: demuxer?.fonts ?? []) }
@@ -788,10 +790,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if a.source != want {
             if let k = activeExternal, let data = externalSubs[k].assData {
                 a.setTrack(file: data, source: want)
-            } else if let sd = demuxer?.subtitle {
-                a.setTrack(header: sd.header, source: want)
+            } else if let sel = demuxer?.selection, let si = sel.subtitleIndex {
+                a.setTrack(header: sel.subtitleHeader, source: want)
                 // 已经收到的事件补进去
-                for ev in subEvents where ev.stream == sd.index {
+                for ev in subEvents where ev.stream == si {
                     for l in ev.assLines { a.add(line: l, start: ev.start, end: ev.end) }
                 }
             }

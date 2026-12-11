@@ -6,6 +6,9 @@
 
 import AppKit
 
+/// Started by a test script (--seconds / --seek-test / --do): leave no trace in the user's Recent list or resume positions
+var isScriptedRun = false
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var player: PlayerWindowController!
     private var library: LibraryWindowController!
@@ -19,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var libraryRematchApply: [String] = []
     private var pendingURLs: [URL] = []
     private var launched = false
+    private var forgetRecents: String?
 
     // 命令行参数
     private var argPath: String?
@@ -38,8 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         while !args.isEmpty {
             let a = args.removeFirst()
             switch a {
-            case "--seconds": quitAfter = Double(args.removeFirst())
+            case "--seconds": quitAfter = Double(args.removeFirst()); isScriptedRun = true
+            case "--forget-recents":   // maintenance: drop Recent / resume entries whose path contains this text, then quit
+                forgetRecents = args.removeFirst()
             case "--seek-test":
+                isScriptedRun = true
                 let p = args.removeFirst().split(separator: ":").compactMap { Double($0) }
                 if p.count == 2 { seekTest = (p[0], p[1]) }
             case "--no-passthrough": allowPassthrough = false
@@ -63,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "--library-rematch-apply":   // 测试用: "片名=搜索词[@年份]" 改配成搜到的第一个; "片名=" 取消匹配
                 libraryRematchApply.append(args.removeFirst())
             case "--do":   // 测试用: --do 动作@秒数, 例如 --do speedUp@2 (动作名即菜单动作的方法名)
+                isScriptedRun = true
                 let p = args.removeFirst().split(separator: "@")
                 if p.count == 2, let t = Double(p[1]) { actions.append((String(p[0]), t)) }
             default:
@@ -73,6 +81,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if let pattern = forgetRecents {
+            let keep = NSDocumentController.shared.recentDocumentURLs.filter { !$0.path.contains(pattern) }
+            NSDocumentController.shared.clearRecentDocuments(nil)
+            ResumeStore.forget(matching: pattern)
+            // Also bring back files that have a saved position (they may have been pushed out of the short Recent list)
+            let saved = ResumeStore.savedFiles().filter { u in !keep.contains { $0.path == u.path } }
+            for u in saved + keep.reversed() { NSDocumentController.shared.noteNewRecentDocumentURL(u) }   // oldest first keeps the order
+            print("[forget-recents] kept \(keep.count), restored \(saved.count) recent files")
+            NSApp.terminate(nil)
+            return
+        }
         NSApp.mainMenu = buildMenu()
         player = PlayerWindowController()
         PlayerTarget.shared.player = player
@@ -94,6 +113,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 打开了文件就直接播放, 否则显示片库
         if let url = pendingURLs.first { openURL(url) } else { showLibraryAtLaunch = true }
         if showLibraryAtLaunch { library.showAndRefresh() }
+        if let err = LibraryStore.shared.recoveredFromError {
+            // The library database was damaged: a fresh one was started, the old file kept next to it
+            let a = NSAlert()
+            a.messageText = String(localized: "片库数据库已损坏，已新建片库")
+            a.informativeText = String(localized: "原来的文件已保留为 library.sqlite.broken-*，位于“应用程序支持/Luce”文件夹。需要重新添加片库文件夹。") + "\n\n" + err
+            a.runModal()
+        }
         for p in libraryAdd { LibraryScanner.shared.addFolder(URL(fileURLWithPath: p)) }
         for (addr, user) in serverAdd {
             let model = library.model

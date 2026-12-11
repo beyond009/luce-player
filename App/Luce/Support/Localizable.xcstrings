@@ -7590,6 +7590,50 @@
           }
         }
       }
+    },
+    "片库数据库已损坏，已新建片库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library database was damaged, so a new library was created"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "片库数据库已损坏，已新建片库"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "片庫資料庫已損毀，已建立新片庫"
+          }
+        }
+      }
+    },
+    "原来的文件已保留为 library.sqlite.broken-*，位于“应用程序支持/Luce”文件夹。需要重新添加片库文件夹。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The old file was kept as library.sqlite.broken-* in the Application Support/Luce folder. You need to add your library folders again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原来的文件已保留为 library.sqlite.broken-*，位于“应用程序支持/Luce”文件夹。需要重新添加片库文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原來的檔案已保留為 library.sqlite.broken-*，位於「應用程式支援/Luce」資料夾。需要重新加入片庫資料夾。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

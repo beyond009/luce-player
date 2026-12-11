@@ -33,6 +33,7 @@ enum ResumeStore {
 
     /// 播到快结束 (最后 30 秒) 或刚开始 (前 10 秒) 时不记录。片库里的文件同时更新片库的观看记录
     static func save(_ t: Double, duration: Double, for url: URL) {
+        if isScriptedRun { return }
         if url.isFileURL { LibraryStore.shared.recordProgress(path: url.path, position: t, duration: duration) }
         else if RemotePlayback.shared.save(url: url, position: t, duration: duration) { return }   // Jellyfin / Emby: 记在片库和服务器上
         var d = (UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]]) ?? [:]
@@ -47,5 +48,23 @@ enum ResumeStore {
             for (k, _) in old { d.removeValue(forKey: k) }
         }
         UserDefaults.standard.set(d, forKey: key)
+    }
+
+    /// Drop saved positions whose key (path or address) contains the text (used by --forget-recents)
+    static func forget(matching text: String) {
+        var d = (UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]]) ?? [:]
+        for k in d.keys where k.contains(text) { d.removeValue(forKey: k) }
+        UserDefaults.standard.set(d, forKey: key)
+    }
+
+    /// Local files with a saved position that still exist, oldest first (used by --forget-recents to rebuild Recent)
+    static func savedFiles() -> [URL] {
+        let d = (UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]]) ?? [:]
+        return d.compactMap { k, v -> (URL, Double)? in
+            guard k.hasPrefix("/"), let bar = k.lastIndex(of: "|") else { return nil }
+            let path = String(k[..<bar])
+            guard FileManager.default.fileExists(atPath: path) else { return nil }
+            return (URL(fileURLWithPath: path), v["at"] ?? 0)
+        }.sorted { $0.1 < $1.1 }.map(\.0)
     }
 }

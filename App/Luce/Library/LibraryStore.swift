@@ -87,9 +87,33 @@ struct MediaItem: Identifiable, Equatable {
 
 final class LibraryStore {
     static let shared: LibraryStore = {
-        do { return try LibraryStore(directory: LibraryStore.defaultDirectory) }
-        catch { fatalError("片库数据库打不开: \(error)") }
+        let dir = LibraryStore.defaultDirectory
+        do { return try LibraryStore(directory: dir) } catch {
+            // A damaged database must not crash the app on every launch: keep the file as a backup and start a fresh library
+            NSLog("[library] cannot open database: \(error)")
+            let fm = FileManager.default
+            let stamp = Int(Date().timeIntervalSince1970)
+            for suffix in ["", "-wal", "-shm"] {
+                let f = dir.appendingPathComponent("library.sqlite" + suffix)
+                if fm.fileExists(atPath: f.path) {
+                    try? fm.moveItem(at: f, to: dir.appendingPathComponent("library.sqlite\(suffix).broken-\(stamp)"))
+                }
+            }
+            if let s = try? LibraryStore(directory: dir) {
+                s.recoveredFromError = "\(error)"
+                return s
+            }
+            // Directory not writable either: run with a throwaway library in the temporary folder
+            let tmp = fm.temporaryDirectory.appendingPathComponent("Luce-library-\(stamp)", isDirectory: true)
+            do {
+                let s = try LibraryStore(directory: tmp)
+                s.recoveredFromError = "\(error)"
+                return s
+            } catch { fatalError("Library database unavailable: \(error)") }
+        }
     }()
+    /// Set when the library database could not be opened at launch and a fresh one was started (the old file is kept as library.sqlite.broken-*)
+    private(set) var recoveredFromError: String?
 
     /// 测试时用环境变量 LUCE_LIBRARY_DIR 指到别的目录, 不碰真正的片库
     static var defaultDirectory: URL {

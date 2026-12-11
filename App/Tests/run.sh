@@ -1,8 +1,26 @@
 #!/bin/zsh
-# Compile and run the library's pure-logic tests (no Xcode project needed). Usage: App/Tests/run.sh
+# Compile and run the headless tests (no Xcode project, no window). Usage: App/Tests/run.sh
+#   NameParserTests  library file-name parsing (pure Swift)
+#   EngineTests      real engine code against FFmpeg (needs deps/prefix from scripts/build_deps.sh;
+#                    cases needing media in testsuite/ are skipped when it is missing)
 set -e
 cd "${0:A:h}/.."
 T=$(mktemp -d)
-cp Tests/NameParserTests.swift $T/main.swift
-swiftc -O Luce/Library/NameParser.swift $T/main.swift -o $T/npt
-$T/npt
+trap 'rm -rf $T' EXIT
+fail=0
+
+mkdir $T/np && cp Tests/NameParserTests.swift $T/np/main.swift
+swiftc -O Luce/Library/NameParser.swift $T/np/main.swift -o $T/npt
+$T/npt || fail=1
+
+DEPS=../deps/prefix
+if [[ -d $DEPS/lib ]]; then
+  mkdir $T/eng && cp Tests/EngineTests.swift $T/eng/main.swift
+  swiftc -O -import-objc-header Luce/Support/Bridging-Header.h -I $DEPS/include -L $DEPS/lib \
+    -lavformat -lavcodec -lavutil -lswresample -lswscale -ldovi -lass -Xlinker -rpath -Xlinker ${DEPS:A}/lib \
+    Luce/Engine/*.swift Luce/UI/Prefs.swift $T/eng/main.swift -o $T/engt
+  $T/engt ../testsuite || fail=1
+else
+  echo "skip EngineTests: build the dependencies first (scripts/build_deps.sh)"
+fi
+exit $fail

@@ -540,6 +540,7 @@ final class Demuxer {
             audio = AudioDecoder(stream: st, index: index, passthroughAllowed: preferPassthrough)
         }
         updateDiscard()
+        publishSelection()
     }
 
     /// 切换字幕轨 (-1 关闭)
@@ -550,6 +551,31 @@ final class Demuxer {
                                        videoSize: CGSize(width: info.width, height: info.height))
         }
         updateDiscard()
+        publishSelection()
+    }
+
+    // MARK: Selected tracks, for the main thread
+    // `audio` and `subtitle` belong to the reading thread (track switches run there and replace them).
+    // The UI reads this snapshot instead: reading the decoders themselves from the main thread races with a switch.
+    struct TrackSelection {
+        var audioIndex: Int32?
+        var audioLabel: String?
+        var subtitleIndex: Int32?
+        var subtitleIsASS = false
+        var subtitleIsBitmap = false
+        var subtitleHeader = Data()
+    }
+    private let selectionLock = NSLock()
+    private var _selection = TrackSelection()
+    var selection: TrackSelection {
+        selectionLock.lock(); defer { selectionLock.unlock() }
+        return _selection
+    }
+    private func publishSelection() {
+        let s = TrackSelection(audioIndex: audio?.index, audioLabel: audio?.label, subtitleIndex: subtitle?.index,
+                               subtitleIsASS: subtitle?.isASS ?? false, subtitleIsBitmap: subtitle?.isBitmap ?? false,
+                               subtitleHeader: subtitle?.header ?? Data())
+        selectionLock.lock(); _selection = s; selectionLock.unlock()
     }
 
     /// 只读需要的流
@@ -599,33 +625,49 @@ final class Demuxer {
     }
 
     /// 没有关键帧索引的格式 (TS / M2TS / MPEG-PS) 按时间戳跳转会落在任意帧上, 从非关键帧开始解码画面是坏的。
-    /// 跳过去之后往下读到第一个视频关键帧: 关键帧不晚于 t 就从它开始; 晚于 t (中间那段没有关键帧)
-    /// 就往前多退一些再跳 (2、4、8… 秒)。读到的音频 / 字幕包留着, 早于 t 的之后照常被 skipUntil 丢掉。
+    /// 跳过去之后往下读到第一个视频关键帧: 关键帧不晚于 t 就从它开始; 晚于 t 或一直没有 (中间那段没有关键帧)
+    /// 就往前多退一些再跳 (2、4、8… 32 秒, 最后退到文件开头)。读到的音频 / 字幕包留着, 早于 t 的之后照常被 skipUntil 丢掉。
     /// MKV / MP4 本来就落在关键帧上, 第一个视频包就是关键帧, 只多读一两个包。
     private func seekToKeyframe(_ t: Double) {
         let st = fmt!.pointee.streams[Int(streamIndex)]!
         let tb = st.pointee.time_base
-        var back = 0.0
-        for _ in 0..<6 {
-            clearReplay()
-            av_seek_frame(fmt, -1, Int64((t - back) * Double(AV_TIME_BASE)), AVSEEK_FLAG_BACKWARD)
-            var keyAt: Double?
-            for _ in 0..<20000 {
-                guard let p = av_packet_alloc() else { break }
-                if av_read_frame(fmt, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); break }
-                if p.pointee.stream_index != streamIndex { replay.append(p); continue }
-                if p.pointee.flags & AV_PKT_FLAG_KEY == 0 {   // 关键帧之前的视频包: 解不出来, 丢掉
+        /// Read on to the first video keyframe; earlier non-video packets go to the replay queue. Returns its time, nil if none
+        func scanToKeyframe(limit: Int) -> Double? {
+            for _ in 0..<limit {
+                guard let p = av_packet_alloc() else { return nil }
+                if av_read_frame(fmt, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); return nil }
+                if p.pointee.stream_index != streamIndex {
+                    // Keep only the most recent non-video packets (anything far before t is dropped later anyway)
+                    replay.append(p)
+                    if replay.count > 4000 { var q: UnsafeMutablePointer<AVPacket>? = replay.removeFirst(); av_packet_free(&q) }
+                    continue
+                }
+                if p.pointee.flags & AV_PKT_FLAG_KEY == 0 {   // video before the keyframe cannot be decoded: drop it
                     var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); continue
                 }
-                let ts = p.pointee.pts != AV_NOPTS ? p.pointee.pts : p.pointee.dts
-                keyAt = ts == AV_NOPTS ? t : Double(ts) * av_q2d(tb)
                 replay.append(p)
-                break
+                let ts = p.pointee.pts != AV_NOPTS ? p.pointee.pts : p.pointee.dts
+                return ts == AV_NOPTS ? t : Double(ts) * av_q2d(tb)
             }
-            // 找到了不晚于 t 的关键帧, 或者已经退到开头 / 退得够多了: 就从这里开始
-            guard let k = keyAt else { return }
-            if k <= t + 0.001 || t - back <= videoStart || back >= 30 { return }
-            back = back == 0 ? 2 : back * 2
+            return nil
+        }
+        // Step back further and further until a keyframe at or before t turns up (2, 4 … 32 s), then from the start.
+        // Files whose keyframes are far apart (broadcast recordings; some have one only at the very start) must still
+        // show a picture after a seek instead of none at all.
+        for back in [0.0, 2, 4, 8, 16, 32] where t - back > videoStart {
+            clearReplay()
+            av_seek_frame(fmt, -1, Int64((t - back) * Double(AV_TIME_BASE)), AVSEEK_FLAG_BACKWARD)
+            if let k = scanToKeyframe(limit: 20_000), k <= t + 0.001 { return }
+        }
+        // From the start. Timestamp seeking in TS is approximate and can land just past the first keyframe,
+        // so if that finds nothing, go to byte 0 where formats without an index allow it
+        clearReplay()
+        av_seek_frame(fmt, -1, Int64(videoStart * Double(AV_TIME_BASE)), AVSEEK_FLAG_BACKWARD)
+        if scanToKeyframe(limit: 200_000) != nil { return }
+        if let f = fmt?.pointee.iformat, f.pointee.flags & AVFMT_NO_BYTE_SEEK == 0 {
+            clearReplay()
+            av_seek_frame(fmt, -1, 0, AVSEEK_FLAG_BYTE)
+            _ = scanToKeyframe(limit: 200_000)
         }
     }
 
