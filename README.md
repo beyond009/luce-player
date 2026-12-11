@@ -185,13 +185,13 @@ Code layout, test media generators and the regression scripts are described in [
 <details>
 <summary><b>How do I get posters in the library?</b></summary>
 
-The library fetches posters and descriptions from [TMDB](https://www.themoviedb.org/). Get a free API read-access token and paste it into **Settings → Library**. Without a token the library still works and uses frame grabs as covers. If you build from source you can also put the token in `App/Luce/Support/TMDBKey.swift` (git-ignored), using `TMDBKey.example.swift.txt` as the template.
+The library fetches posters and descriptions from [TMDB](https://www.themoviedb.org/). The release builds on the [Releases](https://github.com/beyond009/luce-player/releases) page include a TMDB key, so this works out of the box. To use your own key instead, paste a free API read-access token into **Settings → Library**. If you build from source, the repository has no key: enter one in Settings, or put it in `App/Luce/Support/TMDBKey.swift` (git-ignored), using `TMDBKey.example.swift.txt` as the template. Without any key the library still works and uses frame grabs as covers.
 </details>
 
 <details>
 <summary><b>Does Luce connect to the internet?</b></summary>
 
-Only to what you point it at: the files and servers you open, Jellyfin/Emby servers you add, and TMDB once you have entered a token. There is no telemetry and no update check.
+Only to what you point it at: the files and servers you open, Jellyfin/Emby servers you add, and TMDB (for library metadata). There is no telemetry and no update check.
 </details>
 
 <details>

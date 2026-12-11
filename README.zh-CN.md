@@ -185,13 +185,13 @@ open App/build/Build/Products/Release/Luce.app
 <details>
 <summary><b>片库怎么显示海报？</b></summary>
 
-片库的海报和简介来自 [TMDB](https://www.themoviedb.org/)。免费申请一个 API 读取令牌（Read Access Token），填到 **设置 → 片库** 里即可。不填令牌片库也能用，封面会用视频截图代替。自己编译的话，也可以参照 `TMDBKey.example.swift.txt` 写进 `App/Luce/Support/TMDBKey.swift`（这个文件不会提交到 git）。
+片库的海报和简介来自 [TMDB](https://www.themoviedb.org/)。[Releases](https://github.com/beyond009/luce-player/releases) 页面上的发布版已经自带 TMDB 令牌，下载就能用。想换成自己的令牌，可以免费申请一个 API 读取令牌（Read Access Token），填到 **设置 → 片库** 里。从源码编译的版本不带令牌，需要在设置里填，或者参照 `TMDBKey.example.swift.txt` 写进 `App/Luce/Support/TMDBKey.swift`（这个文件不会提交到 git）。完全没有令牌时片库也能用，封面会用视频截图代替。
 </details>
 
 <details>
 <summary><b>Luce 会联网吗？</b></summary>
 
-只连接你指定的地方：你打开的文件和网络地址、你添加的 Jellyfin/Emby 服务器，以及填了令牌之后的 TMDB。没有数据统计，也不检查更新。
+只连接你指定的地方：你打开的文件和网络地址、你添加的 Jellyfin/Emby 服务器，以及 TMDB（获取片库信息）。没有数据统计，也不检查更新。
 </details>
 
 <details>
