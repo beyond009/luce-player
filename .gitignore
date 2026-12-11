@@ -14,8 +14,6 @@ xcuserdata/
 ffbuild/
 .shots
 # Compiled helper binaries (built from the .swift next to them)
-proto/PlayerProto
-scripts/avcheck
 scripts/winid
 scripts/winid_title
 scripts/winpick

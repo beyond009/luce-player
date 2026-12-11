@@ -2,7 +2,7 @@
 
 **一个免费、开源的 macOS 播放器，HDR 和杜比视界都能正确播放，包括 MKV 里的。**
 
-[English](README.md) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [许可证](LICENSE)
+[English](README.md) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [播放器对比](docs/comparison.md) · [许可证](LICENSE)
 
 Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSampleBufferDisplayLayer`）。硬件解码、HDR/EDR 映射和杜比视界处理都由 macOS 完成，效果和 QuickTime 一样。不同的是，QuickTime 打不开的 MKV、TS/M2TS、AVI、WebM 等格式，Luce 也能播。
 
@@ -18,7 +18,7 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
 | 能打开 MKV | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | 免费且开源 | ✅ | — | ❌ | ✅ | ✅ | ❌ |
 
-很多流媒体片源都是 Profile 5。如果播放器把它当普通视频解码，画面就会偏青绿色，看不到原本的颜色。测试方法和截图见 [docs/round1-results.md](docs/round1-results.md)。
+很多流媒体片源都是 Profile 5。如果播放器把它当普通视频解码，画面就会偏青绿色，看不到原本的颜色。测试方法和完整结果见 [docs/comparison.md](docs/comparison.md)（英文）。
 
 重活都交给了系统，所以 Luce 也很省电。播放 4K60 杜比视界时，整机功耗和 QuickTime 相当；播放器自身进程只占约 6% 的单核 CPU，Infuse 约 12%，IINA 约 40%。详见 [docs/performance.md](docs/performance.md)。
 
@@ -123,7 +123,7 @@ open App/build/Build/Products/Release/Luce.app
 | X / Z | 字幕延迟 ±0.1 秒 |
 | ⌥⌘P / ⌥⌘T | 画中画 / 窗口置顶 |
 
-更多细节见 [App/README.md](App/README.md)。
+开发说明（代码结构、测试参数、脚本）见 [docs/development.md](docs/development.md)（英文）。
 
 ## 工作原理
 
@@ -184,8 +184,7 @@ scripts/make_codecs.sh; scripts/make_p7.sh
 | `App/Luce/UI` | 播放窗口、控制条、设置、正在播放 |
 | `App/Luce/Library` | 片库、TMDB、Jellyfin/Emby、SQLite 存储 |
 | `scripts/` | 依赖编译、测试素材生成、测试脚本 |
-| `docs/` | 播放器对比、HDR 测试矩阵、格式支持、性能 |
-| `proto/` | 最早的命令行原型 |
+| `docs/` | 播放器对比、格式支持、性能、开发说明 |
 
 ## 参与贡献
 

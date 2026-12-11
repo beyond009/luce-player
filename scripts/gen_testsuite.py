@@ -16,7 +16,7 @@ DV Profile 5 / 7 和 HDR10+ 无法可靠合成，用 `import` 子命令从真实
   python3 gen_testsuite.py list
   python3 gen_testsuite.py probe FILE...
 
-详见 docs/hdr-test-matrix.md。
+合成的测试图案输出到 testsuite/, import 导入的真实样片片段输出到 testsuite/real/。
 """
 
 import argparse

@@ -2,7 +2,7 @@
 
 **A free, open-source video player for macOS that gets HDR and Dolby Vision right, MKV included.**
 
-[中文说明](README.zh-CN.md) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [License](LICENSE)
+[中文说明](README.zh-CN.md) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [Comparison](docs/comparison.md) · [License](LICENSE)
 
 Luce uses FFmpeg to open the file. The video then goes to Apple's own display pipeline (`AVSampleBufferDisplayLayer`), so macOS does the hardware decoding, HDR/EDR tone mapping and Dolby Vision processing, exactly as QuickTime does. The difference is that Luce also opens the files QuickTime won't: MKV, TS/M2TS, AVI, WebM and more.
 
@@ -18,7 +18,7 @@ On a Mac with an XDR display, today's free players get Dolby Vision in MKV wrong
 | Opens MKV | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Free & open source | ✅ | — | ❌ | ✅ | ✅ | ❌ |
 
-Profile 5 is common in streaming rips. A player that decodes it as ordinary video shows a teal cast instead of the real picture. Method and screenshots: [docs/round1-results.md](docs/round1-results.md).
+Profile 5 is common in streaming rips. A player that decodes it as ordinary video shows a teal cast instead of the real picture. Method and full results: [docs/comparison.md](docs/comparison.md).
 
 Because the system does the heavy lifting, Luce is also light. Playing 4K60 Dolby Vision, it draws the same whole-system power as QuickTime. Its own process uses about 6 % of one core, against roughly 12 % for Infuse and 40 % for IINA. See [docs/performance.md](docs/performance.md).
 
@@ -121,7 +121,7 @@ Open a file with ⌘O, by dragging it onto the window or Dock icon, or with Find
 | X / Z | Subtitle delay ±0.1 s |
 | ⌥⌘P / ⌥⌘T | Picture in Picture / keep on top |
 
-More detail is in [App/README.md](App/README.md).
+Developer notes (code layout, test flags, scripts) are in [docs/development.md](docs/development.md).
 
 ## How it works
 
@@ -182,8 +182,7 @@ The player accepts `--do action@seconds`, `--info` and `--seconds N` for scripte
 | `App/Luce/UI` | Player window, controls, settings, Now Playing |
 | `App/Luce/Library` | Library, TMDB, Jellyfin/Emby, SQLite store |
 | `scripts/` | Dependency build, test-media generators, test harnesses |
-| `docs/` | Player comparison, HDR test matrix, formats, performance |
-| `proto/` | The original command-line proof of concept |
+| `docs/` | Player comparison, formats, performance, development notes |
 
 ## Contributing
 

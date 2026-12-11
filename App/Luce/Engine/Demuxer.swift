@@ -268,7 +268,7 @@ final class Demuxer {
                 p7Convert = true
                 dovi = DoViConfig(profile: 8, level: d.level, rpu: true, el: false, bl: true, compat: 1, mdCompression: 0)
             }
-            // P5 没有兼容的基础层, 必须用 dvh1, 否则系统会当普通 SDR 解码 (见 docs/round1-results.md)
+            // P5 没有兼容的基础层, 必须用 dvh1, 否则系统会当普通 SDR 解码 (见 docs/comparison.md)
             tag = (dovi?.profile == 5) ? "dvh1" : "hvc1"
         case AV_CODEC_ID_H264:
             codec = "h264"

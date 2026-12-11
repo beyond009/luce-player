@@ -1,0 +1,121 @@
+# Development notes
+
+For people working on Luce's code. To build and use the player, see the [README](../README.md).
+
+## Setup
+
+```sh
+brew install xcodegen meson ninja cargo-c pkg-config
+curl https://sh.rustup.rs -sSf | sh     # Rust, for libdovi (skip if cargo already works)
+App/build.sh                            # Release build; the first run also runs scripts/build_deps.sh
+cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
+```
+
+- `Luce.xcodeproj` is generated from `App/project.yml`. It is not version-controlled.
+- **Dependencies:** `scripts/build_deps.sh` builds FFmpeg 9.1 (LGPL, demux + decode only, no avfilter), dav1d, libass (CoreText, no fontconfig), FreeType, HarfBuzz, FriBidi and libdovi into `deps/prefix`.
+  - It targets macOS 14, and every install name is `@rpath/…`.
+  - `scripts/build_deps.sh ffmpeg` rebuilds just one library.
+  - Set `PROXY=http://host:port` to download through a proxy.
+- **Embedding:** the Xcode build phase runs `scripts/embed_deps.sh`, which copies the libraries into `Luce.app/Contents/Frameworks` and signs them ad hoc.
+- **TMDB:** the built-in token lives in `App/Luce/Support/TMDBKey.swift`, which is git-ignored. `App/build.sh` creates it from `TMDBKey.example.swift.txt` when it is missing. With an empty token, TMDB stays off until the user enters one in Settings → Library.
+
+## Code layout
+
+| File | What it does |
+|---|---|
+| `Engine/Demuxer.swift` | FFmpeg demuxing, choosing the decode path, building the system format description (HDR / Dolby Vision signalling), Annex-B (TS/M2TS) conversion, live P7 → 8.1 conversion |
+| `Engine/SoftwareVideoDecoder.swift` | Software fallback: FFmpeg / dav1d → NV12/P010 → system display layer, with colour and HDR info still attached |
+| `Engine/AudioDecoder.swift` | AC3/EAC3 passthrough, or FFmpeg decoding to multichannel PCM |
+| `Engine/SubtitleDecoder.swift`, `AssRenderer.swift` | Text and bitmap subtitles; ASS via libass |
+| `Engine/PlaybackEngine.swift` | Reader thread and read-ahead buffer, feeding, sync, stalls and buffering, reconnecting, seeking, track switching |
+| `Engine/NetSource.swift` | Network address parsing, FFmpeg network options, interruptible I/O, SMB mounting |
+| `Library/` | Library: `NameParser` (film/episode names), `SQLite` + `LibraryStore`, `LibraryScanner`, `Thumbnailer`, `TMDB`, `MediaServer` (Jellyfin/Emby), SwiftUI views |
+| `UI/` | Player window, controls, menus, settings (`Prefs.swift` holds the keys), Now Playing, resume, migration from the old HDRPlayer name |
+
+Library data lives in `~/Library/Application Support/Luce/library.sqlite`, with covers in `thumbs/`.
+
+## Decode paths
+
+| Format | Path |
+|---|---|
+| H.264 (8-bit), HEVC, AV1 (M3+) | System hardware decoding (MP4/MKV and TS/M2TS) |
+| H.264 10-bit, VP9, MPEG-2, VC-1, WMV, AV1 on M1/M2, … | FFmpeg software decoding → system display layer |
+
+Things macOS insists on:
+- **Profile 5:** the format description must use `dvh1` plus a `dvcC` box, with no colour tags. Tagged `hvc1`, it decodes as SDR with teal colours, and `hev1` is refused outright.
+- **Untagged colour:** files with no colour information are treated as BT.709 (HD) or BT.601 (SD).
+- **Seek timing:** right after `AVSampleBufferRenderSynchronizer.setRate(_:time:)`, `currentTime()` still returns the old time for a moment. The engine therefore reports the seek target instead.
+- **Network reads:** a command such as a seek interrupts a network read only after it has been blocked for 0.5 s. Aborting at once corrupts the Matroska demuxer's state.
+
+## Server quirks (Jellyfin / Emby)
+
+- **Auth:** Jellyfin 10.11+ accepts only the `Authorization` header with `ApiKey`. Emby accepts only `api_key`.
+- **Media sources:** Emby's media source ID differs from the item ID, so the stream URL carries no `MediaSourceId`.
+- **Resume points:** servers don't keep resume points for items shorter than 5 minutes (`MinResumeDurationSeconds`).
+- **Credentials:** only the access token is stored, never the password.
+
+## UI language
+
+- **Which language shows:** the UI follows the system language. Simplified and Traditional Chinese systems get Chinese; every other system gets English.
+- **Writing UI text:** Chinese is the source language. Write UI text as `String(localized: "中文…")`. SwiftUI `Text("…")` is localized automatically.
+- **Translations:** they live in `App/Luce/Support/Localizable.xcstrings`. Every key needs `en`, `zh-Hans` and `zh-Hant` values.
+- **Not localized:** logs, the title-parsing rules in `NameParser`, and values stored in the database or sent to servers.
+- **Menus:** they are identified by `NSMenu.identifier`, not by title.
+- **Testing English:** run the binary with `-AppleLanguages '(en)'`.
+
+## Testing
+
+Test media is generated, never committed (`testsuite/` is git-ignored):
+
+```sh
+python3 scripts/gen_testsuite.py        # HDR / DV test patterns; `import` cuts clips from real samples
+scripts/make_formats.sh                 # short codec / container / subtitle samples → testsuite/formats/
+scripts/make_codecs.sh                  # codec compatibility files → testsuite/codecs/
+scripts/make_p7.sh                      # Profile 7 FEL/MEL files (needs MKVToolNix and dovi_tool)
+scripts/make_library_fixture.sh         # a fake library with real-world file names (APFS clones)
+```
+
+Command-line flags for scripted runs:
+
+| Flag | Effect |
+|---|---|
+| `--seconds N` | Quit after N seconds |
+| `--info` | Show the info panel and print it on exit |
+| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2` |
+| `--sw` | Force software decoding |
+| `--library-section movies\|shows\|all` | Open the library on that section |
+| `--library-open NAME` | Open an item's detail page |
+| `--library-rematch NAME`, `--library-rematch-apply "NAME=query[@year]"` | Test manual TMDB matching |
+| `--library-play jellyfin:NAME` | Play a server item |
+
+The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary directory, so test runs never touch your real one.
+
+| Script | What it checks |
+|---|---|
+| `App/Tests/run.sh` | File-name parser unit tests (no Xcode needed) |
+| `scripts/regress.sh` | Runtime cases: codecs, Dolby Vision, subtitles, aspect ratio, PiP, auto-advance |
+| `scripts/format_sweep.sh` | Plays every format sample, saving a screenshot, the info panel and CPU |
+| `scripts/library_test.sh` | Library scanning end to end |
+| `scripts/media_servers.sh fetch\|up\|down\|clean`, `server_test.sh`, `server_userdata.sh` | Local Jellyfin and Emby test servers (user `test` / `test`) and the library's server source |
+| `scripts/http_test_server.py`, `net_outage_test.sh`, `net_error_test.sh` | HTTP Range, rate limits, disconnects, auth, stalls and errors |
+| `scripts/power_bench.sh` | Whole-system power against other players. Run it with the Mac otherwise idle |
+
+The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/winid.swift -o scripts/winid`. If a capture comes out black, the display is asleep: run `caffeinate -u -t 3` first.
+
+`scripts/make_icon.swift` draws the app icon into `App/Luce/Support/Assets.xcassets`.
+
+## Known limitations
+
+- The software path ignores HDR10+ dynamic metadata and Dolby Vision. It uses HDR10 static metadata only.
+- In M2TS, a Profile 7 enhancement layer in its own stream (UHD Blu-ray originals) is ignored, so the file plays as HDR10.
+- TrueHD and DTS:X object audio is decoded to the channel bed.
+- **Dolby Vision covers:** Profile 5 files get no frame-grab cover. VideoToolbox, AVAssetReader and AVAssetImageGenerator all decode them teal.
+- **Library refresh:** folders are not watched. The library rescans when its window opens or when ↻ is clicked.
+- **Jellyfin / Emby:**
+  - Subtitle files stored separately on the server are not loaded. Embedded subtitles work.
+  - Only the default version of a multi-version item plays.
+  - There is no Quick Connect.
+  - The access token is stored unencrypted in the library database.
+- **Network:**
+  - Embedded subtitles are not back-filled after a seek.
+  - The address history is stored in plain text, including any password in the URL.
