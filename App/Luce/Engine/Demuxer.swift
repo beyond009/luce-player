@@ -343,8 +343,8 @@ final class Demuxer {
             transfer = "IPTPQc2 (DV)"
         }
         ext[kCMFormatDescriptionExtension_FullRangeVideo as String] = (par.color_range == AVCOL_RANGE_JPEG)
-        // 和 AVFoundation 自己读 MP4 时生成的格式描述保持一致 (位深、逐行/隔行、色度位置、像素宽高比)。
-        // 少了这些, 系统全屏直接上屏时会走保守的路径, 帧节奏一抽一抽 (同一个文件 QuickTime 很顺)。
+        // Match the format description AVFoundation builds when it reads MP4 itself (bit depth, field count, chroma location, pixel aspect ratio).
+        // Not required for correct display, but keeps us on the same well-trodden path as AVPlayer.
         if let desc = av_pix_fmt_desc_get(AVPixelFormat(rawValue: par.format)) {
             ext[kCMFormatDescriptionExtension_BitsPerComponent as String] = Int(desc.pointee.comp.0.depth)
         } else if par.bits_per_raw_sample > 0 {

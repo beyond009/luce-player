@@ -92,7 +92,7 @@ final class AudioDecoder {
         while avcodec_receive_frame(ctx, frame) >= 0 {
             defer { av_frame_unref(frame) }
             guard let (bytes, pts, n) = convert(skipUntil: skipUntil) else { continue }
-            // 和攒着的不连续 (convert 已经把毫秒级误差对齐了, 这里只剩真正的跳变): 先把攒着的送出去
+            // Discontinuous with the pending run (convert() already absorbed millisecond jitter, so this is a real jump): flush the pending run first
             let gap = (pts - (accPts + CMTime(value: Int64(accFrames), timescale: pts.timescale))).seconds
             if accFrames > 0, abs(gap) > 0.0005 {
                 if let sb = emitAccumulated() { out.append(sb) }
@@ -224,8 +224,8 @@ final class AudioDecoder {
             return nil
         }
         pts = pts.convertScale(Int32(rate), method: .roundHalfAwayFromZero)
-        // 接着上一帧的结尾排, 采样级连续: MKV 时间戳只精确到毫秒, 直接用会让相邻两段 PCM 有几十个采样的缝隙或重叠,
-        // 渲染器在每个接缝处都会发出咔哒声 (破音)。只有偏差超过 40 毫秒 (真正的不连续) 才按文件时间戳重新对齐。
+        // Place each frame right after the previous one, sample-contiguous. MKV timestamps are millisecond-precise; using them as-is leaves gaps or overlaps of dozens of samples between PCM chunks,
+        // and the renderer clicks at every seam. Re-sync to the file timestamp only when the drift exceeds 40 ms (a real discontinuity).
         if nextPts.isValid, nextPts.timescale == pts.timescale, abs((pts - nextPts).seconds) < 0.04 {
             pts = nextPts
         }

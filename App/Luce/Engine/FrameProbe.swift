@@ -1,6 +1,6 @@
-// 诊断用: 测量画面实际的显示节奏 (掉帧 / 节奏不均)。
-// 环境变量 LUCE_FRAME_PROBE=1 时启用: 每毫秒问一次渲染器 (displayedPixelBuffer)"现在显示的是哪一帧", 换帧时记下时间,
-// 每 5 秒打印一次帧间隔分布。录屏测不准 (录屏会按屏幕刷新率重画整个窗口), 这个直接看渲染器。
+// Diagnostics: measures the actual on-screen frame cadence (dropped frames / uneven pacing).
+// Enabled with LUCE_FRAME_PROBE=1: polls the renderer's displayedPixelBuffer() every millisecond, records when the frame changes,
+// and prints an interval histogram every 5 s. Screen capture can't measure this (it redraws the whole window at the display rate); this asks the renderer directly.
 
 import AVFoundation
 import QuartzCore
@@ -33,7 +33,7 @@ final class FrameProbe {
             lock.lock(); let go = running; lock.unlock()
             guard go else { return }
             let now = CACurrentMediaTime()
-            // 每次拿到的是新的 CVPixelBuffer 包装, 用底层 IOSurface 的编号判断是否换了帧
+            // Each call returns a new CVPixelBuffer wrapper; compare the backing IOSurface ID instead
             if let pb = renderer.displayedPixelBuffer() {
                 let id = Self.fingerprint(pb)
                 if id != last {
@@ -51,8 +51,8 @@ final class FrameProbe {
         }
     }
 
-    /// 底层 IOSurface 的编号: 解码器的缓冲池轮流使用多个表面, 相邻两帧不会是同一个; 编号不变说明还在显示同一帧。
-    /// (不读像素: 硬解输出常是压缩格式的表面, 直接读会崩溃)
+    /// ID of the backing IOSurface. The decoder pool rotates surfaces, so consecutive frames never share one; an unchanged ID means the same frame is still shown.
+    /// (Pixels are not read: hardware decoder output is often a compressed surface and reading it crashes.)
     private static func fingerprint(_ pb: CVPixelBuffer) -> UInt64 {
         guard let s = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue() else { return UInt64(UInt(bitPattern: Unmanaged.passUnretained(pb).toOpaque())) }
         return UInt64(IOSurfaceGetID(s))
