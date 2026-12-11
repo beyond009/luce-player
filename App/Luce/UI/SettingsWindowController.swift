@@ -1,0 +1,232 @@
+// 设置窗口 (⌘,): 播放、音频和字幕、片库 三页。选项存在 UserDefaults (见 Prefs.swift)。
+
+import AppKit
+
+@MainActor
+final class SettingsWindowController: NSWindowController {
+    static let shared = SettingsWindowController()
+
+    private init() {
+        let tabs = SettingsTabs()
+        tabs.tabStyle = .toolbar
+        tabs.addTabViewItem(Self.tab(PlaybackSettings(), String(localized: "播放"), "play.rectangle"))
+        tabs.addTabViewItem(Self.tab(AudioSubtitleSettings(), String(localized: "音频和字幕"), "captions.bubble"))
+        tabs.addTabViewItem(Self.tab(LibrarySettings(), String(localized: "片库"), "books.vertical"))
+        let w = NSWindow(contentViewController: tabs)
+        w.styleMask = [.titled, .closable]
+        w.toolbarStyle = .preference
+        super.init(window: w)
+        tabs.updateTitle()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private static func tab(_ vc: NSViewController, _ title: String, _ symbol: String) -> NSTabViewItem {
+        vc.title = title   // 窗口标题跟着内容视图控制器的 title 走, 子页没 title 时会显示"未命名"
+        let t = NSTabViewItem(viewController: vc)
+        t.label = title
+        t.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        return t
+    }
+
+    func show() {
+        if window?.isVisible != true { window?.center() }
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// 窗口标题跟着当前页名走 (toolbar 样式的标签页不会自己设)
+@MainActor
+private final class SettingsTabs: NSTabViewController {
+    override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: item)
+        updateTitle()
+    }
+
+    func updateTitle() {
+        guard selectedTabViewItemIndex >= 0, selectedTabViewItemIndex < tabViewItems.count else { return }
+        let label = tabViewItems[selectedTabViewItemIndex].label
+        title = label
+        view.window?.title = label
+    }
+}
+
+// MARK: 共用的小部件
+
+@MainActor
+private class SettingsPage: NSViewController {
+    let grid = NSGridView()
+
+    override func loadView() {
+        grid.rowSpacing = 10
+        grid.columnSpacing = 10
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        let v = NSView()
+        v.addSubview(grid)
+        NSLayoutConstraint.activate([
+            grid.topAnchor.constraint(equalTo: v.topAnchor, constant: 24),
+            grid.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -24),
+            grid.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 32),
+            grid.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -32),
+            v.widthAnchor.constraint(greaterThanOrEqualToConstant: 480),
+        ])
+        view = v
+        build()
+        if grid.numberOfColumns > 0 {
+            grid.column(at: 0).xPlacement = .trailing
+            grid.rowAlignment = .firstBaseline
+        }
+        // 每页按内容定高度: toolbar 样式的标签页切换时按它缩放窗口
+        v.layoutSubtreeIfNeeded()
+        preferredContentSize = v.fittingSize
+    }
+
+    func build() {}
+
+    /// 一行: 右对齐的标签 + 控件
+    func row(_ label: String, _ control: NSView) {
+        grid.addRow(with: [NSTextField(labelWithString: label.isEmpty ? "" : label + ":"), control])
+    }
+
+    /// 灰色的小字说明, 放在控件下面
+    func note(_ text: String) {
+        let l = NSTextField(wrappingLabelWithString: text)
+        l.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        l.textColor = .secondaryLabelColor
+        l.preferredMaxLayoutWidth = 340
+        grid.addRow(with: [NSGridCell.emptyContentView, l])
+    }
+
+    func spacer() {
+        let r = grid.addRow(with: [NSGridCell.emptyContentView, NSGridCell.emptyContentView])
+        r.height = 4
+    }
+
+    func checkbox(_ title: String, _ key: String, _ changed: (() -> Void)? = nil) -> NSButton {
+        let b = ActionButton(checkboxWithTitle: title, target: nil, action: nil)
+        b.state = UserDefaults.standard.bool(forKey: key) ? .on : .off
+        b.handler = { b in
+            UserDefaults.standard.set(b.state == .on, forKey: key)
+            changed?()
+        }
+        return b
+    }
+
+    /// 弹出菜单: 选项 (显示名, 存的值)
+    func popup<T: Equatable>(_ items: [(String, T?)], current: T?, separatorsAfter: Set<Int> = [],
+                             _ changed: @escaping (T?) -> Void) -> NSPopUpButton {
+        let p = ActionPopUp(frame: .zero, pullsDown: false)
+        for (k, it) in items.enumerated() {
+            p.addItem(withTitle: it.0)
+            p.lastItem?.representedObject = it.1.map { Box($0) }
+            if it.1 == current { p.select(p.lastItem) }
+            if separatorsAfter.contains(k) { p.menu?.addItem(.separator()) }
+        }
+        p.handler = { p in changed((p.selectedItem?.representedObject as? Box<T>)?.value) }
+        return p
+    }
+}
+
+private final class Box<T> { let value: T; init(_ v: T) { value = v } }
+
+private final class ActionButton: NSButton {
+    var handler: ((NSButton) -> Void)? { didSet { target = self; action = #selector(fire) } }
+    @objc private func fire() { handler?(self) }
+}
+
+private final class ActionPopUp: NSPopUpButton {
+    var handler: ((NSPopUpButton) -> Void)? { didSet { target = self; action = #selector(fire) } }
+    @objc private func fire() { handler?(self) }
+}
+
+private var player: PlayerWindowController? { PlayerTarget.shared.player }
+
+// MARK: 播放
+
+private final class PlaybackSettings: SettingsPage {
+    override func build() {
+        row(String(localized: "打开文件时"), checkbox(String(localized: "从上次停下的位置继续播放"), "resumePlayback"))
+        row("", checkbox(String(localized: "播完自动播放下一个"), "autoPlayNext"))
+        note(String(localized: "下一个: 同一文件夹里的下一个文件, 或片库里的下一集。"))
+        spacer()
+        let steps: [(String, Double?)] = [5, 10, 15, 30].map { (String(localized: "\(Int($0)) 秒"), Double($0)) }
+        row(String(localized: "快进 / 快退"), popup(steps, current: Prefs.skipSeconds) { v in
+            UserDefaults.standard.set(v ?? 10, forKey: "skipSeconds")
+        })
+        note(String(localized: "方向键、控制栏按钮和键盘媒体键都用这个间隔, ⇧ + 方向键为 1 分钟。"))
+        spacer()
+        row(String(localized: "窗口"), checkbox(String(localized: "播放窗口总在最前面"), PlayerExtras.floatKey) {
+            player?.extras.applyFloat()
+        })
+    }
+}
+
+// MARK: 音频和字幕
+
+private final class AudioSubtitleSettings: SettingsPage {
+    override func build() {
+        let langs: [(String, String?)] = TrackLanguage.all.map { ($0.title, $0.id) }
+
+        row(String(localized: "首选音轨"), popup([(String(localized: "文件的默认音轨"), "")] + langs,
+                                              current: Prefs.preferredAudioLanguage, separatorsAfter: [0]) { v in
+            UserDefaults.standard.set(v ?? "", forKey: "preferredAudioLanguage")
+        })
+        row(String(localized: "首选字幕"), popup([(String(localized: "文件的默认字幕"), ""), (String(localized: "不显示字幕"), "off")] + langs,
+                                              current: Prefs.preferredSubtitleLanguage, separatorsAfter: [1]) { v in
+            UserDefaults.standard.set(v ?? "", forKey: "preferredSubtitleLanguage")
+        })
+        note(String(localized: "找不到这种语言时用文件的默认轨。从下一个打开的文件开始生效; 正在播放的可以在“音频和字幕”菜单里换。"))
+        spacer()
+
+        // 字幕样式 (SubtitleStyle.swift), 改了立即生效
+        let st = SubtitleStyle.current
+        let d = UserDefaults.standard
+        row(String(localized: "字幕大小"), popup(SubtitleStyle.scales.map { ("\(Int(($0 * 100).rounded()))%", $0) }, current: st.scale) { v in
+            d.set(v ?? 1, forKey: SubtitleStyle.scaleKey)
+        })
+        row(String(localized: "字幕颜色"), popup(SubtitleStyle.colors.map { ($0.title, $0.id) }, current: st.color) { v in
+            d.set(v ?? "white", forKey: SubtitleStyle.colorKey)
+        })
+        row(String(localized: "字幕效果"), popup(SubtitleStyle.Look.allCases.map { (SubtitleStyle.lookTitle($0), $0.rawValue) },
+                                              current: st.look.rawValue) { v in
+            d.set(v ?? "shadow", forKey: SubtitleStyle.lookKey)
+        })
+        row(String(localized: "字幕位置"), popup(SubtitleStyle.raises.map {
+            ($0 == SubtitleStyle.defaultRaise ? String(localized: "离底部 \(Int($0))% (默认)") : String(localized: "离底部 \(Int($0))%"), $0)
+        }, current: st.raise) { v in
+            d.set(v ?? SubtitleStyle.defaultRaise, forKey: SubtitleStyle.raiseKey)
+        })
+        note(String(localized: "ASS 特效字幕只调整大小和位置, 颜色和字体按字幕文件自己的样式; 图形字幕 (蓝光 PGS 等) 不变。"))
+        spacer()
+
+        let cur = UserDefaults.standard.string(forKey: PlayerExtras.deviceKey)
+        var devices: [(String, String?)] = [(String(localized: "跟随系统设置"), "")]
+        devices += PlayerExtras.outputDevices().map { ($0.name, $0.uid) }
+        if let cur, !devices.contains(where: { $0.1 == cur }) {
+            devices.append((String(localized: "之前选的设备 (未连接)"), cur))
+        }
+        row(String(localized: "声音输出"), popup(devices, current: cur ?? "", separatorsAfter: [0]) { v in
+            UserDefaults.standard.set((v ?? "").isEmpty ? nil : v, forKey: PlayerExtras.deviceKey)
+            player?.extras.applyAudioDevice()
+        })
+        note(String(localized: "选的设备没有连接时, 暂时用系统的输出设备。"))
+    }
+}
+
+// MARK: 片库
+
+private final class LibrarySettings: SettingsPage {
+    override func build() {
+        let b = ActionButton(title: String(localized: "设置 TMDB 令牌…"), target: nil, action: nil)
+        b.bezelStyle = .rounded
+        b.handler = { _ in NSApp.sendAction(#selector(AppDelegate.editTMDBToken(_:)), to: nil, from: nil) }
+        row(String(localized: "影片资料"), b)
+        if TMDB.hasBuiltInToken {
+            note(String(localized: "片名、海报和简介来自 TMDB, 语言跟随 app 的界面语言。一般不用设置令牌, app 自带了一个。"))
+        } else {
+            note(String(localized: "片名、海报和简介来自 TMDB, 语言跟随 app 的界面语言。这个版本没有自带令牌: 在 themoviedb.org 免费申请一个填进来就行; 不填的话封面用视频截图。"))
+        }
+    }
+}

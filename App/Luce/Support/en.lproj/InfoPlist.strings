@@ -1,0 +1,21 @@
+/* (No Comment) */
+"Audio" = "Audio";
+
+/* Bundle display name */
+"CFBundleDisplayName" = "Luce";
+
+/* Bundle name */
+"CFBundleName" = "Luce";
+
+/* (No Comment) */
+"Matroska Video" = "Matroska Video";
+
+/* Copyright (human-readable) */
+"NSHumanReadableCopyright" = "Open source HDR / Dolby Vision player (prototype)";
+
+/* 本地网络权限说明 */
+"NSLocalNetworkUsageDescription" = "Used to connect to NAS drives, Jellyfin / Emby servers and network video on your local network.";
+
+/* 文件类型名 */
+"Video" = "Video";
+

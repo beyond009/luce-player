@@ -1,0 +1,6 @@
+/* 本地网络权限说明 */
+"NSLocalNetworkUsageDescription" = "用来连接局域网里的 NAS、Jellyfin / Emby 服务器和网络视频。";
+/* 文件类型名 */
+"Video" = "视频";
+"Audio" = "音频";
+"Matroska Video" = "Matroska 视频";

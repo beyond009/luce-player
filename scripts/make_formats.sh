@@ -1,0 +1,86 @@
+#!/bin/zsh
+# Format coverage test files -> testsuite/formats/ (4 s each, small).
+# v_*: video codecs / containers / geometry (interlaced, anamorphic, rotated)
+# a_*: audio codecs (with a small H.264 picture)   s_*: subtitle formats   o_*: audio-only files
+set -u
+cd "${0:A:h}/../testsuite"
+mkdir -p formats; cd formats
+FF=(ffmpeg -v error -y)
+SRC=(-f lavfi -i "testsrc2=s=1280x720:r=25:d=4")            # moving test pattern with text
+CIRCLE="drawbox=x=iw/2-200:y=ih/2-200:w=400:h=400:color=white@0.6:t=6"   # square: shows if the aspect is wrong
+TONE=(-f lavfi -i "sine=f=440:d=4:sample_rate=48000")
+mk() { echo "  $1"; "${FF[@]}" "${@:2}" "$1" || echo "  !! failed: $1"; }
+
+echo "video codecs"
+mk v_mpeg4.avi       $SRC $TONE -c:v mpeg4 -q:v 4 -c:a libmp3lame
+mk v_divx3.avi       $SRC $TONE -c:v msmpeg4 -q:v 4 -c:a libmp3lame
+mk v_vp8.webm        $SRC $TONE -c:v libvpx -b:v 2M -c:a libopus
+mk v_mjpeg.avi       $SRC $TONE -c:v mjpeg -q:v 4 -c:a pcm_s16le
+mk v_prores.mov      $SRC $TONE -c:v prores_ks -profile:v 2 -c:a pcm_s24le
+mk v_dnxhr.mov       $SRC $TONE -c:v dnxhd -profile:v dnxhr_lb -pix_fmt yuv422p -c:a pcm_s16le
+mk v_hevc422.mkv     $SRC $TONE -c:v libx265 -preset ultrafast -pix_fmt yuv422p10le -c:a aac
+mk v_hevc444.mkv     $SRC $TONE -c:v libx265 -preset ultrafast -pix_fmt yuv444p -c:a aac
+mk v_h264_444.mkv    $SRC $TONE -c:v libx264 -preset ultrafast -pix_fmt yuv444p -c:a aac
+mk v_h264_422.mkv    $SRC $TONE -c:v libx264 -preset ultrafast -pix_fmt yuv422p -c:a aac
+mk v_av1.mkv         $SRC $TONE -c:v libsvtav1 -preset 12 -c:a libopus
+mk v_wmv2.wmv        $SRC $TONE -c:v wmv2 -b:v 3M -c:a wmav2
+mk v_flv.flv         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
+mk v_mov.mov         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
+mk v_mpeg1.mpg       -f lavfi -i "testsrc2=s=640x360:r=25:d=4" $TONE -c:v mpeg1video -b:v 3M -c:a mp2
+
+echo "geometry"
+# interlaced 1080i (TV recording): moving pattern, top field first
+mk v_interlaced_h264.ts  -f lavfi -i "testsrc2=s=1920x1080:r=50:d=4" $TONE \
+   -vf "tinterlace=interleave_top,setfield=tff" -c:v libx264 -preset ultrafast -flags +ildct+ilme -x264opts tff=1 -r 25 -c:a ac3
+# DVD-like: MPEG-2 720x480 interlaced, 16:9 anamorphic (SAR 32:27) -> should display 853x480 with a square box
+mk v_dvd_anamorphic.mpg  -f lavfi -i "testsrc2=s=854x480:r=60000/1001:d=4" $TONE \
+   -vf "$CIRCLE,scale=720:480,setsar=32/27,tinterlace=interleave_top,setfield=tff" -c:v mpeg2video -b:v 6M -flags +ildct+ilme -top 1 \
+   -r 30000/1001 -aspect 16:9 -c:a ac3 -f dvd
+# HDV-like: 1440x1080 with SAR 4:3 -> 1920x1080
+mk v_anamorphic_h264.mkv -f lavfi -i "testsrc2=s=1920x1080:r=25:d=4" $TONE -vf "$CIRCLE,scale=1440:1080,setsar=4/3" -c:v libx264 -preset ultrafast -c:a aac
+# phone video: landscape pixels, 90 degree display rotation -> should show portrait
+mk v_tmp_land.mp4    $SRC $TONE -vf "$CIRCLE" -c:v libx264 -preset ultrafast -c:a aac
+"${FF[@]}" -display_rotation 90 -i v_tmp_land.mp4 -c copy v_rotate90.mp4 && echo "  v_rotate90.mp4"; rm -f v_tmp_land.mp4
+
+echo "audio codecs"
+V=(-f lavfi -i "testsrc2=s=640x360:r=25:d=4")
+S6=(-f lavfi -i "sine=f=440:d=4:sample_rate=48000" -af "pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0")
+S8=(-f lavfi -i "sine=f=440:d=4:sample_rate=48000" -af "pan=7.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0|SL=c0|SR=c0")
+VC=(-c:v libx264 -preset ultrafast)
+mk a_truehd71.mkv  $V $S8 $VC -c:a truehd -strict -2
+mk a_dts51.mkv     $V $S6 $VC -c:a dca -strict -2
+mk a_flac51.mkv    $V $S6 $VC -c:a flac
+mk a_opus51.mkv    $V $S6 $VC -c:a libopus
+mk a_pcm24_71.mkv  $V $S8 $VC -c:a pcm_s24le
+mk a_aac51.mp4     $V $S6 $VC -c:a aac
+mk a_ac3_51.mkv    $V $S6 $VC -c:a ac3
+mk a_eac3_51.mkv   $V $S6 $VC -c:a eac3
+mk a_alac.mp4      $V $TONE $VC -c:a alac
+mk a_mp3.mkv       $V $TONE $VC -c:a libmp3lame
+mk a_mp2.ts        $V $TONE $VC -c:a mp2
+mk a_mono.mkv      $V $TONE $VC -c:a aac -ac 1
+
+echo "audio only"
+mk o_music.mp3     $TONE -c:a libmp3lame
+# Cover: make the JPEG first and then mux with -c copy (encoding with lavfi in one step leaves only 2 audio packets in the file)
+"${FF[@]}" -f lavfi -i "testsrc2=s=500x500" -frames:v 1 cover.jpg
+mk o_music_cover.mp3 -i o_music.mp3 -i cover.jpg -map 0 -map 1 -c copy -disposition:v attached_pic
+rm -f cover.jpg
+mk o_music.flac    $TONE -c:a flac
+
+echo "subtitles"
+cat > tmp.srt <<'EOF'
+1
+00:00:00,500 --> 00:00:02,000
+第一句 SRT 字幕
+
+2
+00:00:02,000 --> 00:00:03,800
+第二句 <i>斜体</i>
+EOF
+mk s_srt.mkv       $V -i tmp.srt $VC -c:s srt
+mk s_webvtt.mkv    $V -i tmp.srt $VC -c:s webvtt
+mk s_movtext.mp4   $V -i tmp.srt $VC -c:s mov_text
+mk s_srt_in_ts.ts  $V -i tmp.srt $VC -c:s dvbsub 2>/dev/null; true
+rm -f tmp.srt
+ls -la | awk '{print $5, $9}' | tail -n +2

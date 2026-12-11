@@ -1,0 +1,12 @@
+// FFmpeg 的 C 接口, 供 Swift 调用
+#include <libavformat/avformat.h>
+#include <libavcodec/avcodec.h>
+#include <libavutil/dovi_meta.h>
+#include <libavutil/mastering_display_metadata.h>
+#include <libswresample/swresample.h>
+#include <libavutil/channel_layout.h>
+#include <libdovi/rpu_parser.h>
+#include <libswscale/swscale.h>
+#include <libavutil/pixdesc.h>
+#include <ass/ass.h>
+#include <libavutil/display.h>

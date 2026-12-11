@@ -1,0 +1,21 @@
+testsuite/
+*.hevc
+.DS_Store
+__pycache__/
+App/Luce.xcodeproj/
+App/build/
+deps/
+# TMDB token: keep out of public repos (copy TMDBKey.example.swift and fill it in)
+App/Luce/Support/TMDBKey.swift
+
+# Build outputs and local tooling
+*.xcuserstate
+xcuserdata/
+ffbuild/
+.shots
+# Compiled helper binaries (built from the .swift next to them)
+proto/PlayerProto
+scripts/avcheck
+scripts/winid
+scripts/winid_title
+scripts/winpick

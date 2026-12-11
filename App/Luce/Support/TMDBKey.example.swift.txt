@@ -1,0 +1,2 @@
+// 复制成 TMDBKey.swift, 填上 https://www.themoviedb.org/settings/api 里的 "API 读访问令牌"
+let tmdbBuiltInToken = ""

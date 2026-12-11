@@ -1,0 +1,63 @@
+# Supported formats
+
+Tested on an M3 Max running macOS 26.5.2.
+
+- **Short samples:** `scripts/make_formats.sh` generates them; `scripts/format_sweep.sh` plays each file, then saves a screenshot, the info panel and the CPU reading.
+- **Real-world files:** Jellyfin's test clips plus generated Profile 7 files (`scripts/make_p7.sh`) were checked by hand.
+
+**Hardware** means macOS VideoToolbox decodes the video. **Software** means the bundled FFmpeg decodes it. Either way, the frames go to the same system display layer, so HDR handling and colour management are the same.
+
+## Video
+
+| Codec | Path | Notes |
+|---|---|---|
+| HEVC / H.265 (8/10-bit, 4:2:0, 4:2:2, 4:4:4) | Hardware | HDR10, HLG, HDR10+ |
+| Dolby Vision Profile 5, 8.1, 8.4 | Hardware | Profile 5 is tagged `dvh1`; without it the system shows it teal |
+| Dolby Vision Profile 7 (UHD Blu-ray) | Hardware | Enhancement layer dropped; RPU converted to 8.1 with libdovi |
+| H.264 / AVC (8-bit, 4:2:0) | Hardware | Includes Constrained Baseline (phones, web) |
+| H.264 High 10 / 4:2:2 / 4:4:4 | Software | The system decoder rejects these profiles |
+| AV1 | Hardware on M3 and later; software (dav1d) on M1/M2 | |
+| VP9, VP8 | Software | |
+| MPEG-2, MPEG-1, MPEG-4 Part 2 / DivX / Xvid | Software | |
+| VC-1 / WMV | Software | |
+| ProRes, DNxHD/HR, MJPEG | Software | Full-range JPEG colours are kept |
+
+Untagged video is treated as BT.709 if HD and BT.601 if SD. Non-square pixels and rotation metadata are applied.
+
+## Containers
+
+MKV / WebM, MP4 / MOV / M4V, TS / M2TS (Blu-ray), AVI, FLV, WMV / ASF, MPG / VOB, and anything else the bundled FFmpeg can demux.
+
+TS and M2TS have no keyframe index. Luce looks for the nearest keyframe before the target itself, so seeking and frame stepping are exact in these files too.
+
+## Audio
+
+| Codec | How it plays |
+|---|---|
+| AC3, E-AC3 (incl. Atmos) | Passed through to the system at 1×; decoded to PCM at other speeds |
+| TrueHD, DTS / DTS-HD, FLAC, ALAC, AAC, Opus, Vorbis, MP3, MP2, WMA, PCM | Decoded to PCM, up to 7.1 with the correct channel layout |
+
+Audio-only files (MP3, FLAC, M4A, WAV…) show their embedded cover art.
+
+## Subtitles
+
+| Format | Rendering |
+|---|---|
+| ASS / SSA (embedded or external) | libass, full styling and fonts |
+| SRT, WebVTT, MP4 text (mov_text) | Luce's own text layer: italic and bold are kept; size, colour, outline, box and position are configurable |
+| PGS (Blu-ray), VobSub (DVD), DVB | Bitmaps placed as authored |
+
+- External subtitle files next to the video load automatically, e.g. `movie.srt` or `movie.chs.ass`.
+- Text files that aren't UTF-8 are read as GB18030.
+- Subtitles are drawn at SDR white, so they don't glare over an HDR picture.
+
+## Network
+
+http(s), ftp, rtsp, rtmp, HLS, and `smb://` (mounted through macOS). Jellyfin and Emby servers can also be used as library sources.
+
+## Not supported yet
+
+- **Deinterlacing:** the bundled FFmpeg is built without libavfilter, so interlaced video is shown as-is.
+- **Hardware ProRes decoding:** ProRes is decoded in software for now.
+- **Dolby Vision Profile 7 full enhancement layer (FEL):** the enhancement layer is dropped, as most players do.
+- **Bitmap subtitle restyling:** PGS / VobSub subtitles cannot be resized.
