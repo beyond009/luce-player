@@ -92,9 +92,9 @@ final class AudioDecoder {
         while avcodec_receive_frame(ctx, frame) >= 0 {
             defer { av_frame_unref(frame) }
             guard let (bytes, pts, n) = convert(skipUntil: skipUntil) else { continue }
-            // 和攒着的不连续: 先把攒着的送出去。容差 2 毫秒: MKV 时间戳只精确到毫秒, 相邻帧本身就有几十个采样的误差
+            // 和攒着的不连续 (convert 已经把毫秒级误差对齐了, 这里只剩真正的跳变): 先把攒着的送出去
             let gap = (pts - (accPts + CMTime(value: Int64(accFrames), timescale: pts.timescale))).seconds
-            if accFrames > 0, abs(gap) > 0.002 {
+            if accFrames > 0, abs(gap) > 0.0005 {
                 if let sb = emitAccumulated() { out.append(sb) }
             }
             if accFrames == 0 { accPts = pts }
@@ -224,6 +224,11 @@ final class AudioDecoder {
             return nil
         }
         pts = pts.convertScale(Int32(rate), method: .roundHalfAwayFromZero)
+        // 接着上一帧的结尾排, 采样级连续: MKV 时间戳只精确到毫秒, 直接用会让相邻两段 PCM 有几十个采样的缝隙或重叠,
+        // 渲染器在每个接缝处都会发出咔哒声 (破音)。只有偏差超过 40 毫秒 (真正的不连续) 才按文件时间戳重新对齐。
+        if nextPts.isValid, nextPts.timescale == pts.timescale, abs((pts - nextPts).seconds) < 0.04 {
+            pts = nextPts
+        }
         nextPts = pts + CMTime(value: Int64(n), timescale: Int32(rate))
         if skipUntil.isValid && nextPts <= skipUntil { return nil }
 

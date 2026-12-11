@@ -17,6 +17,8 @@ struct SubEvent {
     var stream: Int32 = -1         // 来自哪条字幕流
     /// 画布对应屏幕上的可见区域 (ASS 渲染结果); 否则对应完整画面 (PGS 等按原片坐标定位, 裁切模式下会跟着画面一起被裁)
     var canvasIsVisibleArea = false
+    /// 画布按原比例摆放, 不拉伸到画面比例 (PGS: 画布是 1920×1080, 片子却常把黑边裁掉成 2.4:1)
+    var keepCanvasAspect = false
 }
 
 /// 文本字幕里的样式标记 (私用区字符, 不会出现在正常文字里)。SubEvent.text 带着它们; 显示前用 SubMark.plain 去掉, 或 SubMark.runs 拆成分段
@@ -55,7 +57,8 @@ final class SubtitleDecoder {
     let header: Data
     private var ctx: UnsafeMutablePointer<AVCodecContext>?
     private let timeBase: AVRational
-    private let canvas: CGSize
+    private let fallbackCanvas: CGSize
+    private let keepCanvasAspect: Bool
 
     init?(stream: UnsafeMutablePointer<AVStream>, index: Int32, videoSize: CGSize) {
         let par = stream.pointee.codecpar!
@@ -71,8 +74,14 @@ final class SubtitleDecoder {
         guard avcodec_parameters_to_context(c, par) >= 0 else { return nil }
         c.pointee.pkt_timebase = timeBase
         guard avcodec_open2(c, codec, nil) >= 0 else { return nil }
-        let w = Int(c.pointee.width), h = Int(c.pointee.height)
-        canvas = (w > 0 && h > 0) ? CGSize(width: w, height: h) : videoSize
+        fallbackCanvas = videoSize
+        keepCanvasAspect = par.pointee.codec_id == AV_CODEC_ID_HDMV_PGS_SUBTITLE
+    }
+
+    /// 画布尺寸每次解码时现取: PGS 的画布写在每条字幕里, 很多 MKV 的轨道头没有, 解码第一条之后 FFmpeg 才知道
+    private var canvas: CGSize {
+        let w = Int(ctx?.pointee.width ?? 0), h = Int(ctx?.pointee.height ?? 0)
+        return (w > 0 && h > 0) ? CGSize(width: w, height: h) : fallbackCanvas
     }
 
     deinit { avcodec_free_context(&ctx) }
@@ -99,6 +108,7 @@ final class SubtitleDecoder {
                               ? base + Double(sub.end_display_time) / 1000 : .infinity,
                           text: nil, canvas: canvas)
         ev.stream = index
+        ev.keepCanvasAspect = keepCanvasAspect
         if ev.end == .infinity && !isBitmap && pkt.pointee.duration > 0 {
             ev.end = base + Double(pkt.pointee.duration) * av_q2d(timeBase)
         }

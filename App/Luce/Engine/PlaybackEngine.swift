@@ -93,6 +93,7 @@ final class PlaybackEngine {
     private(set) var rate: Float = 1
     private(set) var audioDelay: Double = 0
     private var pumpTimer: Timer?
+    private var probe: FrameProbe?   // 诊断: LUCE_FRAME_PROBE=1
 
     /// 字幕回调 (主线程)
     var onSubtitle: ((SubEvent) -> Void)?
@@ -144,6 +145,7 @@ final class PlaybackEngine {
         th.name = "playback.read"
         th.qualityOfService = .userInitiated
         th.start()
+        if FrameProbe.enabled && hasVideo { probe = FrameProbe(renderer: videoRenderer) }
         queue.async { self.beginFeeding() }
         // 安全网: 渲染器"就绪但暂时没给数据"时不一定会再回调, 定时补一次; 同时检查卡顿
         pumpTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -154,6 +156,7 @@ final class PlaybackEngine {
 
     /// 停止并释放渲染器上的数据, 之后这个引擎不能再用
     func stop() {
+        probe?.stop(); probe = nil
         pumpTimer?.invalidate()
         pumpTimer = nil
         synchronizer.rate = 0

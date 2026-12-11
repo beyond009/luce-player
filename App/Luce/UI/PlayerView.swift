@@ -600,12 +600,25 @@ final class PlayerView: NSView {
         for ev in events {
             // 图形字幕: 画布坐标 (左上原点) -> 视频区域 (左下原点)
             // ASS 的画布就是可见区域; PGS 等按完整画面定位 (裁剪填满时不变形, 超出的部分随画面一起被裁)
-            let area = ev.canvasIsVisibleArea ? vr : pictureRect
+            var area = ev.canvasIsVisibleArea ? vr : pictureRect
+            // PGS 画布 (通常 16:9) 和画面比例不同 (片子裁掉了黑边): 画布按原比例盖住画面并居中, 不拉伸。
+            // 原本写在黑边里的字幕会落到画面外, 下面再把它挪回窗口里。
+            if ev.keepCanvasAspect, ev.canvas.width > 0, ev.canvas.height > 0, area.width > 0, area.height > 0,
+               abs((ev.canvas.width / ev.canvas.height) / (area.width / area.height) - 1) > 0.02 {
+                let s = max(area.width / ev.canvas.width, area.height / ev.canvas.height)
+                let w = ev.canvas.width * s, h = ev.canvas.height * s
+                area = CGRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+            }
             for (img, r) in ev.images {
                 let sx = area.width / ev.canvas.width, sy = area.height / ev.canvas.height
                 let l = CALayer()
                 l.contents = img
-                l.frame = CGRect(x: area.minX + r.minX * sx, y: area.maxY - r.maxY * sy, width: r.width * sx, height: r.height * sy)
+                var f = CGRect(x: area.minX + r.minX * sx, y: area.maxY - r.maxY * sy, width: r.width * sx, height: r.height * sy)
+                if ev.keepCanvasAspect {   // 留在窗口里 (没有黑边时贴着画面下沿/上沿)
+                    if f.minY < bounds.minY { f.origin.y = bounds.minY }
+                    if f.maxY > bounds.maxY { f.origin.y = bounds.maxY - f.height }
+                }
+                l.frame = f
                 subLayer.addSublayer(l)
             }
             // 文本字幕: 底部居中, 字号随视频高度缩放; 字号、颜色、效果、位置见 SubtitleStyle (设置里改)
