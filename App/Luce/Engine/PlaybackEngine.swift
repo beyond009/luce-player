@@ -172,6 +172,7 @@ final class PlaybackEngine {
             self.videoRenderer.stopRequestingMediaData()
             self.audioRenderer?.stopRequestingMediaData()
             self.videoRenderer.flush()
+            self.resetUpcomingTimes()
             self.audioRenderer?.flush()
             self.pendingVideo.removeAll()
             self.pendingAudio.removeAll()
@@ -361,6 +362,7 @@ final class PlaybackEngine {
             while !pendingVideo.isEmpty && videoRenderer.isReadyForMoreMediaData {
                 let sb = pendingVideo.removeFirst()
                 videoRenderer.enqueue(sb)
+                promiseUpcomingTimes(after: sb)
                 videoEnqueued += 1
                 let t = CMSampleBufferGetPresentationTimeStamp(sb)
                 if t.isValid && (!videoBufferedUntil.isValid || t > videoBufferedUntil) { videoBufferedUntil = t }
@@ -449,6 +451,32 @@ final class PlaybackEngine {
         setShared { $0.buffering = true; $0.stalls += 1; $0.targetAhead = limits.resumeAhead }
         cond.lock(); playheadOverride = now.seconds; cond.unlock()
         log(String(format: "[buffer] 数据不够, 在 %.2f 秒处暂停缓冲", now.seconds))
+    }
+
+    // MARK: 预告后面的帧时间
+    // 告诉渲染器"后面送来的帧, 显示时间都不会早于 X"(macOS 14.4+)。系统拿到这个保证才会在全屏时走高效的直接上屏路径;
+    // 不调用的话全屏播放一抽一抽 (AVPlayer 会调用, 所以 QuickTime 很顺)。最小化测试程序里对比确认过。
+    // 压缩帧按解码顺序送: 之后的帧解码时间更大, 而显示时间 >= 解码时间, 所以下限取这一帧的解码时间。
+    // 软件解码送的是已解码的画面, 按显示顺序排, 下限取显示时间。没有可靠时间时不预告。
+    private func promiseUpcomingTimes(after sb: CMSampleBuffer) {
+        guard #available(macOS 14.4, *) else { return }
+        let dts = CMSampleBufferGetDecodeTimeStamp(sb)
+        let lower: CMTime
+        if dts.isValid {
+            lower = dts
+        } else if CMSampleBufferGetImageBuffer(sb) != nil {
+            lower = CMSampleBufferGetPresentationTimeStamp(sb)
+        } else {
+            return
+        }
+        guard lower.isValid else { return }
+        videoRenderer.__expectMinimumUpcomingSampleBufferPresentationTime(lower)
+    }
+
+    /// 跳转 / 清空后时间会往回走, 先撤销之前的预告
+    private func resetUpcomingTimes() {
+        guard #available(macOS 14.4, *) else { return }
+        videoRenderer.__resetUpcomingSampleBufferPresentationTimeExpectations()
     }
 
     private func setShared(_ f: (inout Stats) -> Void) {
@@ -549,6 +577,7 @@ final class PlaybackEngine {
             self.videoRenderer.stopRequestingMediaData()
             self.audioRenderer?.stopRequestingMediaData()
             self.videoRenderer.flush()
+            self.resetUpcomingTimes()
             self.audioRenderer?.flush()
             self.pendingVideo.removeAll()
             self.pendingAudio.removeAll()

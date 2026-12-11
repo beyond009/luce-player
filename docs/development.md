@@ -45,6 +45,8 @@ Things macOS insists on:
 - **Profile 5:** the format description must use `dvh1` plus a `dvcC` box, with no colour tags. Tagged `hvc1`, it decodes as SDR with teal colours, and `hev1` is refused outright.
 - **Untagged colour:** files with no colour information are treated as BT.709 (HD) or BT.601 (SD).
 - **Seek timing:** right after `AVSampleBufferRenderSynchronizer.setRate(_:time:)`, `currentTime()` still returns the old time for a moment. The engine therefore reports the seek target instead.
+- **Full-screen pacing:** after enqueueing each video frame, promise the renderer a lower bound for upcoming presentation times (`expectMinimumUpcomingSampleBufferPresentationTime`, macOS 14.4+; the frame's DTS for compressed frames). Without it, `AVSampleBufferDisplayLayer` stutters in full screen while AVPlayer is smooth: a minimal test app showed this with no Luce code involved. Reset the promise on every flush.
+- **MKV timestamps:** they have millisecond precision. Video timestamps are snapped to the exact frame grid (e.g. 1001/24000 s), and decoded audio is laid out sample-contiguously, re-syncing only on jumps over 40 ms.
 - **Network reads:** a command such as a seek interrupts a network read only after it has been blocked for 0.5 s. Aborting at once corrupts the Matroska demuxer's state.
 
 ## Server quirks (Jellyfin / Emby)

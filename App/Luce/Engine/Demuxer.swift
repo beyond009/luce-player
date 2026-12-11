@@ -138,6 +138,9 @@ final class Demuxer {
     private(set) var rpuConverted = 0
     private(set) var rpuFailed = 0
     let timeBase: AVRational
+    /// 标准帧率的准确帧时长 (例如 1001/24000 s)。MKV 时间戳只精确到毫秒, 23.976 帧的片子帧间隔在 41/42 ms 之间跳,
+    /// 时长也写成 42 ms; 交给系统前对齐到这个网格, 系统 (尤其全屏时按内容帧率调整屏幕刷新) 才能认出准确的帧率。
+    private var frameGrid: CMTime = .invalid
     /// 硬件路径: 交给系统的格式描述; 软件路径为 nil
     let formatDescription: CMVideoFormatDescription?
     /// 码流是 Annex-B (起始码分隔, 例如 TS/M2TS), 送给系统前要转成长度前缀
@@ -343,6 +346,43 @@ final class Demuxer {
             transfer = "IPTPQc2 (DV)"
         }
         ext[kCMFormatDescriptionExtension_FullRangeVideo as String] = (par.color_range == AVCOL_RANGE_JPEG)
+        // 和 AVFoundation 自己读 MP4 时生成的格式描述保持一致 (位深、逐行/隔行、色度位置、像素宽高比)。
+        // 少了这些, 系统全屏直接上屏时会走保守的路径, 帧节奏一抽一抽 (同一个文件 QuickTime 很顺)。
+        if let desc = av_pix_fmt_desc_get(AVPixelFormat(rawValue: par.format)) {
+            ext[kCMFormatDescriptionExtension_BitsPerComponent as String] = Int(desc.pointee.comp.0.depth)
+        } else if par.bits_per_raw_sample > 0 {
+            ext[kCMFormatDescriptionExtension_BitsPerComponent as String] = Int(par.bits_per_raw_sample)
+        }
+        switch par.field_order {
+        case AV_FIELD_TT, AV_FIELD_TB:
+            ext[kCMFormatDescriptionExtension_FieldCount as String] = 2
+            ext[kCMFormatDescriptionExtension_FieldDetail as String] = kCMFormatDescriptionFieldDetail_TemporalTopFirst
+        case AV_FIELD_BB, AV_FIELD_BT:
+            ext[kCMFormatDescriptionExtension_FieldCount as String] = 2
+            ext[kCMFormatDescriptionExtension_FieldDetail as String] = kCMFormatDescriptionFieldDetail_TemporalBottomFirst
+        default:
+            ext[kCMFormatDescriptionExtension_FieldCount as String] = 1
+        }
+        let chroma: CFString? = {
+            switch par.chroma_location {
+            case AVCHROMA_LOC_LEFT: return kCMFormatDescriptionChromaLocation_Left
+            case AVCHROMA_LOC_CENTER: return kCMFormatDescriptionChromaLocation_Center
+            case AVCHROMA_LOC_TOPLEFT: return kCMFormatDescriptionChromaLocation_TopLeft
+            case AVCHROMA_LOC_TOP: return kCMFormatDescriptionChromaLocation_Top
+            case AVCHROMA_LOC_BOTTOMLEFT: return kCMFormatDescriptionChromaLocation_BottomLeft
+            case AVCHROMA_LOC_BOTTOM: return kCMFormatDescriptionChromaLocation_Bottom
+            default: return nil
+            }
+        }()
+        if let chroma {
+            ext[kCMFormatDescriptionExtension_ChromaLocationTopField as String] = chroma
+            ext[kCMFormatDescriptionExtension_ChromaLocationBottomField as String] = chroma
+        }
+        let psar = par.sample_aspect_ratio
+        ext[kCMFormatDescriptionExtension_PixelAspectRatio as String] = [
+            kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing as String: psar.num > 0 && psar.den > 0 ? Int(psar.num) : 1,
+            kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing as String: psar.num > 0 && psar.den > 0 ? Int(psar.den) : 1,
+        ]
 
         // 静态 HDR 元数据 (ST 2086 / CLL), 格式同 mdcv / clli 盒子, 大端
         var hasMDCV = false, hasCLL = false
@@ -407,6 +447,7 @@ final class Demuxer {
         }
 
         let fr = st.pointee.avg_frame_rate.num > 0 ? st.pointee.avg_frame_rate : st.pointee.r_frame_rate
+        frameGrid = Self.standardFrameDuration(fr, timeBase: timeBase)
         let dur = ctx.pointee.duration > 0 ? Double(ctx.pointee.duration) / Double(AV_TIME_BASE) : 0
         info = StreamInfo(codec: codec, tag: tag, width: Int(par.width), height: Int(par.height),
                           fps: fr.den > 0 ? av_q2d(fr) : 0, dovi: dovi, transfer: transfer,
@@ -529,6 +570,27 @@ final class Demuxer {
         var p: UnsafeMutablePointer<AVPacket>? = pkt
         av_packet_free(&p)
         avformat_close_input(&fmt)
+    }
+
+    static func standardFrameDuration(_ fr: AVRational, timeBase tb: AVRational) -> CMTime {
+        // 只处理时间戳精度粗的容器 (MKV/WebM 是 1/1000); MP4、TS 的时间戳本来就准
+        guard fr.num > 0, fr.den > 0, tb.num == 1, tb.den <= 1000 else { return .invalid }
+        let f = av_q2d(fr)
+        let standard: [(Int32, Int64)] = [(24000, 1001), (24, 1), (25, 1), (30000, 1001), (30, 1), (48, 1),
+                                          (50, 1), (60000, 1001), (60, 1)]
+        for (n, d) in standard where abs(Double(n) / Double(d) - f) / f < 0.002 {
+            return CMTime(value: d, timescale: n)
+        }
+        return .invalid
+    }
+
+    /// 视频时间戳对齐到准确的帧网格; 偏差超过 2 ms (不是毫秒取整造成的, 例如可变帧率) 时保持原样
+    private func gridTime(_ v: Int64) -> CMTime {
+        let t = cmTime(v)
+        guard frameGrid.isValid, t.isValid else { return t }
+        let n = (t.seconds / frameGrid.seconds).rounded()
+        let g = CMTime(value: Int64(n) * frameGrid.value, timescale: frameGrid.timescale)
+        return abs((g - t).seconds) < 0.002 ? g : t
     }
 
     private func cmTime(_ v: Int64) -> CMTime {
@@ -820,10 +882,10 @@ final class Demuxer {
         }
 
         let pts = pkt.pointee.pts != AV_NOPTS ? pkt.pointee.pts : pkt.pointee.dts
-        let ptsTime = cmTime(pts)
-        var timing = CMSampleTimingInfo(duration: pkt.pointee.duration > 0 ? cmTime(pkt.pointee.duration) : .invalid,
-                                        presentationTimeStamp: ptsTime,
-                                        decodeTimeStamp: cmTime(pkt.pointee.dts))
+        let ptsTime = gridTime(pts)
+        let duration = frameGrid.isValid ? frameGrid : (pkt.pointee.duration > 0 ? cmTime(pkt.pointee.duration) : .invalid)
+        var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: ptsTime,
+                                        decodeTimeStamp: gridTime(pkt.pointee.dts))
         var sampleSize = size
         var sb: CMSampleBuffer?
         guard CMSampleBufferCreateReady(allocator: kCFAllocatorDefault, dataBuffer: bb,
