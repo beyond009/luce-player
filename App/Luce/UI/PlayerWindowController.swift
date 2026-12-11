@@ -72,7 +72,13 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         super.init(window: w)
         w.delegate = self
         playerView.delegate = self
-        // 设置里改了字幕样式: 立即重画当前字幕
+        // Lid closed / sleep: pause (as AVPlayer does); do not resume automatically on wake
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, let e = self.engine, e.playing else { return }
+            e.setPlaying(false)
+            self.tick()
+        }
+        // Subtitle style changed in Settings: redraw the current subtitle at once
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -178,6 +184,13 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             self?.refreshSubtitles(force: true)
         }
         engine = e
+        e.onRecover = { [weak self] reason, gaveUp in
+            guard let self else { return }
+            if gaveUp {
+                self.playerView.showToast(String(localized: "播放出错, 已暂停: \(reason)"), seconds: 5)
+                self.tick()
+            }
+        }
         e.volume = volume
         extras.didOpen()
 

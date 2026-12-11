@@ -93,7 +93,14 @@ final class PlaybackEngine {
     private(set) var rate: Float = 1
     private(set) var audioDelay: Double = 0
     private var pumpTimer: Timer?
-    private var probe: FrameProbe?   // 诊断: LUCE_FRAME_PROBE=1
+    private var observers: [NSObjectProtocol] = []
+    private var closed = false               // main thread: no recovery after stop()
+    private var lastRecovery: CFAbsoluteTime = 0
+    private var recoveryStreak = 0
+    private var activity: NSObjectProtocol?  // while playing: blocks idle system sleep and App Nap
+    /// Called on the main thread when recovering, with the reason; gaveUp = true after repeated failures
+    var onRecover: ((_ reason: String, _ gaveUp: Bool) -> Void)?
+    private var probe: FrameProbe?   // diagnostics: LUCE_FRAME_PROBE=1
 
     /// 字幕回调 (主线程)
     var onSubtitle: ((SubEvent) -> Void)?
@@ -132,6 +139,7 @@ final class PlaybackEngine {
         audioRenderer = demuxer.audioTracks.isEmpty ? nil : AVSampleBufferAudioRenderer()
         synchronizer.addRenderer(videoRenderer)
         if let a = audioRenderer { synchronizer.addRenderer(a) }
+        installObservers()
     }
 
     /// 开始播放; at > 0 时从该位置开始 (续播)
@@ -151,11 +159,17 @@ final class PlaybackEngine {
         pumpTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.queue.async { self.pump() }
+            self.checkRendererStatus()
         }
+        updateActivity()
     }
 
     /// 停止并释放渲染器上的数据, 之后这个引擎不能再用
     func stop() {
+        closed = true
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.removeAll()
+        if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         probe?.stop(); probe = nil
         pumpTimer?.invalidate()
         pumpTimer = nil
@@ -453,11 +467,11 @@ final class PlaybackEngine {
         log(String(format: "[buffer] 数据不够, 在 %.2f 秒处暂停缓冲", now.seconds))
     }
 
-    // MARK: 预告后面的帧时间
-    // 告诉渲染器"后面送来的帧, 显示时间都不会早于 X"(macOS 14.4+)。系统拿到这个保证才会在全屏时走高效的直接上屏路径;
-    // 不调用的话全屏播放一抽一抽 (AVPlayer 会调用, 所以 QuickTime 很顺)。最小化测试程序里对比确认过。
-    // 压缩帧按解码顺序送: 之后的帧解码时间更大, 而显示时间 >= 解码时间, 所以下限取这一帧的解码时间。
-    // 软件解码送的是已解码的画面, 按显示顺序排, 下限取显示时间。没有可靠时间时不预告。
+    // MARK: Upcoming presentation time hints
+    // Tell the renderer that no later frame will present before X (macOS 14.4+). With this promise the system can use its efficient direct path in full screen;
+    // without it full-screen playback stutters (AVPlayer does call it, so QuickTime is smooth). Confirmed with a minimal test app.
+    // Compressed frames arrive in decode order: later DTS are larger and PTS >= DTS, so this frame's DTS is a valid lower bound.
+    // Software-decoded frames arrive in presentation order, so use the PTS. Promise nothing when there is no reliable time.
     private func promiseUpcomingTimes(after sb: CMSampleBuffer) {
         guard #available(macOS 14.4, *) else { return }
         let dts = CMSampleBufferGetDecodeTimeStamp(sb)
@@ -473,10 +487,75 @@ final class PlaybackEngine {
         videoRenderer.__expectMinimumUpcomingSampleBufferPresentationTime(lower)
     }
 
-    /// 跳转 / 清空后时间会往回走, 先撤销之前的预告
+    /// Time can go backwards after a seek or flush; withdraw earlier promises
     private func resetUpcomingTimes() {
         guard #available(macOS 14.4, *) else { return }
         videoRenderer.__resetUpcomingSampleBufferPresentationTimeExpectations()
+    }
+
+    // MARK: System events and recovery
+    // AVPlayer handles these itself; driving the renderers directly, we must too:
+    // - Audio output device changed (AirPods, headphones): the audio renderer flushes itself; refeed from the current position or audio stays silent
+    // - After wake or a GPU switch the video decoder needs a flush to continue (requiresFlushToResumeDecoding), or the picture freezes
+    // - Decode failure / failed renderer status (damaged file): restart a little further on; give up and tell the user after repeated failures
+    // All recover with an in-place seek: flush the renderers and refeed from a keyframe to the exact current position.
+    private func installObservers() {
+        let nc = NotificationCenter.default
+        if let a = audioRenderer {
+            observers.append(nc.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: a, queue: .main) { [weak self] _ in
+                self?.recover(String(localized: "音频输出设备变了"), skipAhead: false)
+            })
+        }
+        observers.append(nc.addObserver(forName: AVSampleBufferVideoRenderer.requiresFlushToResumeDecodingDidChangeNotification,
+                                        object: videoRenderer, queue: .main) { [weak self] _ in
+            guard let self, self.videoRenderer.requiresFlushToResumeDecoding else { return }
+            self.recover(String(localized: "视频解码器需要重置"), skipAhead: false)
+        })
+        observers.append(nc.addObserver(forName: AVSampleBufferVideoRenderer.didFailToDecodeNotification, object: videoRenderer, queue: .main) { [weak self] n in
+            let err = n.userInfo?[AVSampleBufferVideoRenderer.didFailToDecodeNotificationErrorKey] as? Error
+            self?.recover(String(localized: "解码出错") + (err.map { ": \($0.localizedDescription)" } ?? ""), skipAhead: true)
+        })
+    }
+
+    private func checkRendererStatus() {
+        if hasVideo && videoRenderer.status == .failed {
+            recover(String(localized: "视频渲染失败") + ": \(videoRenderer.error?.localizedDescription ?? "?")", skipAhead: true)
+        } else if let a = audioRenderer, a.status == .failed {
+            recover(String(localized: "音频渲染失败") + ": \(a.error?.localizedDescription ?? "?")", skipAhead: false)
+        }
+    }
+
+    /// Main thread. Events in quick succession are coalesced; gives up after 6 within 10 s of each other
+    private func recover(_ reason: String, skipAhead: Bool) {
+        guard !closed, canSeek else { return }
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastRecovery > 0.5 else { return }
+        recoveryStreak = now - lastRecovery < 10 ? recoveryStreak + 1 : 1
+        lastRecovery = now
+        log("[recover] \(reason) (#\(recoveryStreak))")
+        if recoveryStreak > 6 {
+            setPlaying(false)
+            onRecover?(reason, true)
+            return
+        }
+        // Decode errors: skip a bit further each time to get past the damage
+        let t = currentTime + (skipAhead ? 0.5 * Double(recoveryStreak) : 0)
+        seek(to: t)
+        onRecover?(reason, false)
+    }
+
+    /// While playing, declare a user-initiated activity: no idle system sleep (audio-only too) and no App Nap throttling.
+    /// Display sleep is handled by the video layer's preventsDisplaySleepDuringVideoPlayback.
+    private func updateActivity() {
+        if playing && !closed {
+            if activity == nil {
+                activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                                 reason: "Media playback")
+            }
+        } else if let a = activity {
+            ProcessInfo.processInfo.endActivity(a)
+            activity = nil
+        }
     }
 
     private func setShared(_ f: (inout Stats) -> Void) {
@@ -543,6 +622,7 @@ final class PlaybackEngine {
 
     func setPlaying(_ p: Bool) {
         playing = p
+        updateActivity()
         queue.async {
             self.wantPlaying = p
             if !self.waiting { self.synchronizer.rate = p ? self.wantRate : 0 }

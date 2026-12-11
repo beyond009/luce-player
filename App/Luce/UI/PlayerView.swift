@@ -3,6 +3,7 @@
 
 import AppKit
 import AVFoundation
+import CoreText
 
 protocol PlayerViewDelegate: AnyObject {
     func playerViewTogglePause()
@@ -199,6 +200,8 @@ final class PlayerView: NSView {
     private func configureVideoLayer(_ l: AVSampleBufferDisplayLayer) {
         // 画面位置和比例由 pictureRect 决定 (像素宽高比、强制比例、裁切填满), 图层只负责拉伸
         l.videoGravity = .resize
+        // Defaults to false on macOS (AVPlayer asserts this itself); without it the display dims and sleeps during playback
+        l.preventsDisplaySleepDuringVideoPlayback = true
         placeVideoLayer(l)
         l.backgroundColor = NSColor.black.cgColor
     }
@@ -601,8 +604,8 @@ final class PlayerView: NSView {
             // 图形字幕: 画布坐标 (左上原点) -> 视频区域 (左下原点)
             // ASS 的画布就是可见区域; PGS 等按完整画面定位 (裁剪填满时不变形, 超出的部分随画面一起被裁)
             var area = ev.canvasIsVisibleArea ? vr : pictureRect
-            // PGS 画布 (通常 16:9) 和画面比例不同 (片子裁掉了黑边): 画布按原比例盖住画面并居中, 不拉伸。
-            // 原本写在黑边里的字幕会落到画面外, 下面再把它挪回窗口里。
+            // PGS canvas (usually 16:9) differs from the picture (black bars cropped): cover the picture with the canvas at its own aspect, centered, not stretched.
+            // Subtitles authored in the bars then fall outside the picture; they are moved back into the window below.
             if ev.keepCanvasAspect, ev.canvas.width > 0, ev.canvas.height > 0, area.width > 0, area.height > 0,
                abs((ev.canvas.width / ev.canvas.height) / (area.width / area.height) - 1) > 0.02 {
                 let s = max(area.width / ev.canvas.width, area.height / ev.canvas.height)
@@ -614,7 +617,7 @@ final class PlayerView: NSView {
                 let l = CALayer()
                 l.contents = img
                 var f = CGRect(x: area.minX + r.minX * sx, y: area.maxY - r.maxY * sy, width: r.width * sx, height: r.height * sy)
-                if ev.keepCanvasAspect {   // 留在窗口里 (没有黑边时贴着画面下沿/上沿)
+                if ev.keepCanvasAspect {   // keep inside the window (against the picture edge when there are no bars)
                     if f.minY < bounds.minY { f.origin.y = bounds.minY }
                     if f.maxY > bounds.maxY { f.origin.y = bounds.maxY - f.height }
                 }
@@ -689,8 +692,9 @@ final class PlayerView: NSView {
             var a = attrs
             var font = NSFont.systemFont(ofSize: size, weight: r.bold ? .bold : .medium)
             if r.italic {
-                let m = AffineTransform(m11: size, m12: 0, m21: size * 0.2, m22: size, tX: 0, tY: 0)
-                font = NSFont(descriptor: font.fontDescriptor, textTransform: m) ?? font
+                // The matrix only slants; size sets the point size (NSFont textTransform would multiply by the size again and make glyphs huge)
+                var m = CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)
+                font = CTFontCreateWithFontDescriptor(font.fontDescriptor as CTFontDescriptor, size, &m) as NSFont
             }
             a[.font] = font
             out.append(NSAttributedString(string: r.text, attributes: a))
