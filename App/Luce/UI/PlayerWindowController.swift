@@ -215,7 +215,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             d.selectSubtitle(-1)
             activeExternal = k
         }
-        playlist = url.isFileURL ? Self.folderPlaylist(for: url) : []
+        playlist = url.isFileURL && d.disc == nil ? Self.folderPlaylist(for: url) : []   // a disc folder has no folder playlist
         // Jellyfin / Emby: subtitle files stored next to the video on the server. They arrive after playback has
         // started; one is switched on only if the subtitle choice made at open is still in place.
         if RemotePlayback.shared.isRemote(url) {
@@ -777,6 +777,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         let videoLine = d.audioOnly ? String(localized: "纯音频") + (d.coverArt != nil ? String(localized: " (带封面)") : "")
             : String(localized: "\(i.codec.uppercased())  \(i.width)×\(i.height)  \(String(format: "%.3g", i.fps)) fps  标签 \(i.tag)")
+              + (d.disc.map { "  " + String(localized: "蓝光 \($0.playlist) (\($0.clips.count) 段)") } ?? "")
         return String(localized: """
          视频  \(videoLine)
          HDR   \(hdr)

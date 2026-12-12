@@ -62,6 +62,20 @@ let skipped = [
 ]
 
 var failed = 0
+// Blu-ray disc folders (parsed with folder: true; the name has no extension)
+let discCases: [Case] = [
+    Case(path: "/Movies/Avatar.2009.UHD.BluRay.2160p", expect: movie("Avatar", 2009)),
+    Case(path: "/Movies/Blade Runner 2049 (2017)", expect: movie("Blade Runner 2049", 2017)),
+    Case(path: "/Movies/Avatar (2009)/AVATAR_DISC1", expect: movie("Avatar", 2009)),
+]
+for c in discCases {
+    let got = NameParser.parse(path: c.path, folder: true)
+    if got != c.expect {
+        failed += 1
+        print("FAIL \(c.path) (disc)\n   want \(c.expect)\n   got  \(String(describing: got))")
+    }
+}
+
 for c in cases {
     let got = NameParser.parse(path: c.path)
     if got != c.expect {
@@ -73,5 +87,5 @@ for p in skipped where !NameParser.isExtra(path: p) {
     failed += 1
     print("FAIL 应跳过: \(p)")
 }
-print(failed == 0 ? "全部通过 (\(cases.count + skipped.count))" : "\(failed) 个失败")
+print(failed == 0 ? "全部通过 (\(cases.count + discCases.count + skipped.count))" : "\(failed) 个失败")
 exit(failed == 0 ? 0 : 1)

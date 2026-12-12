@@ -376,7 +376,7 @@ final class LibraryStore {
                         res.changed += 1
                         continue
                     }
-                    let p = NameParser.parse(path: f.path)
+                    let p = NameParser.parse(path: f.path, folder: BluRay.isDiscRoot(f.path))
                     try db.run("""
                         INSERT INTO items(folder_id, path, size, mtime, kind, title, year, season, episode, end_episode, added_at)
                         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

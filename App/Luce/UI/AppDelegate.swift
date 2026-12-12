@@ -257,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openDocument(_ sender: Any?) {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = false
-        p.canChooseDirectories = false
+        p.canChooseDirectories = true    // Blu-ray disc folders (BDMV)
         // No type restriction: MKV and other extensions are not among the system's video types
         if p.runModal() == .OK, let url = p.url { openURL(url) }
     }

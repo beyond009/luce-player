@@ -8889,6 +8889,72 @@
           }
         }
       }
+    },
+    "蓝光 %@ (%lld 段)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blu-ray %1$@ (%2$lld clips)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蓝光 %@ (%lld 段)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "藍光 %@ (%lld 段)"
+          }
+        }
+      }
+    },
+    "没有找到可以播放的正片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No playable main title found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有找到可以播放的正片"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有找到可以播放的正片"
+          }
+        }
+      }
+    },
+    "这个文件夹不是蓝光原盘 (BDMV)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder is not a Blu-ray folder (BDMV)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件夹不是蓝光原盘 (BDMV)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這個資料夾不是藍光原盤 (BDMV)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

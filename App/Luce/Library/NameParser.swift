@@ -29,14 +29,17 @@ struct ParsedName: Equatable, CustomStringConvertible {
 enum NameParser {
     // MARK: Public interface
 
-    static func parse(path: String) -> ParsedName {
+    /// folder: the path is a folder standing for one title (a Blu-ray disc folder), so its name has no extension to drop
+    static func parse(path: String, folder: Bool = false) -> ParsedName {
         let comps = path.split(separator: "/").map(String.init)
         let file = comps.last ?? path
-        let base = (file as NSString).deletingPathExtension
+        let base = folder ? file : (file as NSString).deletingPathExtension
         let parent = comps.count >= 2 ? comps[comps.count - 2] : ""
         let grand = comps.count >= 3 ? comps[comps.count - 3] : ""
 
         if let ep = parseEpisode(base: base, parent: parent, grand: grand) { return ep }
+        // Disc folders are often named after the disc label (AVATAR_DISC1); the folder above with a year names the film
+        if folder, movieFrom(base).year == nil, movieFrom(parent).year != nil { return movieFrom(parent) }
         return parseMovie(base: base, parent: parent)
     }
 

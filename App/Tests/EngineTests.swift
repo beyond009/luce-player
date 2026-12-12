@@ -487,6 +487,39 @@ if let u = file("formats/v_rotate90.mp4"), let d = open("formats/v_rotate90.mp4"
     p.close()
 }
 
+// MARK: Blu-ray folders (scripts/make_bluray_fixture.py)
+
+if let root = file("bluray/Fixture Film (2019)") {
+    let pl = (try? Data(contentsOf: root.appendingPathComponent("BDMV/PLAYLIST/00800.mpls"))).flatMap(BluRay.parseMPLS)
+    check(pl?.clips.map(\.name) == ["00001", "00002"] && abs((pl?.duration ?? 0) - 20) < 0.01, "BD: playlist clips and duration",
+          "\(pl?.clips.map(\.name) ?? []) \(pl?.duration ?? 0)")
+    check(pl?.languages == [0x1100: "eng", 0x1101: "jpn"] && pl?.audioPIDs == [0x1100, 0x1101], "BD: STN audio languages by PID",
+          "\(pl?.languages ?? [:])")
+    let inside = root.appendingPathComponent("BDMV/STREAM/00001.m2ts")
+    check(BluRay.discRoot(for: inside)?.path == root.path && BluRay.discRoot(for: root.appendingPathComponent("BDMV"))?.path == root.path,
+          "BD: disc root from BDMV and from a clip", BluRay.discRoot(for: inside)?.path ?? "nil")
+    check(BluRay.discRoot(for: media.appendingPathComponent("formats")) == nil, "BD: an ordinary folder is not a disc")
+    let t = BluRay.mainTitle(root)
+    check(t?.playlist == "00800.mpls", "BD: main title is the longest unique playlist (decoy and missing-clip ones skipped)",
+          t?.playlist ?? "nil")
+    if let d = open("bluray/Fixture Film (2019)") {
+        check(d.disc != nil && abs(d.info.duration - 20) < 1, "BD: opens as one 20 s title", "\(d.info.duration)")
+        check(d.audioTracks.map(\.language) == ["eng", "jpn"], "BD: audio languages from the playlist",
+              "\(d.audioTracks.map(\.language))")
+        check(d.info.transfer == "PQ", "BD: HDR10 signalled", d.info.transfer)
+        // Seek into the second clip and read on: frames continue from there
+        d.seek(to: 15)
+        var t: Double = -1
+        for _ in 0..<400 {
+            guard let p = d.readPacket() else { break }
+            if case .video(let sb) = p { t = CMSampleBufferGetPresentationTimeStamp(sb).seconds; break }
+        }
+        check(t >= 13 && t <= 16, "BD: seek into the second clip", "\(t)")
+    }
+    let notDisc = Result { try Demuxer(url: media.appendingPathComponent("formats")) }
+    if case .failure = notDisc { check(true, "BD: plain folder refused") } else { check(false, "BD: plain folder refused") }
+}
+
 // MARK: Network share addresses
 
 do {

@@ -115,7 +115,12 @@ final class Demuxer {
     /// When off, AC3/EAC3 are decoded to PCM too (needed for playback speed changes; compressed audio cannot change speed)
     var preferPassthrough = true
     /// Address given to FFmpeg: a path for local files, the URL string for network sources
+    /// (for a Blu-ray folder: the main title's clip, or an ffconcat list of its clips)
     private let path: String
+    /// FFmpeg input format to force ("concat" for multi-clip Blu-ray titles); nil = probe
+    private let inputFormat: String?
+    /// The Blu-ray main title when a disc folder was opened (BluRay.swift)
+    let disc: BluRay.Title?
     /// Network source (http/https/rtsp…, or a network disk mounted on this Mac): reads block and can fail, so a larger buffer is needed
     let isNetwork: Bool
     /// Remote address (not a mounted network disk)
@@ -174,9 +179,21 @@ final class Demuxer {
     init(url: URL, interrupt: IOInterrupt = IOInterrupt(), tagOverride: String? = nil, softwareVideo: Bool = false) throws {
         self.interrupt = interrupt
         isRemoteURL = !url.isFileURL
-        path = url.isFileURL ? url.path : url.absoluteString
-        isNetwork = isRemoteURL || NetSource.isOnNetworkVolume(url)
         let name = url.isFileURL ? url.lastPathComponent : NetSource.displayString(url)
+        if url.isFileURL, let root = BluRay.discRoot(for: url) {
+            guard let t = BluRay.mainTitle(root) else {
+                throw DemuxError.open("\(name)\n" + String(localized: "没有找到可以播放的正片"))
+            }
+            let input = BluRay.input(for: t)
+            disc = t; path = input.path; inputFormat = input.format
+        } else {
+            var isDir: ObjCBool = false
+            if url.isFileURL, FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                throw DemuxError.open("\(name)\n" + String(localized: "这个文件夹不是蓝光原盘 (BDMV)"))
+            }
+            disc = nil; path = url.isFileURL ? url.path : url.absoluteString; inputFormat = nil
+        }
+        isNetwork = isRemoteURL || NetSource.isOnNetworkVolume(url)
         var ctx: UnsafeMutablePointer<AVFormatContext>? = avformat_alloc_context()
         ctx?.pointee.interrupt_callback = interrupt.callback
         var opts: OpaquePointer?
@@ -203,7 +220,8 @@ final class Demuxer {
                 throw DemuxError.open("\(name)\n\(interrupt.timedOut ? String(localized: "连接超时") : ffErrorString(pr))")
             }
         }
-        let r = avformat_open_input(&ctx, path, nil, &opts)
+        if inputFormat == "concat" { av_dict_set(&opts, "safe", "0", 0) }   // the list holds absolute paths
+        let r = avformat_open_input(&ctx, path, inputFormat.flatMap { av_find_input_format($0) }, &opts)
         guard r == 0, let ctx else {   // On failure FFmpeg has already freed ctx
             if interrupt.abort { throw DemuxError.cancelled }
             throw DemuxError.open("\(name)\n\(interrupt.timedOut ? String(localized: "连接超时") : ffErrorString(r))")
@@ -533,6 +551,23 @@ final class Demuxer {
     }
 
     /// Audio tracks / subtitle tracks / fonts / chapters, and the default audio and subtitle choice (shared by video and audio-only)
+    /// Blu-ray: M2TS has no language tags; take them from the playlist's stream table, by PID,
+    /// or by position among the audio / subtitle streams when the PIDs do not match
+    private func discLanguage(stream s: AVStream) -> String {
+        let type = s.codecpar.pointee.codec_type
+        guard let info = disc?.info else { return "" }
+        if let l = info.languages[Int(s.id)] { return l }
+        guard let ctx = fmt else { return "" }
+        var n = 0
+        for k in 0..<Int(ctx.pointee.nb_streams) {
+            let st = ctx.pointee.streams[k]!
+            if st.pointee.index == s.index { break }
+            if st.pointee.codecpar.pointee.codec_type == type { n += 1 }
+        }
+        let pids = type == AVMEDIA_TYPE_AUDIO ? info.audioPIDs : type == AVMEDIA_TYPE_SUBTITLE ? info.subtitlePIDs : []
+        return n < pids.count ? info.languages[pids[n]] ?? "" : ""
+    }
+
     /// The best match for the preferred languages (on a tie the default track wins, then track order)
     private static func preferred(_ tracks: [Track], _ langID: String) -> Track? {
         guard let lang = TrackLanguage.find(langID) else { return nil }
@@ -564,7 +599,7 @@ final class Demuxer {
                 av_dict_get(s.metadata, key, nil, 0).map { String(cString: $0.pointee.value) } ?? ""
             }
             let t = Track(index: Int32(k), codec: String(cString: avcodec_get_name(p.codec_id)),
-                          language: tag("language"), title: tag("title"),
+                          language: tag("language").isEmpty ? discLanguage(stream: s) : tag("language"), title: tag("title"),
                           channels: p.codec_type == AVMEDIA_TYPE_AUDIO ? Int(p.ch_layout.nb_channels) : 0,
                           isDefault: s.disposition & AV_DISPOSITION_DEFAULT != 0)
             if p.codec_type == AVMEDIA_TYPE_AUDIO { audioTracks.append(t) }
@@ -758,7 +793,10 @@ final class Demuxer {
         // Not for network sources: it would need a second connection and all the data of the 10 seconds before the target, which costs too much
         guard let sd = subtitle, !isNetwork else { return [] }
         var c: UnsafeMutablePointer<AVFormatContext>?
-        guard avformat_open_input(&c, path, nil, nil) == 0, let c else { return [] }
+        var o: OpaquePointer?
+        defer { av_dict_free(&o) }
+        if inputFormat == "concat" { av_dict_set(&o, "safe", "0", 0) }
+        guard avformat_open_input(&c, path, inputFormat.flatMap { av_find_input_format($0) }, &o) == 0, let c else { return [] }
         defer { var cc: UnsafeMutablePointer<AVFormatContext>? = c; avformat_close_input(&cc) }
         for k in 0..<Int(c.pointee.nb_streams) {
             c.pointee.streams[k]!.pointee.discard = Int32(k) == sd.index ? AVDISCARD_DEFAULT : AVDISCARD_ALL

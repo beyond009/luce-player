@@ -32,6 +32,8 @@ Interlaced video (1080i TV recordings, DVDs) goes to the software path and throu
 
 MKV / WebM, MP4 / MOV / M4V, TS / M2TS (Blu-ray), AVI, FLV, WMV / ASF, MPG / VOB, and anything else the bundled FFmpeg can demux.
 
+**Blu-ray folders** (unencrypted BDMV backups) open as one film, in the player and in the library. The main title is the playlist (`BDMV/PLAYLIST/*.mpls`) with the longest running time, each clip counted once, so decoy playlists that repeat a clip lose; playlists whose clips are missing are skipped. A title made of several clips is played through FFmpeg's concat demuxer. Audio and subtitle languages come from the playlist, since M2TS carries none. Menus, angles, playlist chapters and other titles on the disc are not offered.
+
 TS and M2TS have no keyframe index. Luce looks for the nearest keyframe before the target itself, so seeking and frame stepping are exact in these files too.
 
 ## Audio

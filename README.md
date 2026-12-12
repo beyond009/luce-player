@@ -171,7 +171,7 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 </td><td valign="top">
 
 ### Library <sub>(⌘L)</sub>
-- **Sources:** local, external and NAS folders (SMB servers on the local network are listed), plus Jellyfin and Emby servers, with progress synced back and the server's external subtitle files loaded.
+- **Sources:** local, external and NAS folders (Blu-ray BDMV folders count as one film) (SMB servers on the local network are listed), plus Jellyfin and Emby servers, with progress synced back and the server's external subtitle files loaded.
 - **TMDB metadata:** posters, overviews and episode details in the UI language, with manual rematch.
 - **Stays current:** new files in local folders appear within seconds while the library is open; network shares and servers are checked every 15 minutes.
 - **Browse:** Continue Watching, filters (watched, HDR / Dolby Vision, resolution) and sorting.

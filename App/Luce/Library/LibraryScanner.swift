@@ -120,9 +120,18 @@ final class LibraryScanner {
         for case let u as URL in en {
             let v = try? u.resourceValues(forKeys: Set(keys))
             if v?.isDirectory == true {
-                // Blu-ray/DVD disc folders are not supported yet; skipped entirely
                 let n = u.lastPathComponent.uppercased()
-                if n == "BDMV" || n == "VIDEO_TS" || n == "CERTIFICATE" { en.skipDescendants() }
+                // Blu-ray disc folder: one item, the folder holding BDMV (its main title; BluRay.swift)
+                if n == "BDMV" {
+                    en.skipDescendants()
+                    let root = u.deletingLastPathComponent()
+                    if !NameParser.isExtra(path: root.path), let t = BluRay.mainTitle(root) {
+                        files.append((root.path, t.size, t.mtime))
+                    }
+                    continue
+                }
+                // DVD folders are not supported; skipped entirely
+                if n == "VIDEO_TS" || n == "CERTIFICATE" { en.skipDescendants() }
                 continue
             }
             guard v?.isRegularFile == true, Self.videoExtensions.contains(u.pathExtension.lowercased()),
