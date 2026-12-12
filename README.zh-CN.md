@@ -13,7 +13,7 @@
 
 [**下载**](https://github.com/beyond009/luce-player/releases) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [播放器对比](docs/comparison.md) · [English](README.md)
 
-<img src="docs/assets/screenshot.png" width="760" alt="Luce 播放杜比视界 Profile 5 MKV，信息面板已打开">
+<img src="docs/assets/screenshot.png" width="760" alt="Luce 播放一段 4K 杜比视界 8.1 的海上日落视频，信息面板已打开">
 
 </div>
 
@@ -272,7 +272,7 @@ Luce 依赖系统的硬件解码器和 EDR 管线，开发和测试都只在 App
 
 ## 致谢
 
-Luce 基于 [FFmpeg](https://ffmpeg.org/)、[dav1d](https://code.videolan.org/videolan/dav1d)、[libass](https://github.com/libass/libass)、[libdovi](https://github.com/quietvoid/dovi_tool)、[FreeType](https://freetype.org/)、[HarfBuzz](https://harfbuzz.github.io/) 和 [FriBidi](https://github.com/fribidi/fribidi) 构建。测试片段来自 Jellyfin 的[测试视频](https://repo.jellyfin.org/test-videos/)（CC BY-SA），上面的截图就是其中之一。影片信息由 [TMDB](https://www.themoviedb.org/) 提供。
+Luce 基于 [FFmpeg](https://ffmpeg.org/)、[dav1d](https://code.videolan.org/videolan/dav1d)、[libass](https://github.com/libass/libass)、[libdovi](https://github.com/quietvoid/dovi_tool)、[FreeType](https://freetype.org/)、[HarfBuzz](https://harfbuzz.github.io/) 和 [FriBidi](https://github.com/fribidi/fribidi) 构建。测试片段来自 Jellyfin 的[测试视频](https://repo.jellyfin.org/test-videos/)（CC BY-SA），上面的 Profile 5 对比图就是其中之一。播放器截图里的视频是用 [`scripts/make_demo_clip.py`](scripts/make_demo_clip.py) 制作的杜比视界 8.1 片段，素材是 Greg Zaal 拍摄的 CC0 全景 HDR 照片 [The Sky Is On Fire](https://polyhaven.com/a/the_sky_is_on_fire)（Poly Haven）。影片信息由 [TMDB](https://www.themoviedb.org/) 提供。
 
 ## 许可证
 

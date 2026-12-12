@@ -13,7 +13,7 @@
 
 [**Download**](https://github.com/beyond009/luce-player/releases) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [Comparison](docs/comparison.md) · [中文说明](README.zh-CN.md)
 
-<img src="docs/assets/screenshot.png" width="760" alt="Luce playing a Dolby Vision Profile 5 MKV with the info panel open">
+<img src="docs/assets/screenshot.png" width="760" alt="Luce playing a 4K Dolby Vision 8.1 clip of a sunset over the sea, with the info panel open">
 
 </div>
 
@@ -272,7 +272,7 @@ Issues and pull requests are welcome. When reporting a playback problem, include
 
 ## Acknowledgements
 
-Luce is built on [FFmpeg](https://ffmpeg.org/), [dav1d](https://code.videolan.org/videolan/dav1d), [libass](https://github.com/libass/libass), [libdovi](https://github.com/quietvoid/dovi_tool), [FreeType](https://freetype.org/), [HarfBuzz](https://harfbuzz.github.io/) and [FriBidi](https://github.com/fribidi/fribidi). Test clips come from Jellyfin's [test videos](https://repo.jellyfin.org/test-videos/) (CC BY-SA); the screenshots above show one of them. Metadata is provided by [TMDB](https://www.themoviedb.org/).
+Luce is built on [FFmpeg](https://ffmpeg.org/), [dav1d](https://code.videolan.org/videolan/dav1d), [libass](https://github.com/libass/libass), [libdovi](https://github.com/quietvoid/dovi_tool), [FreeType](https://freetype.org/), [HarfBuzz](https://harfbuzz.github.io/) and [FriBidi](https://github.com/fribidi/fribidi). Test clips come from Jellyfin's [test videos](https://repo.jellyfin.org/test-videos/) (CC BY-SA); the Profile 5 comparison above shows one of them. The player screenshot is a Dolby Vision 8.1 clip made with [`scripts/make_demo_clip.py`](scripts/make_demo_clip.py) from Greg Zaal's CC0 HDRI [The Sky Is On Fire](https://polyhaven.com/a/the_sky_is_on_fire) (Poly Haven). Metadata is provided by [TMDB](https://www.themoviedb.org/).
 
 ## License
 

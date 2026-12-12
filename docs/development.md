@@ -75,6 +75,7 @@ python3 scripts/gen_testsuite.py        # HDR / DV test patterns; `import` cuts 
 scripts/make_formats.sh                 # short codec / container / subtitle samples → testsuite/formats/
 scripts/make_codecs.sh                  # codec compatibility files → testsuite/codecs/
 scripts/make_p7.sh                      # Profile 7 FEL/MEL files (needs MKVToolNix and dovi_tool)
+scripts/make_demo_clip.py SRC.exr OUT   # real-content HDR10 + DV 8.1 clip from a CC0 HDRI (README screenshot; see the script header)
 scripts/make_library_fixture.sh         # a fake library with real-world file names (APFS clones)
 ```
 
