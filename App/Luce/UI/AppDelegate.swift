@@ -184,6 +184,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let i = model.items.first(where: { ($0.title.contains(name) || ($0.episodeName ?? "").contains(name))
                                                       && (kind == nil || model.account($0.folderID)?.kind == kind) }) {
                     print("[test] 播放 \(i.title) \(i.episodeLabel ?? "") 从 \(i.position) 秒")
+                    // LUCE_TEST_VERSION=n: play the n-th version of a multi-version server item
+                    if let n = ProcessInfo.processInfo.environment["LUCE_TEST_VERSION"].flatMap(Int.init) {
+                        Task { @MainActor in
+                            let v = await model.versions(of: i)
+                            if n < v.count { model.versionChoice[i.id] = v[n].id; print("[test] version \(v[n].label)") }
+                            model.play(i)
+                        }
+                        return
+                    }
                     model.play(i)
                 } else { print("[test] 片库里没有 \(q)") }
             }

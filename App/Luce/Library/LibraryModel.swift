@@ -300,10 +300,21 @@ final class LibraryModel: ObservableObject {
 
     /// 服务器视频的播放地址 (登记到 RemotePlayback, 播放进度才会报告给服务器)
     private func playURL(_ item: MediaItem) -> URL? {
-        guard let rid = item.remoteID, let a = account(item.folderID), let url = MediaServer.streamURL(a, itemID: rid) else { return nil }
+        let source = versionChoice[item.id]
+        guard let rid = item.remoteID, let a = account(item.folderID),
+              let url = MediaServer.streamURL(a, itemID: rid, sourceID: source) else { return nil }
         let title = item.kind == .episode ? "\(item.title) \(item.episodeLabel ?? "")" + (item.episodeName.map { " \($0)" } ?? "") : item.title
-        RemotePlayback.shared.register(url: url, account: a, itemID: rid, path: item.path, title: title)
+        RemotePlayback.shared.register(url: url, account: a, itemID: rid, path: item.path, title: title, sourceID: source)
         return url
+    }
+
+    /// Version chosen for a multi-version server item (item ID → media source ID), for this session
+    @Published var versionChoice: [Int: String] = [:]
+
+    /// A server item's versions; empty for local files or when the server cannot be reached
+    func versions(of item: MediaItem) async -> [MediaServer.MediaVersion] {
+        guard let rid = item.remoteID, let a = account(item.folderID) else { return [] }
+        return (try? await MediaServer.versions(a, itemID: rid)) ?? []
     }
 
     /// 单击: 电影进详情页, 单集进它那部剧的页面

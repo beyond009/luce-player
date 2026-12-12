@@ -54,9 +54,9 @@ Things macOS insists on:
 ## Server quirks (Jellyfin / Emby)
 
 - **Auth:** Jellyfin 10.11+ accepts only the `Authorization` header with `ApiKey`. Emby accepts only `api_key`.
-- **Media sources:** Emby's media source ID differs from the item ID, so the stream URL carries no `MediaSourceId`.
+- **Media sources:** Emby's media source ID differs from the item ID, so the default stream URL carries no `MediaSourceId`. When an item has more than one version (Jellyfin groups `Film - 2160p.mkv` and `Film - 1080p.mkv`), the detail page shows a version menu; the chosen source's ID is added to the stream URL and to the playback reports, and it is kept for the session. `LUCE_TEST_VERSION=n` with `--library-play` plays the n-th version.
 - **Resume points:** servers don't keep resume points for items shorter than 5 minutes (`MinResumeDurationSeconds`).
-- **Credentials:** only the access token is stored, never the password. It is kept in the login keychain (service "Luce Media Server", `Library/Keychain.swift`); the folder row in the library database holds the rest of the account. Libraries from before 0.1.5 had the token in the database and are moved on first load. Test runs with `LUCE_LIBRARY_DIR` use the service "Luce Media Server (test)".
+- **Credentials:** only the access token is stored, never the password. It is kept in the login keychain (service "Luce Media Server", `Library/Keychain.swift`); the folder row in the library database holds the rest of the account. Libraries from before 0.1.5 had the token in the database and are moved on first load. Test runs with `LUCE_LIBRARY_DIR` use the service "Luce Media Server (test)". A token written by an earlier build can only be read or replaced after a keychain prompt, so clear the test items before testing a new build: `while security delete-generic-password -s "Luce Media Server (test)" >/dev/null 2>&1; do :; done`.
 
 ## UI language
 
@@ -130,7 +130,6 @@ The script checks that `main` is clean and pushed, bumps the version in `App/pro
 - TrueHD and DTS:X object audio is decoded to the channel bed.
 - **Library refresh:** while the library window is open, local folders are watched with FSEvents, and mounted network shares and media servers are rescanned every 15 minutes (`Library/LibraryWatcher.swift`). A share that is not mounted is not remounted by the timer. With the window closed nothing is watched; opening it rescans everything.
 - **Jellyfin / Emby:**
-  - Only the default version of a multi-version item plays.
   - There is no Quick Connect.
 - **Network:**
   - Embedded subtitles are not back-filled after a seek.

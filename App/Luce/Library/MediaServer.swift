@@ -325,10 +325,47 @@ enum MediaServer {
     // MARK: 播放
 
     /// 原始文件直连 (支持 Range, 播放器可以随意拖动)。不带 MediaSourceId: Emby 的版本 ID 和视频 ID 不一样 (mediasource_12), 不带就是默认版本
-    static func streamURL(_ a: ServerAccount, itemID: String) -> URL? {
+    /// sourceID: one version of a multi-version item (nil = the default version)
+    static func streamURL(_ a: ServerAccount, itemID: String, sourceID: String? = nil) -> URL? {
         var c = URLComponents(string: "\(a.url)/Videos/\(itemID)/stream")
         c?.queryItems = [URLQueryItem(name: "static", value: "true"), URLQueryItem(name: "DeviceId", value: deviceID), URLQueryItem(name: a.kind == "emby" ? "api_key" : "ApiKey", value: a.token)]   // Jellyfin 10.11 起只认 ApiKey
+        if let sourceID { c?.queryItems?.append(URLQueryItem(name: "MediaSourceId", value: sourceID)) }
         return c?.url
+    }
+
+    /// The version name already says the resolution ("2160p", "4K UHD"): do not repeat it
+    static func namesResolution(_ name: String) -> Bool {
+        name.range(of: #"(?i)\b(\d{3,4}p|[48]k|uhd)\b"#, options: .regularExpression) != nil
+    }
+
+    /// One version of an item (the server's media sources: "4K", "1080p" …)
+    struct MediaVersion: Identifiable, Hashable {
+        let id: String
+        let label: String
+    }
+
+    /// The item's versions, in the server's order (the first is the default). One entry for an ordinary item.
+    static func versions(_ a: ServerAccount, itemID: String) async throws -> [MediaVersion] {
+        let j = json(try await request(a.url, "Users/\(a.userID)/Items/\(itemID)", token: a.token))
+        let sources = j["MediaSources"] as? [[String: Any]] ?? []
+        return sources.compactMap { src -> MediaVersion? in
+            guard let id = src["Id"] as? String else { return nil }
+            let streams = src["MediaStreams"] as? [[String: Any]] ?? []
+            var spec: [String] = []
+            if let v = streams.first(where: { $0["Type"] as? String == "Video" }) {
+                if let w = v["Width"] as? Int, let h = v["Height"] as? Int, !Self.namesResolution(src["Name"] as? String ?? "") {
+                    spec.append(w >= 3800 || h >= 2100 ? "4K" : "\(h)p")
+                }
+                let (range, dv) = videoRange(v)
+                if let range, range != "SDR" { spec.append(range == "DV" ? "DV" + (dv.map { " " + $0 } ?? "") : range) }
+            }
+            if let size = src["Size"] as? Int64 ?? (src["Size"] as? Int).map(Int64.init) {
+                spec.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+            }
+            let name = (src["Name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            let label = [name, spec.joined(separator: " · ")].filter { !$0.isEmpty }.joined(separator: " — ")
+            return MediaVersion(id: id, label: label.isEmpty ? id : label)
+        }
     }
 
     /// A subtitle file stored next to the video on the server (not embedded in it)
@@ -352,9 +389,10 @@ enum MediaServer {
     }
 
     /// External subtitle streams of an item, from the first media source. The media source ID is needed to download them.
-    static func externalSubtitles(_ a: ServerAccount, itemID: String) async throws -> (sourceID: String, subs: [ExternalSub]) {
+    static func externalSubtitles(_ a: ServerAccount, itemID: String, sourceID: String? = nil) async throws -> (sourceID: String, subs: [ExternalSub]) {
         let j = json(try await request(a.url, "Users/\(a.userID)/Items/\(itemID)", token: a.token))
-        let source = (j["MediaSources"] as? [[String: Any]])?.first
+        let sources = j["MediaSources"] as? [[String: Any]] ?? []
+        let source = sources.first { sourceID != nil && $0["Id"] as? String == sourceID } ?? sources.first
         let streams = source?["MediaStreams"] as? [[String: Any]] ?? []
         let subs = streams.compactMap { s -> ExternalSub? in
             guard s["Type"] as? String == "Subtitle", s["IsExternal"] as? Bool == true, let idx = s["Index"] as? Int else { return nil }
@@ -377,12 +415,14 @@ enum MediaServer {
         _ = try? await request(a.url, "Users/\(a.userID)/PlayedItems/\(itemID)", token: a.token, method: played ? "POST" : "DELETE")
     }
 
-    static func report(_ a: ServerAccount, _ what: String, itemID: String, sessionID: String, position: Double, paused: Bool = false) async {
+    static func report(_ a: ServerAccount, _ what: String, itemID: String, sourceID: String? = nil, sessionID: String, position: Double, paused: Bool = false) async {
         let path = what == "start" ? "Sessions/Playing" : what == "stop" ? "Sessions/Playing/Stopped" : "Sessions/Playing/Progress"
-        _ = try? await request(a.url, path, token: a.token, method: "POST", body: [
+        var body: [String: Any] = [
             "ItemId": itemID, "PlaySessionId": sessionID, "PositionTicks": Int64(position * 1e7),
             "IsPaused": paused, "CanSeek": true, "PlayMethod": "DirectStream",
-        ])
+        ]
+        if let sourceID { body["MediaSourceId"] = sourceID }
+        _ = try? await request(a.url, path, token: a.token, method: "POST", body: body)
     }
 }
 
@@ -396,6 +436,7 @@ final class RemotePlayback {
         let itemID: String
         let path: String           // 片库里的条目
         let title: String
+        var sourceID: String? = nil   // the version being played (multi-version items)
         let sessionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         var started = false
         var finished = false
@@ -406,16 +447,16 @@ final class RemotePlayback {
     private var current: String?
     private let lock = NSLock()
 
-    func register(url: URL, account: ServerAccount, itemID: String, path: String, title: String) {
+    func register(url: URL, account: ServerAccount, itemID: String, path: String, title: String, sourceID: String? = nil) {
         lock.lock(); defer { lock.unlock() }
-        entries[url.absoluteString] = Entry(account: account, itemID: itemID, path: path, title: title)
+        entries[url.absoluteString] = Entry(account: account, itemID: itemID, path: path, title: title, sourceID: sourceID)
     }
 
     /// Downloads the item's external subtitles from the server into a temporary folder.
     /// File names carry the language ("stream.chi.2.srt") so the usual language matching applies.
     /// Returns (file, display name) pairs; empty when there are none or the server cannot be reached.
     func externalSubtitles(for url: URL) async -> [(URL, String)] {
-        guard let e = entry(url), let list = try? await MediaServer.externalSubtitles(e.account, itemID: e.itemID), !list.subs.isEmpty else { return [] }
+        guard let e = entry(url), let list = try? await MediaServer.externalSubtitles(e.account, itemID: e.itemID, sourceID: e.sourceID), !list.subs.isEmpty else { return [] }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LuceServerSubs/\(e.itemID)", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var out: [(URL, String)] = []
@@ -475,13 +516,13 @@ final class RemotePlayback {
 
         LibraryStore.shared.recordProgress(path: e.path, position: t, duration: duration)
         if let p = stopPrevious {
-            Task { await MediaServer.report(p.account, "stop", itemID: p.itemID, sessionID: p.sessionID, position: p.lastPosition) }
+            Task { await MediaServer.report(p.account, "stop", itemID: p.itemID, sourceID: p.sourceID, sessionID: p.sessionID, position: p.lastPosition) }
         }
         guard due else { return true }
         Task {
-            await MediaServer.report(e.account, first ? "start" : "progress", itemID: e.itemID, sessionID: e.sessionID, position: t)
+            await MediaServer.report(e.account, first ? "start" : "progress", itemID: e.itemID, sourceID: e.sourceID, sessionID: e.sessionID, position: t)
             if finishNow {
-                await MediaServer.report(e.account, "stop", itemID: e.itemID, sessionID: e.sessionID, position: t)
+                await MediaServer.report(e.account, "stop", itemID: e.itemID, sourceID: e.sourceID, sessionID: e.sessionID, position: t)
                 await MediaServer.setPlayed(e.account, itemID: e.itemID, true)
             }
         }

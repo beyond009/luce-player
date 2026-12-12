@@ -94,12 +94,21 @@ struct MovieDetailView: View {
 struct PlayButtons: View {
     @ObservedObject var model: LibraryModel
     let item: MediaItem
+    /// Server items with more than one version (4K and 1080p files of one film)
+    @State private var versions: [MediaServer.MediaVersion] = []
     var body: some View {
         HStack(spacing: 10) {
             Button { model.play(item) } label: {
                 Label(item.position > 0 ? String(localized: "继续播放") : String(localized: "播放"), systemImage: "play.fill").padding(.horizontal, 8)
             }
             .controlSize(.large).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            if versions.count > 1 {
+                Picker("版本", selection: Binding(get: { model.versionChoice[item.id] ?? versions[0].id },
+                                                  set: { model.versionChoice[item.id] = $0 })) {
+                    ForEach(versions) { Text($0.label).tag($0.id) }
+                }
+                .labelsHidden().fixedSize().controlSize(.large).help("版本")
+            }
             if item.position > 0 {
                 Button("从头播放") { model.play(item, fromStart: true) }.controlSize(.large)
             }
@@ -110,6 +119,7 @@ struct PlayButtons: View {
                     .controlSize(.large).help("在 Finder 中显示")
             }
         }
+        .task(id: item.id) { versions = item.isRemote ? await model.versions(of: item) : [] }
     }
 }
 
