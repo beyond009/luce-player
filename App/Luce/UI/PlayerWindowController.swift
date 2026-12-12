@@ -622,7 +622,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
              #selector(audioDelayUp(_:)), #selector(audioDelayDown(_:)), #selector(subDelayUp(_:)),
              #selector(subDelayDown(_:)), #selector(resetDelays(_:)), #selector(loadSubtitleFile(_:)):
             return engine != nil
-        case #selector(cycleAspect(_:)): return engine?.hasVideo == true
+        case #selector(cycleAspect(_:)), #selector(takeScreenshot(_:)), #selector(copyScreenshot(_:)): return engine?.hasVideo == true
         case #selector(togglePiP(_:)):
             item.title = extras.pipActive ? String(localized: "退出画中画") : String(localized: "画中画")
             return extras.pipPossible
@@ -857,6 +857,63 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     func playerViewAudioMenu() -> NSMenu { makeAudioMenu() }
     func playerViewSubtitleMenu() -> NSMenu { makeSubtitleMenu() }
     var playerViewIsPlaying: Bool { engine?.playing ?? false }
+
+    // MARK: Screenshots (⇧⌘S to a file, ⌃⇧⌘S to the clipboard; see Screenshot.swift)
+
+    @objc func takeScreenshot(_ sender: Any?) { screenshot(toClipboard: false) }
+    @objc func copyScreenshot(_ sender: Any?) { screenshot(toClipboard: true) }
+
+    private func screenshot(toClipboard: Bool) {
+        guard let engine, let d = demuxer, engine.hasVideo else { return }
+        guard #available(macOS 14.4, *) else {
+            playerView.showToast(String(localized: "截图需要 macOS 14.4 或更高版本"))
+            return
+        }
+        let time = engine.currentTime, video = url, sar = d.info.sar, rotation = d.info.rotation
+        let keepHDR = Screenshot.keepHDR, dir = Screenshot.folder
+        // Dolby Vision P5 frames come out of the renderer still in IPT: convert them with this frame's RPU
+        let p5RPU = d.info.dovi?.profile == 5 ? d.rpuLog.rpu(at: time) : nil
+        let isP5 = d.info.dovi?.profile == 5
+        engine.copyDisplayedFrame { [weak self] frame in
+            guard let self else { return }
+            guard let frame else { self.playerView.showToast(String(localized: "截图失败: 还没有画面")); return }
+            print("[screenshot] \(CVPixelBufferGetWidth(frame))x\(CVPixelBufferGetHeight(frame)) fmt=\(fourCC(CVPixelBufferGetPixelFormatType(frame))) "
+                  + "tf=\(CVBufferCopyAttachment(frame, kCVImageBufferTransferFunctionKey, nil) as? String ?? "-") "
+                  + "prim=\(CVBufferCopyAttachment(frame, kCVImageBufferColorPrimariesKey, nil) as? String ?? "-") p5=\(isP5) rpu=\(p5RPU?.count ?? 0)")
+            DispatchQueue.global(qos: .userInitiated).async {
+                var pb = frame
+                if isP5 {
+                    let start = CFAbsoluteTimeGetCurrent()
+                    guard let rpu = p5RPU, let mapper = DoviMapper(rpuNAL: rpu), let rgb = mapper.convert(frame) else {
+                        DispatchQueue.main.async { self.playerView.showToast(String(localized: "截图失败: 无法转换杜比视界画面")) }
+                        return
+                    }
+                    print(String(format: "[screenshot] P5 converted in %.0f ms", (CFAbsoluteTimeGetCurrent() - start) * 1000))
+                    if ProcessInfo.processInfo.environment["LUCE_DOVI_DEBUG"] != nil { print(mapper) }
+                    pb = rgb
+                }
+                let hdr = Screenshot.isHDR(pb)
+                let img = Screenshot.image(pb, sar: sar, rotation: rotation)
+                var message: String
+                if toClipboard {
+                    message = Screenshot.copyToPasteboard(img, hdr: hdr)
+                        ? String(localized: "截图已拷贝到剪贴板") : String(localized: "截图失败")
+                } else if let enc = Screenshot.encode(img, hdr: hdr, keepHDR: keepHDR) {
+                    let file = Screenshot.fileURL(for: video, at: time, ext: enc.ext, in: dir)
+                    do {
+                        try enc.data.write(to: file)
+                        message = String(localized: "截图已保存: \(file.lastPathComponent)")
+                        print("[screenshot] saved \(file.path)")
+                    } catch {
+                        message = String(localized: "截图保存失败: \(error.localizedDescription)")
+                    }
+                } else {
+                    message = String(localized: "截图失败")
+                }
+                DispatchQueue.main.async { self.playerView.showToast(message) }
+            }
+        }
+    }
 
     // MARK: Subtitle size and position (⌥= ⌥- ⌥↑ ⌥↓ ⌥0; also in the Audio & Subtitles menu and Settings)
 

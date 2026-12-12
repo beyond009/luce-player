@@ -28,6 +28,7 @@ cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
 | `Engine/AudioDecoder.swift` | AC3/EAC3 passthrough, or FFmpeg decoding to multichannel PCM |
 | `Engine/SubtitleDecoder.swift`, `AssRenderer.swift` | Text and bitmap subtitles; ASS via libass |
 | `Engine/PlaybackEngine.swift` | Reader thread and read-ahead buffer, feeding, sync, stalls and buffering, reconnecting, seeking, track switching |
+| `Engine/DoviMapper.swift` | Dolby Vision P5 → HDR10 RGB for stills (RPU reshaping + IPT → BT.2020), and the per-frame RPU log the demuxer keeps for it |
 | `Engine/NetSource.swift` | Network address parsing, FFmpeg network options, interruptible I/O, SMB mounting |
 | `Library/` | Library: `NameParser` (film/episode names), `SQLite` + `LibraryStore`, `LibraryScanner`, `Thumbnailer`, `TMDB`, `MediaServer` (Jellyfin/Emby), SwiftUI views |
 | `UI/` | Player window, controls, menus, settings (`Prefs.swift` holds the keys), Now Playing, resume, migration from the old HDRPlayer name |
@@ -85,6 +86,7 @@ Command-line flags for scripted runs:
 | `--info` | Show the info panel and print it on exit |
 | `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2` |
 | `--sw` | Force software decoding |
+| `-screenshotFolder DIR` | Save screenshots there (any setting can be overridden this way), e.g. with `--do takeScreenshot@3` |
 | `--library-section movies\|shows\|all` | Open the library on that section |
 | `--library-open NAME` | Open an item's detail page |
 | `--library-rematch NAME`, `--library-rematch-apply "NAME=query[@year]"` | Test manual TMDB matching |

@@ -202,6 +202,52 @@ private final class PlaybackSettings: SettingsPage {
         row(String(localized: "窗口"), checkbox(String(localized: "播放窗口总在最前面"), PlayerExtras.floatKey) {
             player?.extras.applyFloat()
         })
+        spacer()
+        row(String(localized: "截图保存到"), ScreenshotFolderControl())
+        row(String(localized: "HDR 视频截图"), popup([(String(localized: "转为 SDR (PNG)"), false), (String(localized: "保留 HDR (HEIC)"), true)],
+                                                  current: Screenshot.keepHDR) { v in
+            UserDefaults.standard.set(v ?? false, forKey: Screenshot.keepHDRKey)
+        })
+        note(String(localized: "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 不含字幕。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。"))
+    }
+}
+
+/// Folder picker for screenshots; "Default" means the system screenshot folder (usually the Desktop)
+private final class ScreenshotFolderControl: NSStackView, NSPathControlDelegate {
+    private let path = NSPathControl()
+
+    init() {
+        super.init(frame: .zero)
+        orientation = .horizontal
+        spacing = 8
+        path.pathStyle = .popUp
+        path.delegate = self
+        path.target = self
+        path.action = #selector(changed)
+        path.widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        let reset = NSButton(title: String(localized: "恢复"), target: self, action: #selector(resetTapped))
+        reset.controlSize = .small
+        reset.bezelStyle = .rounded
+        addArrangedSubview(path); addArrangedSubview(reset)
+        path.url = Screenshot.folder
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func pathControl(_ pathControl: NSPathControl, willDisplay openPanel: NSOpenPanel) {
+        openPanel.canChooseDirectories = true
+        openPanel.canChooseFiles = false
+        openPanel.canCreateDirectories = true
+        openPanel.directoryURL = Screenshot.folder
+    }
+
+    @objc private func changed() {
+        guard let u = path.url else { return }
+        UserDefaults.standard.set(u.path, forKey: Screenshot.folderKey)
+    }
+
+    @objc private func resetTapped() {
+        UserDefaults.standard.removeObject(forKey: Screenshot.folderKey)
+        path.url = Screenshot.folder
     }
 }
 

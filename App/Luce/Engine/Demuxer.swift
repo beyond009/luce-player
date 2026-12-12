@@ -137,6 +137,9 @@ final class Demuxer {
     private var nalLenSize = 4
     private(set) var rpuConverted = 0
     private(set) var rpuFailed = 0
+    /// Dolby Vision P5: each frame's RPU, kept so stills can be converted to RGB (see DoviMapper)
+    let rpuLog = RPULog()
+    private var keepRPUs = false
     let timeBase: AVRational
     /// 硬件路径: 交给系统的格式描述; 软件路径为 nil
     let formatDescription: CMVideoFormatDescription?
@@ -290,6 +293,7 @@ final class Demuxer {
         if forceSoftwareDecode { native = false }
         if !native { dovi = nil; p7Convert = false }
         if let t = tagOverride { tag = t }
+        keepRPUs = dovi?.profile == 5
 
         var ext: [String: Any] = [:]
 
@@ -886,6 +890,12 @@ final class Demuxer {
             }
         }
         let size = converted?.count ?? Int(pkt.pointee.size)
+        if keepRPUs {
+            let t = pkt.pointee.pts != AV_NOPTS ? pkt.pointee.pts : pkt.pointee.dts
+            let found = converted.map { c in c.withUnsafeBufferPointer { RPULog.rpuNALs($0.baseAddress!, c.count, lengthSize: 4) } }
+                ?? RPULog.rpuNALs(pkt.pointee.data, size, lengthSize: nalLenSize)
+            if let nal = found { rpuLog.add(nal, at: cmTime(t).seconds) }
+        }
         var bb: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: size,
                                                  blockAllocator: kCFAllocatorDefault, customBlockSource: nil,

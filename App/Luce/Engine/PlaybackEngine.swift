@@ -634,6 +634,19 @@ final class PlaybackEngine {
 
     func togglePause() { setPlaying(!playing) }
 
+    /// The frame on screen, as the system decoded it (Dolby Vision already applied). The renderer only hands it
+    /// out while the clock is stopped, so a running clock is stopped for the copy and restarted where it was.
+    @available(macOS 14.4, *)
+    func copyDisplayedFrame(_ done: @escaping (CVPixelBuffer?) -> Void) {
+        queue.async {
+            let r = self.synchronizer.rate
+            if r != 0 { self.synchronizer.rate = 0 }
+            let pb = self.videoRenderer.displayedPixelBuffer()
+            if r != 0 { self.synchronizer.rate = r }
+            DispatchQueue.main.async { done(pb) }
+        }
+    }
+
     /// 切换音轨/字幕轨 (流序号, -1 关闭): 在读取线程上换解码器, 然后原地跳转一次重新填充缓冲
     func selectAudio(_ index: Int32) {
         let t = currentTime

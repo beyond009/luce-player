@@ -159,5 +159,26 @@ do {
     check(SubtitleStyle.current.scale == 1 && SubtitleStyle.current.raise == SubtitleStyle.defaultRaise, "reset")
 }
 
+// MARK: Dolby Vision P5 → RGB (screenshots)
+
+if let d = open("real/R-F4-DV5_jellyfin.mkv") {
+    for _ in 0..<30 { _ = d.readPacket() }
+    let rpu = d.rpuLog.rpu(at: 0.5)
+    check(rpu != nil, "P5: RPUs are logged while demuxing")
+    if let rpu, let m = DoviMapper(rpuNAL: rpu) {
+        check(m.curves.count == 3 && m.curves.allSatisfy { abs($0.pivots.last! - 1) < 0.01 }, "P5: pivots end at full scale", "\(m)")
+        // Neutral IPT (no chroma) must come out grey, at the same PQ level
+        let g = m.map(SIMD3(0.5, 0.5, 0.5))
+        check(abs(g.x - g.y) < 0.002 && abs(g.y - g.z) < 0.002 && abs(g.x - 0.5) < 0.01, "P5: neutral stays grey", "\(g)")
+        check(abs(DoviMapper.pqOETF(DoviMapper.pqEOTF(0.3)) - 0.3) < 1e-4, "PQ round trip")
+    } else if rpu != nil {
+        check(false, "P5: RPU parses")
+    }
+}
+if let d = open("real/R-F5-DV81_jellyfin.mkv") {
+    for _ in 0..<30 { _ = d.readPacket() }
+    check(d.rpuLog.rpu(at: 0.5) == nil, "8.1: no RPU log (the system output is already RGB-ready)")
+}
+
 print("engine tests: \(passed) passed, \(failures) failed, \(skipped) skipped")
 exit(failures == 0 ? 0 : 1)
