@@ -141,6 +141,9 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 - **Picture in Picture**, keep on top, full screen.
 - **Screenshots** at full resolution with subtitles, to a file or the clipboard. HDR frames are tone-mapped to PNG or kept as HDR HEIC; Dolby Vision Profile 5 comes out in the right colours.
 - **Media keys** and Control Center *Now Playing* with cover art.
+- **Preview pictures** on the scrub bar for local files.
+- **Trackpad and mouse wheel:** scroll vertically for volume, horizontally to seek, pinch to resize the window.
+- **Volume up to 200 %** for quiet sources (AC3 / E-AC3 is decoded instead of passed through while above 100 %).
 - **Info panel** (`I`): decoder path, HDR format, EDR headroom, buffer.
 
 </td><td valign="top">

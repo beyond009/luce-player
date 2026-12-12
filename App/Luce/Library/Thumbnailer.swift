@@ -16,18 +16,43 @@ enum Thumbnailer {
 
     /// 在 t 秒处截一帧, 存成 JPEG。成功返回 true
     static func write(demuxer d: Demuxer, at t: Double, to url: URL, maxWidth: CGFloat = 640) -> Bool {
+        guard let img = image(demuxer: d, at: t, maxWidth: maxWidth) else { return false }
+        do {
+            try context.writeJPEGRepresentation(of: img, to: url, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.8])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The keyframe near t as an SDR bitmap (scrub bar preview). rotation: degrees counterclockwise, as StreamInfo.rotation
+    static func cgImage(demuxer d: Demuxer, at t: Double, maxWidth: CGFloat, rotation: Int = 0) -> CGImage? {
+        guard var img = image(demuxer: d, at: t, maxWidth: maxWidth, headroomCap: 2.5) else { return nil }
+        if rotation != 0 {
+            img = img.transformed(by: CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180))
+            img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+        }
+        return context.createCGImage(img, from: img.extent.integral, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+    }
+
+    /// The keyframe near t, tone-mapped to SDR and scaled to its display shape, at most maxWidth wide.
+    /// headroomCap: treat the source as having at most this much headroom. Tone mapping from the full headroom of PQ
+    /// darkens the whole picture; with a cap, diffuse white stays near SDR white and only highlights are compressed
+    private static func image(demuxer d: Demuxer, at t: Double, maxWidth: CGFloat, headroomCap: Float? = nil) -> CIImage? {
         var img: CIImage
         var displayW: CGFloat
         do {
-            guard let grabbed = frame(demuxer: d, at: t) else { return false }
+            guard let grabbed = frame(demuxer: d, at: t) else { return nil }
             var pb = grabbed.0
             if d.info.dovi?.profile == 5 {
-                guard let rpu = d.rpuLog.rpu(at: grabbed.1), let m = DoviMapper(rpuNAL: rpu), let rgb = m.convert(pb) else { return false }
+                guard let rpu = d.rpuLog.rpu(at: grabbed.1), let m = DoviMapper(rpuNAL: rpu), let rgb = m.convert(pb) else { return nil }
                 pb = rgb
             }
             img = CIImage(cvPixelBuffer: pb)
             if #available(macOS 15.0, *), img.contentHeadroom > 1 {
-                img = img.applyingFilter("CIToneMapHeadroom", parameters: ["inputSourceHeadroom": img.contentHeadroom, "inputTargetHeadroom": 1.0])
+                img = img.applyingFilter("CIToneMapHeadroom", parameters: ["inputSourceHeadroom": headroomCap.map { min($0, img.contentHeadroom) } ?? img.contentHeadroom,
+                                                                             "inputTargetHeadroom": 1.0])
             }
             // 按显示比例缩放 (考虑非方形像素)
             displayW = img.extent.width
@@ -39,14 +64,7 @@ enum Thumbnailer {
         }
         let w = img.extent.width
         let scale = min(1, maxWidth / displayW)
-        img = img.transformed(by: CGAffineTransform(scaleX: scale * displayW / w, y: scale))
-        do {
-            try context.writeJPEGRepresentation(of: img, to: url, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.8])
-            return true
-        } catch {
-            return false
-        }
+        return img.transformed(by: CGAffineTransform(scaleX: scale * displayW / w, y: scale))
     }
 
     /// 跳到 t 秒附近, 返回第一个视频包 (关键帧)

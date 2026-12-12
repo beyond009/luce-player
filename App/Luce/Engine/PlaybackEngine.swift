@@ -129,9 +129,106 @@ final class PlaybackEngine {
     /// false: 纯音频文件, 只用音频渲染器, 时钟不等视频帧
     let hasVideo: Bool
 
+    // MARK: Volume
+    // 0…1 is the renderer's own volume and takes effect at once. Above 1 (up to maxVolume) the renderer cannot amplify,
+    // so decoded PCM is multiplied (with a soft limiter) before it is enqueued, and the renderer's volume makes up the rest:
+    // renderer volume = wanted volume / gain baked into the audio now playing. Audio already queued in the renderer keeps
+    // its old gain, so a boundary observer switches the renderer's volume at the exact time the new gain starts playing.
+    // Turning up past the baked gain is therefore heard after the queued audio (a fraction of a second); turning down is immediate.
+    // AC3 / E-AC3 passthrough cannot be amplified: above 1 the track is decoded to PCM instead, as for speed changes.
+    static let maxVolume: Float = 2
+    private var wantedVolume: Float = 1          // main thread
+    private var volumeTarget: Float = 1          // queue: copy of wantedVolume
+    private var gainEnqueue: Float = 1           // queue: gain baked into PCM enqueued from now on
+    private var gainLive: Float = 1              // queue: gain baked into the audio playing now
+    private var gainObservers: [Any] = []        // queue: pending switches of gainLive
+
     var volume: Float {
-        get { audioRenderer?.volume ?? 1 }
-        set { audioRenderer?.volume = max(0, min(1, newValue)) }
+        get { wantedVolume }
+        set {
+            let v = (max(0, min(Self.maxVolume, newValue)) * 100).rounded() / 100   // whole percent: repeated ±0.1 steps do not drift past 1
+            wantedVolume = v
+            guard audioRenderer != nil else { return }
+            let needPCM = v > 1 && demuxer.audio?.passthrough == true
+            let t = currentTime
+            if needPCM {
+                command { d in
+                    d.preferPassthrough = false
+                    if let idx = d.audio?.index { d.selectAudio(idx) }
+                }
+            }
+            queue.async {
+                self.volumeTarget = v
+                // In steps of 0.1, so dragging does not schedule a switch for every pixel; the renderer's volume does the fine part
+                self.setGain(v > 1 ? min(Self.maxVolume, (v * 10).rounded(.up) / 10) : 1)
+                self.applyVolume()
+            }
+            if needPCM && audioFed { seek(to: t) }
+        }
+    }
+    /// Main thread: playback has started, so switching the audio decoder needs a refill (seek in place)
+    private var audioFed = false
+
+    /// Queue. Change the gain baked into PCM from the next buffer on, and switch the renderer's volume when that buffer starts playing
+    private func setGain(_ g: Float) {
+        guard g != gainEnqueue else { return }
+        gainEnqueue = g
+        let from = audioBufferedUntil
+        guard from.isValid, from > synchronizer.currentTime() else {   // nothing queued: effective at once
+            gainLive = g
+            return
+        }
+        log(String(format: "[volume] gain ×%.1f from %.2f s (%.2f s queued)", g, from.seconds, (from - synchronizer.currentTime()).seconds))
+        let token = synchronizer.addBoundaryTimeObserver(forTimes: [NSValue(time: from)], queue: queue) { [weak self] in
+            guard let self else { return }
+            self.gainLive = g
+            self.applyVolume()
+        }
+        gainObservers.append(token)
+    }
+
+    /// Queue. After a flush nothing with an older gain is left in the renderer
+    private func resetGainSwitches() {
+        gainObservers.forEach { synchronizer.removeTimeObserver($0) }
+        gainObservers.removeAll()
+        gainLive = gainEnqueue
+        applyVolume()
+    }
+
+    /// Queue
+    private func applyVolume() {
+        audioRenderer?.volume = max(0, min(1, volumeTarget / gainLive))
+    }
+
+    /// A copy of a float PCM buffer multiplied by gain. Peaks are rounded off above 0.8 instead of clipping hard. nil for compressed audio
+    private static func amplified(_ sb: CMSampleBuffer, by gain: Float) -> CMSampleBuffer? {
+        guard let fd = CMSampleBufferGetFormatDescription(sb),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fd)?.pointee,
+              asbd.mFormatID == kAudioFormatLinearPCM, asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0, asbd.mBitsPerChannel == 32,
+              let src = CMSampleBufferGetDataBuffer(sb) else { return nil }
+        let len = CMBlockBufferGetDataLength(src)
+        var bb: CMBlockBuffer?
+        guard len >= 4,
+              CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: len,
+                                                 blockAllocator: kCFAllocatorDefault, customBlockSource: nil,
+                                                 offsetToData: 0, dataLength: len,
+                                                 flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &bb) == noErr, let bb else { return nil }
+        var ptr: UnsafeMutablePointer<CChar>?
+        guard CMBlockBufferGetDataPointer(bb, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: nil, dataPointerOut: &ptr) == noErr,
+              let ptr, CMBlockBufferCopyDataBytes(src, atOffset: 0, dataLength: len, destination: ptr) == noErr else { return nil }
+        let knee: Float = 0.8, room: Float = 1 - knee
+        ptr.withMemoryRebound(to: Float.self, capacity: len / 4) { f in
+            for k in 0..<(len / 4) {
+                let x = f[k] * gain, a = abs(x)
+                f[k] = a <= knee ? x : (x < 0 ? -1 : 1) * (knee + room * tanh((a - knee) / room))
+            }
+        }
+        var out: CMSampleBuffer?
+        guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault, dataBuffer: bb, formatDescription: fd,
+            sampleCount: CMSampleBufferGetNumSamples(sb), presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(sb),
+            packetDescriptions: nil, sampleBufferOut: &out) == noErr else { return nil }
+        return out
     }
 
     init(demuxer: Demuxer, videoRenderer: AVSampleBufferVideoRenderer) {
@@ -155,6 +252,7 @@ final class PlaybackEngine {
             cond.lock(); playheadOverride = t; cond.unlock()
             queue.async { self.startTime = CMTime(seconds: t, preferredTimescale: 90000) }
         }
+        audioFed = true
         let th = Thread { [self] in readLoop() }
         th.name = "playback.read"
         th.qualityOfService = .userInitiated
@@ -194,6 +292,8 @@ final class PlaybackEngine {
             self.videoRenderer.flush()
             self.resetUpcomingTimes()
             self.audioRenderer?.flush()
+            self.gainObservers.forEach { self.synchronizer.removeTimeObserver($0) }
+            self.gainObservers.removeAll()
             self.pendingVideo.removeAll()
             self.pendingAudio.removeAll()
         }
@@ -391,6 +491,7 @@ final class PlaybackEngine {
                 while !pendingAudio.isEmpty && a.isReadyForMoreMediaData {
                     var sb = pendingAudio.removeFirst()
                     if audioShift != .zero, let shifted = Self.shifted(sb, by: audioShift) { sb = shifted }
+                    if gainEnqueue != 1, let louder = Self.amplified(sb, by: gainEnqueue) { sb = louder }
                     a.enqueue(sb)
                     countLock.withLock { _audioEnqueued += 1 }
                     audioBufferedUntil = CMSampleBufferGetPresentationTimeStamp(sb) + CMSampleBufferGetDuration(sb)
@@ -686,6 +787,7 @@ final class PlaybackEngine {
             self.videoRenderer.flush()
             self.resetUpcomingTimes()
             self.audioRenderer?.flush()
+            self.resetGainSwitches()
             self.pendingVideo.removeAll()
             self.pendingAudio.removeAll()
             self.eof = false

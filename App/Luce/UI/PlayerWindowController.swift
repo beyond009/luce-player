@@ -27,6 +27,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // 跨文件保持的设置
     private var volume: Float = 1
+    private var scrubPreview: ScrubPreview?
     private var speed: Float = 1
     static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -201,6 +202,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         e.volume = volume
         extras.didOpen()
+        // Scrub bar preview pictures: seekable local video files
+        if url.isFileURL, !d.audioOnly, e.canSeek {
+            let preview = ScrubPreview(url: url, duration: e.duration, rotation: i.rotation)
+            scrubPreview = preview
+            playerView.previewSource = { [weak preview] t, done in preview?.image(at: t, done) }
+        }
 
         // 外挂字幕: 视频旁边的同名字幕自动加载, 一般优先使用 (放在旁边通常就是想用它); 和首选字幕语言的取舍见 TrackLanguage.pickExternal
         if url.isFileURL { for u in ExternalSubtitle.candidates(for: url) { addExternalSubtitle(u, select: false) } }
@@ -256,6 +263,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         engine?.stop()
         engine = nil
         demuxer = nil
+        playerView.previewSource = nil
+        scrubPreview?.close()
+        scrubPreview = nil
         url = nil
         subEvents.removeAll()
         externalSubs.removeAll()
@@ -510,7 +520,13 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     @objc func volumeDown(_ sender: Any?) { changeVolume(-0.1) }
     private func changeVolume(_ d: Float) {
         guard let engine, engine.audioRenderer != nil else { return }
-        engine.volume += d
+        setVolume(engine.volume + d)
+    }
+
+    /// Volume 0…2: above 1 the engine amplifies the decoded audio
+    private func setVolume(_ v: Float) {
+        guard let engine, engine.audioRenderer != nil else { return }
+        engine.volume = v
         volume = engine.volume
         playerView.setVolume(volume)
         playerView.showToast(String(localized: "音量 \(Int((engine.volume * 100).rounded()))%"), seconds: 1)
@@ -877,6 +893,43 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     func playerViewSetVolume(_ v: Float) {
         volume = max(0, min(1, v))
         engine?.volume = volume
+    }
+    func playerViewAdjustVolume(by d: Float) { setVolume((engine?.volume ?? volume) + d) }
+
+    // Scripted tests: --do testScrollUp@2 etc. (see docs/development.md)
+    @objc func testScrollUp(_ sender: Any?) { playerView.testScroll(up: 60, right: 0); print("[test] volume \(volume)") }
+    @objc func testScrollDown(_ sender: Any?) { playerView.testScroll(up: -60, right: 0); print("[test] volume \(volume)") }
+    @objc func testScrollRight(_ sender: Any?) {
+        let before = engine?.currentTime ?? 0
+        playerView.testScroll(up: 0, right: 200)
+        print(String(format: "[test] scroll seek %.1f → %.1f", before, engine?.currentTime ?? 0))
+    }
+    @objc func testPinch(_ sender: Any?) {
+        let before = window?.frame.width ?? 0
+        playerViewMagnify(by: 0.8)
+        print("[test] pinch width \(Int(before)) → \(Int(window?.frame.width ?? 0))")
+    }
+    @objc func testHoverPreview(_ sender: Any?) {
+        playerView.testHover(fraction: 0.6)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            print("[test] preview shown: \(self?.playerView.previewShown ?? false)"); fflush(stdout)
+        }
+    }
+
+    /// Pinch: resize the window about its centre, keeping its shape
+    func playerViewMagnify(by factor: CGFloat) {
+        guard let w = window, !w.styleMask.contains(.fullScreen), let screen = w.screen ?? NSScreen.main else { return }
+        let content = w.contentRect(forFrameRect: w.frame)
+        guard content.width > 0, content.height > 0 else { return }
+        let aspect = content.height / content.width
+        let limit = screen.visibleFrame
+        let maxW = min(limit.width, limit.height / aspect)
+        let width = max(w.minSize.width, min(maxW, content.width * factor))
+        guard abs(width - content.width) >= 1 else { return }
+        var r = CGRect(x: content.midX - width / 2, y: content.midY - width * aspect / 2, width: width, height: width * aspect)
+        r.origin.x = max(limit.minX, min(limit.maxX - r.width, r.minX))
+        r.origin.y = max(limit.minY, min(limit.maxY - r.height, r.minY))
+        w.setFrame(w.frameRect(forContentRect: r), display: true)
     }
 
     func playerViewSeek(toFraction f: Double) {

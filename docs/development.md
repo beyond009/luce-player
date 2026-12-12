@@ -85,7 +85,7 @@ Command-line flags for scripted runs:
 |---|---|
 | `--seconds N` | Quit after N seconds |
 | `--info` | Show the info panel and print it on exit |
-| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2` |
+| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2`. Input without a menu item has test actions: `testScrollUp`, `testScrollDown`, `testScrollRight`, `testPinch`, `testHoverPreview` |
 | `--sw` | Force software decoding |
 | `-screenshotFolder DIR` | Save screenshots there (any setting can be overridden this way), e.g. with `--do takeScreenshot@3` |
 | `-updateFeedURL URL` | Read releases from another URL (a local JSON file served over HTTP) instead of the GitHub API; `--do checkForUpdates@1` runs a manual check |

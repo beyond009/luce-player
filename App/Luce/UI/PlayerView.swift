@@ -17,6 +17,8 @@ protocol PlayerViewDelegate: AnyObject {
     func playerViewSkip(_ seconds: Double)
     func playerViewSetVolume(_ v: Float)
     func playerViewTogglePiP()
+    func playerViewAdjustVolume(by d: Float)
+    func playerViewMagnify(by factor: CGFloat)
 }
 
 /// 画面比例: 自动 (按文件), 强制比例, 裁切填满窗口
@@ -85,6 +87,10 @@ final class PlayerView: NSView {
     private let volumeSlider = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
     /// 悬停在进度条上时的时间气泡
     private let hoverBubble = NSTextField(labelWithString: "")
+    /// Picture at the hovered time, above the bubble (hidden until one arrives)
+    private let hoverPreview = NSView()
+    /// Supplies preview pictures (time in seconds, answer on the main thread); nil = no previews for this source
+    var previewSource: ((Double, @escaping (CGImage?) -> Void) -> Void)? { didSet { if previewSource == nil { hoverPreview.isHidden = true } } }
     /// 顶部渐暗 + 标题 (标题栏隐藏了标题, 控制条出现时在这里显示)
     private let topShade = CAGradientLayer()
     private let titleLabel = NSTextField(labelWithString: "")
@@ -269,6 +275,15 @@ final class PlayerView: NSView {
         hoverBubble.layer?.masksToBounds = true
         hoverBubble.isHidden = true
         addSubview(hoverBubble)
+        hoverPreview.wantsLayer = true
+        hoverPreview.layer?.backgroundColor = NSColor.black.cgColor
+        hoverPreview.layer?.cornerRadius = 6
+        hoverPreview.layer?.masksToBounds = true
+        hoverPreview.layer?.borderWidth = 1
+        hoverPreview.layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
+        hoverPreview.layer?.contentsGravity = .resizeAspectFill
+        hoverPreview.isHidden = true
+        addSubview(hoverPreview)
         updateSkipButtons()
         NotificationCenter.default.addObserver(self, selector: #selector(updateSkipButtons),
                                                name: UserDefaults.didChangeNotification, object: nil)
@@ -300,8 +315,10 @@ final class PlayerView: NSView {
     /// 播放画中画是否可用 (纯音频时不可用)
     var pipAvailable = true { didSet { pipButton.isEnabled = pipAvailable; pipButton.alphaValue = pipAvailable ? 1 : 0.35 } }
 
+    /// v above 1 (amplified): the slider stays at its end and the icon takes the accent colour
     func setVolume(_ v: Float) {
-        volumeSlider.floatValue = v
+        volumeSlider.floatValue = min(1, v)
+        volumeButton.contentTintColor = v > 1 ? Palette.apricot : .white
         let name = v <= 0 ? "speaker.slash.fill" : v < 0.34 ? "speaker.wave.1.fill" : v < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
         if volumeButton.image?.accessibilityDescription != name {
             volumeButton.image = NSImage(systemSymbolName: name, accessibilityDescription: name)
@@ -313,7 +330,7 @@ final class PlayerView: NSView {
     }
 
     private func showHover(_ h: (Double, CGFloat)?) {
-        guard let (f, x) = h, duration > 0 else { hoverBubble.isHidden = true; return }
+        guard let (f, x) = h, duration > 0 else { hoverBubble.isHidden = true; hoverPreview.isHidden = true; return }
         let t = f * duration
         var text = formatTime(t)
         if let c = chapterMarks.last(where: { $0.start <= t + 0.01 }) { text += "  " + c.title }
@@ -323,6 +340,21 @@ final class PlayerView: NSView {
         let p = convert(CGPoint(x: x, y: scrub.bounds.maxY), from: scrub)
         hoverBubble.frame = CGRect(x: max(8, min(bounds.width - w - 8, p.x - w / 2)).rounded(), y: bar.frame.maxY + 6, width: w, height: h)
         hoverBubble.isHidden = false
+        guard let previewSource else { return }
+        // Preview picture above the bubble, in the video's shape: at most 240 pt wide and 150 pt tall
+        let shape = displaySize ?? videoSize
+        let a = shape.width > 0 && shape.height > 0 ? shape.width / shape.height : 16.0 / 9
+        let pw = min(240, 150 * a, bounds.width - 16), ph = pw / a
+        hoverPreview.frame = CGRect(x: max(8, min(bounds.width - pw - 8, p.x - pw / 2)).rounded(), y: hoverBubble.frame.maxY + 4,
+                                    width: pw.rounded(), height: ph.rounded())
+        previewSource(t) { [weak self] img in
+            guard let self, let img, !self.hoverBubble.isHidden else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.hoverPreview.layer?.contents = img
+            CATransaction.commit()
+            self.hoverPreview.isHidden = false
+        }
     }
 
     /// 纯音频时显示封面 (data 为 nil 用音符图标) 和标题; show = false 隐藏 (播放视频时)
@@ -519,6 +551,7 @@ final class PlayerView: NSView {
                 self.bar.isHidden = true   // 真正隐藏, 不只是透明
                 self.titleLabel.isHidden = true
                 self.hoverBubble.isHidden = true
+                self.hoverPreview.isHidden = true
                 self.showSubtitles(self.lastSubs)
                 if self.window?.styleMask.contains(.fullScreen) == true { NSCursor.setHiddenUntilMouseMoves(true) }
             })
@@ -742,6 +775,88 @@ final class PlayerView: NSView {
 
     override func mouseDown(with e: NSEvent) {
         if e.clickCount == 2 { delegate?.playerViewToggleFullScreen() }
+    }
+
+    // MARK: Scroll and pinch
+    // Vertical scroll: volume. Horizontal scroll (two-finger swipe): seek. Pinch: resize the window.
+    // Directions follow the fingers whatever the "natural scrolling" setting: up = louder, right = forward.
+    // A trackpad gesture keeps the axis it started on; the inertia after the fingers lift is ignored.
+
+    private enum ScrollAxis { case undecided, volume, seek }
+    private var scrollAxis = ScrollAxis.undecided
+    private var scrollTravel = CGPoint.zero
+    private var seekOwed = 0.0                   // seconds scrolled but not yet sent
+    private var volumeOwed = 0.0                 // volume scrolled but not yet sent
+    private var lastScrollSeek: CFAbsoluteTime = 0
+
+    override func scrollWheel(with e: NSEvent) {
+        guard hasMedia else { super.scrollWheel(with: e); return }
+        guard e.momentumPhase.isEmpty else { return }
+        let natural = e.isDirectionInvertedFromDevice
+        let up = Double(natural ? -e.scrollingDeltaY : e.scrollingDeltaY)
+        let right = Double(natural ? e.scrollingDeltaX : -e.scrollingDeltaX)
+        if e.hasPreciseScrollingDeltas && e.phase.isEmpty {
+            // Smooth-scrolling mouse: pixel deltas but no gesture phases, so each event stands alone
+            if abs(up) >= abs(right) { scrollVolume(up) } else { seekOwed += right * 0.1; flushScrollSeek(force: false) }
+        } else if e.hasPreciseScrollingDeltas {
+            if e.phase.contains(.began) || e.phase.contains(.mayBegin) { scrollAxis = .undecided; scrollTravel = .zero; seekOwed = 0; volumeOwed = 0 }
+            if scrollAxis == .undecided {
+                scrollTravel.x += CGFloat(right); scrollTravel.y += CGFloat(up)
+                guard max(abs(scrollTravel.x), abs(scrollTravel.y)) >= 4 else { return }
+                scrollAxis = abs(scrollTravel.y) >= abs(scrollTravel.x) ? .volume : .seek
+            }
+            if scrollAxis == .volume {
+                scrollVolume(up)
+            } else {
+                seekOwed += right * 0.1                                                  // 100 pt = 10 s
+                flushScrollSeek(force: e.phase.contains(.ended))
+            }
+            if e.phase.contains(.ended) || e.phase.contains(.cancelled) { scrollAxis = .undecided }
+        } else if abs(up) >= abs(right) {
+            if up != 0 { delegate?.playerViewAdjustVolume(by: up > 0 ? 0.05 : -0.05) }   // one wheel notch
+        } else {
+            delegate?.playerViewSkip(right > 0 ? 5 : -5)
+        }
+    }
+
+    /// 250 pt of scrolling for the 0…100 % range; the volume moves in whole percent
+    private func scrollVolume(_ points: Double) {
+        volumeOwed += points * 0.004
+        guard abs(volumeOwed) >= 0.01 else { return }
+        let d = (volumeOwed * 100).rounded(.towardZero) / 100
+        volumeOwed -= d
+        delegate?.playerViewAdjustVolume(by: Float(d))
+    }
+
+    /// Seeks are sent a few times a second at most, each for the distance scrolled since the last one
+    private func flushScrollSeek(force: Bool) {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard abs(seekOwed) >= 1, force || now - lastScrollSeek >= 0.15 else { return }
+        lastScrollSeek = now
+        delegate?.playerViewSkip(seekOwed)
+        seekOwed = 0
+    }
+
+    /// Scripted tests (--do testScroll… / testHoverPreview): the same code paths as real input, without moving the user's pointer
+    func testScroll(up: Double, right: Double) {
+        let phases: [(NSEvent.Phase, Double)] = [(.began, 0), (.changed, 0.5), (.changed, 0.5), (.ended, 0)]
+        for (phase, share) in phases {
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                   wheel1: Int32(up * share), wheel2: Int32(-right * share), wheel3: 0) else { return }
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            if let e = NSEvent(cgEvent: cg) { scrollWheel(with: e) }
+        }
+    }
+    func testHover(fraction f: Double) {
+        showControls()
+        showHover((f, scrub.bounds.width * CGFloat(f)))
+    }
+    var previewShown: Bool { !hoverPreview.isHidden && hoverPreview.layer?.contents != nil }
+
+    override func magnify(with e: NSEvent) {
+        guard hasMedia else { super.magnify(with: e); return }
+        delegate?.playerViewMagnify(by: 1 + e.magnification)
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
