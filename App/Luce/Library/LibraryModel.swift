@@ -92,6 +92,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var status: String?
     @Published private(set) var serverErrors: [Int: String] = [:]
     @Published var showingLogin = false
+    @Published var showingShares = false
     @Published var navPath = NavigationPath()
     // 筛选和排序 (记在偏好设置里)
     @Published var sort = LibrarySort(rawValue: UserDefaults.standard.string(forKey: "librarySort") ?? "") ?? .added {
@@ -369,8 +370,14 @@ final class LibraryModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
 
-    func addFolder() {
+    /// Connects to an SMB server or share (system login and share dialogs); gives the local folder to start from
+    func connectShare(_ url: URL, completion: @escaping (Result<URL, NetSource.MountError>) -> Void) {
+        NetSource.connect(url, completion: completion)
+    }
+
+    func addFolder(startingAt dir: URL? = nil) {
         let p = NSOpenPanel()
+        if let dir { p.directoryURL = dir }
         p.canChooseDirectories = true
         p.canChooseFiles = false
         p.allowsMultipleSelection = true

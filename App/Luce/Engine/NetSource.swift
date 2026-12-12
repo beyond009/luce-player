@@ -187,23 +187,75 @@ enum NetSource {
             completion(.success(resolved(mp))); return
         }
 
-        let openOptions = NSMutableDictionary()
-        openOptions[kNAUIOptionKey] = kNAUIOptionAllowUI
-        var request: AsyncRequestID?
-        let r = NetFSMountURLAsync(shareURL as CFURL, nil, user as CFString?, pass as CFString?,
-                                   openOptions as CFMutableDictionary, nil, &request, DispatchQueue.main) { status, _, mountpoints in
-            print("[smb] 挂载 \(host)/\(share): 状态 \(status) \(mountpoints as? [String] ?? [])"); fflush(stdout)
-            if status == 0, let mp = (mountpoints as? [String])?.first {
+        netFSMount(shareURL, user: user, password: pass) { status, mountpoints in
+            print("[smb] 挂载 \(host)/\(share): 状态 \(status) \(mountpoints)"); fflush(stdout)
+            if status == 0, let mp = mountpoints.first {
                 completion(.success(resolved(URL(fileURLWithPath: mp))))
             } else if status == EEXIST, let mp = existingMount(host: host, share: share.removingPercentEncoding ?? share) {
                 completion(.success(resolved(mp)))
-            } else if status == ECANCELED || status == Int32(userCanceledErr) {
-                completion(.failure(.cancelled))
             } else {
-                completion(.failure(.failed(status)))
+                completion(.failure(mountError(status)))
             }
         }
-        if r != 0 { completion(.failure(.failed(r))) }
+    }
+
+    /// Connects to smb://server[/share[/path]] and returns the local folder for it. With no share in the
+    /// address, the system asks which share to mount (and for a login if needed) and the root of the first
+    /// share chosen is returned. completion runs on the main thread.
+    static func connect(_ url: URL, completion: @escaping (Result<URL, MountError>) -> Void) {
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = c.host, !host.isEmpty else {
+            completion(.failure(.badURL)); return
+        }
+        if c.path.split(separator: "/").first != nil { mount(url, completion: completion); return }
+        let user = c.user?.removingPercentEncoding, pass = c.password?.removingPercentEncoding
+        c.user = nil
+        c.password = nil
+        c.path = ""
+        c.query = nil
+        guard let serverURL = c.url else { completion(.failure(.badURL)); return }
+        netFSMount(serverURL, user: user, password: pass) { status, mountpoints in
+            print("[smb] connect \(host): status \(status) \(mountpoints)"); fflush(stdout)
+            if status == 0, let mp = mountpoints.first {
+                completion(.success(URL(fileURLWithPath: mp, isDirectory: true)))
+            } else {
+                completion(.failure(mountError(status)))
+            }
+        }
+    }
+
+    private static func mountError(_ status: Int32) -> MountError {
+        status == ECANCELED || status == Int32(userCanceledErr) ? .cancelled : .failed(status)
+    }
+
+    /// NetFS mount with the system UI allowed (login, Keychain, share picker). Calls back on the main queue.
+    private static func netFSMount(_ url: URL, user: String?, password: String?,
+                                   completion: @escaping (Int32, [String]) -> Void) {
+        let openOptions = NSMutableDictionary()
+        openOptions[kNAUIOptionKey] = kNAUIOptionAllowUI
+        var request: AsyncRequestID?
+        let r = NetFSMountURLAsync(url as CFURL, nil, user as CFString?, password as CFString?,
+                                   openOptions as CFMutableDictionary, nil, &request, DispatchQueue.main) { status, _, mountpoints in
+            completion(status, mountpoints as? [String] ?? [])
+        }
+        if r != 0 { completion(r, []) }
+    }
+
+    /// smb://<name>._smb._tcp.local for a server found by Bonjour: the form Finder uses; NetFS resolves it itself
+    static func smbURL(bonjourName name: String) -> URL? {
+        guard let host = name.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) else { return nil }
+        return URL(string: "smb://\(host)._smb._tcp.local")
+    }
+
+    /// An address typed by the user, as a mountable URL: "nas.local" → smb://nas.local,
+    /// \\nas\share → smb://nas/share. Schemes other than smb/cifs/afp/nfs give nil.
+    static func smbURL(typed text: String) -> URL? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        let full = t.contains("://") ? t
+            : "smb://" + t.replacingOccurrences(of: "\\", with: "/").drop { $0 == "/" }
+        guard let u = URL(string: full) ?? full.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)),
+              let scheme = u.scheme?.lowercased(), mountSchemes.contains(scheme), u.host?.isEmpty == false else { return nil }
+        return u
     }
 
     /// 在已挂载的卷里找 服务器/共享

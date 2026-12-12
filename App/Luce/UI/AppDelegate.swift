@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var libraryOpen: String?
     private var librarySection: String?
     private var libraryRematch: String?
+    private var libraryShares = false
     private var libraryRematchApply: [String] = []
     private var pendingURLs: [URL] = []
     private var launched = false
@@ -66,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 librarySection = args.removeFirst()
             case "--library-open":  // 测试用: 打开详情页 (电影) 或剧集页
                 libraryOpen = args.removeFirst()
+            case "--library-shares":   // testing: open the network share sheet
+                libraryShares = true; showLibraryAtLaunch = true
             case "--library-rematch":   // 测试用: 打开重新匹配窗口
                 libraryRematch = args.removeFirst()
             case "--library-rematch-apply":   // 测试用: "片名=搜索词[@年份]" 改配成搜到的第一个; "片名=" 取消匹配
@@ -133,6 +136,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 do { try await model.addServer(address: addr, user: user, password: ProcessInfo.processInfo.environment["LUCE_SERVER_PW"] ?? "") }
                 catch { print("[server] 登录 \(addr) 失败: \(error.localizedDescription)") }
             }
+        }
+        if libraryShares {
+            let model = library.model
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.showingShares = true }
         }
         if let s = librarySection {
             library.model.section = ["movies": .movies, "shows": .shows, "all": .all][s] ?? .home

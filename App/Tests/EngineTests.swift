@@ -443,5 +443,22 @@ if let u = file("formats/v_rotate90.mp4"), let d = open("formats/v_rotate90.mp4"
     p.close()
 }
 
+// MARK: Network share addresses
+
+do {
+    let typed = { (t: String) in NetSource.smbURL(typed: t)?.absoluteString }
+    check(typed("nas.local") == "smb://nas.local", "smb: bare host", typed("nas.local") ?? "nil")
+    check(typed(" 192.168.1.10/Movies ") == "smb://192.168.1.10/Movies", "smb: host and share, trimmed", typed(" 192.168.1.10/Movies ") ?? "nil")
+    check(typed(#"\\nas\share\TV"#) == "smb://nas/share/TV", "smb: Windows UNC path", typed(#"\\nas\share\TV"#) ?? "nil")
+    check(typed("smb://user@nas/share") == "smb://user@nas/share", "smb: full address kept")
+    check(typed("nfs://nas/export") != nil, "smb: nfs accepted")
+    check(typed("http://nas/share") == nil, "smb: http refused")
+    check(typed("") == nil && typed("smb://") == nil, "smb: empty or no host refused")
+    check(NetSource.smbURL(typed: "smb://192.168.1.10/影视") != nil, "smb: non-ASCII share name")
+    let b = NetSource.smbURL(bonjourName: "My NAS")
+    check(b?.absoluteString == "smb://My%20NAS._smb._tcp.local" && b?.host == "My NAS._smb._tcp.local",
+          "smb: Bonjour name as host", b?.absoluteString ?? "nil")
+}
+
 print("engine tests: \(passed) passed, \(failures) failed, \(skipped) skipped")
 exit(failures == 0 ? 0 : 1)

@@ -30,7 +30,7 @@ cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
 | `Engine/PlaybackEngine.swift` | Reader thread and read-ahead buffer, feeding, sync, stalls and buffering, reconnecting, seeking, track switching |
 | `Engine/DoviMapper.swift` | Dolby Vision P5 → HDR10 RGB for stills (RPU reshaping + IPT → BT.2020), and the per-frame RPU log the demuxer keeps for it |
 | `Engine/NetSource.swift` | Network address parsing, FFmpeg network options, interruptible I/O, SMB mounting |
-| `Library/` | Library: `NameParser` (film/episode names), `SQLite` + `LibraryStore`, `LibraryScanner`, `Thumbnailer`, `TMDB`, `MediaServer` (Jellyfin/Emby), SwiftUI views |
+| `Library/` | Library: `NameParser` (film/episode names), `SQLite` + `LibraryStore`, `LibraryScanner`, `Thumbnailer`, `TMDB`, `MediaServer` (Jellyfin/Emby), `NetworkShares` (SMB servers found by Bonjour), SwiftUI views |
 | `UI/` | Player window, controls, menus, settings (`Prefs.swift` holds the keys), Now Playing, resume, migration from the old HDRPlayer name |
 
 Library data lives in `~/Library/Application Support/Luce/library.sqlite`, with covers in `thumbs/`.

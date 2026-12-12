@@ -8669,6 +8669,160 @@
           }
         }
       }
+    },
+    "连接网络共享…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to Network Share…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接网络共享…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接网络共享…"
+          }
+        }
+      }
+    },
+    "连接网络共享" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to Network Share"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接网络共享"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接网络共享"
+          }
+        }
+      }
+    },
+    "局域网里的 SMB 服务器 (NAS、其他电脑)。连接后由系统登录、选择共享, 再选要加入片库的文件夹。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMB servers on your local network (NAS drives, other computers). After you connect, macOS handles the login and the choice of share; then pick the folder to add to the library."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局域网里的 SMB 服务器 (NAS、其他电脑)。连接后由系统登录、选择共享, 再选要加入片库的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局域网里的 SMB 服务器 (NAS、其他电脑)。连接后由系统登录、选择共享, 再选要加入片库的文件夹。"
+          }
+        }
+      }
+    },
+    "Luce 没有本地网络权限。请在“系统设置 › 隐私与安全性 › 本地网络”里打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luce does not have local network access. Turn it on in System Settings › Privacy & Security › Local Network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luce 没有本地网络权限。请在“系统设置 › 隐私与安全性 › 本地网络”里打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luce 没有本地网络权限。请在“系统设置 › 隐私与安全性 › 本地网络”里打开。"
+          }
+        }
+      }
+    },
+    "正在查找…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找…"
+          }
+        }
+      }
+    },
+    "或输入地址, 例如 smb://192.168.1.10/影视" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or enter an address, such as smb://192.168.1.10/Movies"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或输入地址, 例如 smb://192.168.1.10/影视"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或输入地址, 例如 smb://192.168.1.10/影视"
+          }
+        }
+      }
+    },
+    "网络共享…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Share…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络共享…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络共享…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

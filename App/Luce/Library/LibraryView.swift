@@ -53,6 +53,8 @@ struct LibraryRootView: View {
                     }
                     Button { model.addFolder() } label: { Label("添加文件夹…", systemImage: "plus") }
                         .buttonStyle(.borderless)
+                    Button { model.showingShares = true } label: { Label("网络共享…", systemImage: "network") }
+                        .buttonStyle(.borderless)
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
@@ -65,6 +67,7 @@ struct LibraryRootView: View {
         }
         .searchable(text: $model.search, placement: .toolbar, prompt: String(localized: "搜索片名"))
         .sheet(isPresented: $model.showingLogin) { ServerLoginView(model: model) }
+        .sheet(isPresented: $model.showingShares) { NetworkShareView(model: model) }
         .sheet(item: $model.rematchTarget) { t in RematchView(model: model, target: t) }
         .onChange(of: model.section) { model.navPath = NavigationPath() }   // 换栏目时回到栏目首页
         .toolbar {
@@ -117,6 +120,7 @@ struct EmptyLibraryView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 Button("添加文件夹…") { model.addFolder() }.keyboardShortcut(.defaultAction)
+                Button("连接网络共享…") { model.showingShares = true }
                 Button("连接 Jellyfin / Emby…") { model.showingLogin = true }
             }
             .controlSize(.large)
