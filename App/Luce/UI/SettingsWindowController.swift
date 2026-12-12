@@ -204,11 +204,12 @@ private final class PlaybackSettings: SettingsPage {
         })
         spacer()
         row(String(localized: "截图保存到"), ScreenshotFolderControl())
+        row("", checkbox(String(localized: "截图包含字幕"), Screenshot.subtitlesKey))
         row(String(localized: "HDR 视频截图"), popup([(String(localized: "转为 SDR (PNG)"), false), (String(localized: "保留 HDR (HEIC)"), true)],
                                                   current: Screenshot.keepHDR) { v in
             UserDefaults.standard.set(v ?? false, forKey: Screenshot.keepHDRKey)
         })
-        note(String(localized: "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 不含字幕。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。"))
+        note(String(localized: "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 字幕按这个分辨率重新排版。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。"))
     }
 }
 

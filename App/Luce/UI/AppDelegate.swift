@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         super.init()
         Migration.run()   // 旧名字 HDRPlayer 的设置和片库搬过来
         Prefs.registerDefaults()
+        Screenshot.registerDefaults()
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
             let a = args.removeFirst()

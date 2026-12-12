@@ -1,9 +1,9 @@
 // 从视频里截一帧做封面 (没有海报时用)。
 // 用播放器同一个解封装器拿到一帧: 硬件路径的压缩帧交给 VideoToolbox 解码, 软件路径直接是画面。
 // HDR 画面用 Core Image 按 PQ/HLG 色彩信息转换, 再压到 SDR (macOS 15 起用 CIToneMapHeadroom 色调映射), 存成 JPEG。
-// 杜比视界 P5 不截图: 它的基础层不是标准色彩 (IPTPQc2), 要做杜比视界重塑才是正确颜色。
-// 系统里只有显示到屏幕时才做这一步; VideoToolbox、AVAssetReader、AVAssetImageGenerator
-// 解码出的画面都偏青 (2026-12-11 实测)。以后自己实现重塑 (像 libplacebo 那样) 或用 TMDB 图片代替。
+// Dolby Vision P5: the base layer is IPTPQc2, which the system only turns into RGB on screen (VideoToolbox,
+// AVAssetReader and AVAssetImageGenerator all give teal pictures). The decoded frame is converted with its
+// RPU by DoviMapper, as for screenshots.
 
 import CoreImage
 import CoreMedia
@@ -19,7 +19,12 @@ enum Thumbnailer {
         var img: CIImage
         var displayW: CGFloat
         do {
-            guard d.info.dovi?.profile != 5, let pb = frame(demuxer: d, at: t) else { return false }
+            guard let grabbed = frame(demuxer: d, at: t) else { return false }
+            var pb = grabbed.0
+            if d.info.dovi?.profile == 5 {
+                guard let rpu = d.rpuLog.rpu(at: grabbed.1), let m = DoviMapper(rpuNAL: rpu), let rgb = m.convert(pb) else { return false }
+                pb = rgb
+            }
             img = CIImage(cvPixelBuffer: pb)
             if #available(macOS 15.0, *), img.contentHeadroom > 1 {
                 img = img.applyingFilter("CIToneMapHeadroom", parameters: ["inputSourceHeadroom": img.contentHeadroom, "inputTargetHeadroom": 1.0])
@@ -52,25 +57,29 @@ enum Thumbnailer {
         d.skipUntil = .invalid   // 要关键帧本身, 不要跳过
     }
 
-    /// 跳到 t 秒附近的关键帧, 解码出第一帧画面
-    static func frame(demuxer d: Demuxer, at t: Double) -> CVPixelBuffer? {
+    /// 跳到 t 秒附近的关键帧, 解码出第一帧画面 (and its presentation time, to find a P5 frame's RPU)
+    static func frame(demuxer d: Demuxer, at t: Double) -> (CVPixelBuffer, Double)? {
         prepare(d, at: t)
 
         var session: VTDecompressionSession?
         defer { if let session { VTDecompressionSessionInvalidate(session) } }
         if let fd = d.formatDescription {
+            // P5 is full-range IPT: ask for the samples as they are, so no range or colour conversion touches them
+            let attrs: [String: Any]? = d.info.dovi?.profile == 5
+                ? [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarFullRange] : nil
             VTDecompressionSessionCreate(allocator: nil, formatDescription: fd, decoderSpecification: nil,
-                                         imageBufferAttributes: nil, outputCallback: nil, decompressionSessionOut: &session)
+                                         imageBufferAttributes: attrs as CFDictionary?, outputCallback: nil, decompressionSessionOut: &session)
             guard session != nil else { return nil }
         }
-        var result: CVPixelBuffer?
+        var result: (CVPixelBuffer, Double)?
         for _ in 0..<240 {   // 最多读这么多个包
             guard let p = d.readPacket() else { break }
             guard case .video(let sb) = p else { continue }
-            if let ib = CMSampleBufferGetImageBuffer(sb) { return ib }   // 软件解码出的画面
+            let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
+            if let ib = CMSampleBufferGetImageBuffer(sb) { return (ib, pts) }   // 软件解码出的画面
             guard let session else { return nil }
-            VTDecompressionSessionDecodeFrame(session, sampleBuffer: sb, flags: [], infoFlagsOut: nil) { status, _, image, _, _ in
-                if status == noErr, let image, result == nil { result = image }
+            VTDecompressionSessionDecodeFrame(session, sampleBuffer: sb, flags: [], infoFlagsOut: nil) { status, _, image, time, _ in
+                if status == noErr, let image, result == nil { result = (image, time.seconds) }
             }
             VTDecompressionSessionFinishDelayedFrames(session)
             VTDecompressionSessionWaitForAsynchronousFrames(session)

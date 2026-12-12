@@ -138,7 +138,7 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 - **Audio and subtitle delay.**
 - **Auto-advance** to the next file or episode.
 - **Picture in Picture**, keep on top, full screen.
-- **Screenshots** at full resolution, to a file or the clipboard. HDR frames are tone-mapped to PNG or kept as HDR HEIC; Dolby Vision Profile 5 comes out in the right colours.
+- **Screenshots** at full resolution with subtitles, to a file or the clipboard. HDR frames are tone-mapped to PNG or kept as HDR HEIC; Dolby Vision Profile 5 comes out in the right colours.
 - **Media keys** and Control Center *Now Playing* with cover art.
 - **Info panel** (`I`): decoder path, HDR format, EDR headroom, buffer.
 
@@ -258,7 +258,7 @@ Press <kbd>I</kbd>. The info panel shows the HDR format (for example `IPTPQc2 (D
 ## Known limitations
 
 - **Deinterlacing:** none. The bundled FFmpeg is built without libavfilter.
-- **Missing features:** no online subtitle search or ProRes hardware decoding yet. Screenshots leave out subtitles and need macOS 14.4 or later.
+- **Missing features:** no online subtitle search or ProRes hardware decoding yet. Screenshots need macOS 14.4 or later.
 - **Profile 7 FEL:** the full enhancement layer is dropped, as almost every player does.
 - **Bitmap subtitles** (PGS/VobSub) can be resized and moved, but not recoloured.
 - **Releases** are not yet signed and notarized.

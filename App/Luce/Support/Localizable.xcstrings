@@ -8119,24 +8119,46 @@
         }
       }
     },
-    "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 不含字幕。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。" : {
+    "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 字幕按这个分辨率重新排版。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⇧⌘S saves a screenshot to a file; ⌃⇧⌘S copies it to the clipboard. Screenshots are taken at the video's full resolution, without subtitles. HEIC keeps HDR highlights on HDR screens and in apps that support it; PNG opens anywhere."
+            "value" : "⇧⌘S saves a screenshot to a file; ⌃⇧⌘S copies it to the clipboard. Screenshots are taken at the video's full resolution, with subtitles laid out again at that size. HEIC keeps HDR highlights on HDR screens and in apps that support it; PNG opens anywhere."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 不含字幕。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。"
+            "value" : "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 字幕按这个分辨率重新排版。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⇧⌘S 截圖存成檔案，⌃⇧⌘S 拷貝到剪貼簿。截的是影片原始解析度的畫面，不含字幕。HEIC 在支援 HDR 的螢幕和 app 裡保留高光；PNG 到處都能打開。"
+            "value" : "⇧⌘S 截圖存成檔案，⌃⇧⌘S 拷貝到剪貼簿。截的是影片原始解析度的畫面，字幕按這個解析度重新排版。HEIC 在支援 HDR 的螢幕和 app 裡保留高光；PNG 到處都能打開。"
+          }
+        }
+      }
+    },
+    "截图包含字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include subtitles in screenshots"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图包含字幕"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截圖包含字幕"
           }
         }
       }

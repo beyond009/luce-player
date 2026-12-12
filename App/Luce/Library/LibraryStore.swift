@@ -213,6 +213,15 @@ final class LibraryStore {
                     """)
             }
         }
+        // Version 6: Dolby Vision P5 files can have frame-grab covers now (DoviMapper); probe the ones without a cover again
+        if version < 6 {
+            try db.transaction {
+                try db.exec("""
+                    UPDATE items SET probed = 0 WHERE dv LIKE 'P5.%' AND thumb IS NULL AND remote_id IS NULL;
+                    PRAGMA user_version = 6;
+                    """)
+            }
+        }
     }
 
     private static func folder(_ r: SQLRow) -> LibraryFolder {

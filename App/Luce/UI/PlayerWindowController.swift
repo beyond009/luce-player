@@ -801,6 +801,36 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         return a
     }
 
+    /// Text and bitmap subtitle events showing at time t (not ASS)
+    private func activeEvents(at t: Double) -> [SubEvent] {
+        let source: [SubEvent]
+        if let k = activeExternal {
+            source = externalSubs[k].events
+        } else {
+            subEvents.removeAll { $0.end < t - 30 }
+            source = subEvents
+        }
+        return source.filter { $0.start <= t && t < $0.end && ($0.text != nil || !$0.images.isEmpty) }
+    }
+
+    /// The subtitles showing now, drawn for a screenshot of the given size (ASS is rendered again by libass at that size)
+    private func subtitleOverlay(size: CGSize) -> CGImage? {
+        guard let engine else { return nil }
+        let t = engine.currentTime - subDelay
+        if let a = activeAss() {
+            let st = SubtitleStyle.current
+            let r = a.render(at: t, frame: size, video: playerView.videoSize, margins: (0, 0, 0, 0),
+                             fontScale: st.scale, linePosition: st.assLinePosition, force: true)
+            shownSubsKey = ""   // the renderer now holds the screenshot size: redraw the screen at its own size next time
+            guard let img = r?.image, let rect = r?.rect else { return nil }
+            var ev = SubEvent(start: 0, end: .infinity, text: nil, canvas: size)
+            ev.canvasIsVisibleArea = true
+            ev.images = [(img, rect)]
+            return PlayerView.subtitleOverlay([ev], size: size)
+        }
+        return PlayerView.subtitleOverlay(activeEvents(at: t), size: size)
+    }
+
     private func refreshSubtitles(force: Bool = false) {
         guard let engine else { return }
         let t = engine.currentTime - subDelay   // 字幕延迟: 正值 = 字幕更晚
@@ -823,14 +853,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             playerView.showSubtitles(r.image == nil ? [] : [ev])
             return
         }
-        let source: [SubEvent]
-        if let k = activeExternal {
-            source = externalSubs[k].events
-        } else {
-            subEvents.removeAll { $0.end < t - 30 }
-            source = subEvents
-        }
-        let active = source.filter { $0.start <= t && t < $0.end && ($0.text != nil || !$0.images.isEmpty) }
+        let active = activeEvents(at: t)
         let key = active.map { "\($0.start)|\($0.text ?? "")|\($0.images.count)" }.joined(separator: ";") + "\(playerView.bounds.size)"
         if force || key != shownSubsKey {
             shownSubsKey = key
@@ -880,6 +903,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             print("[screenshot] \(CVPixelBufferGetWidth(frame))x\(CVPixelBufferGetHeight(frame)) fmt=\(fourCC(CVPixelBufferGetPixelFormatType(frame))) "
                   + "tf=\(CVBufferCopyAttachment(frame, kCVImageBufferTransferFunctionKey, nil) as? String ?? "-") "
                   + "prim=\(CVBufferCopyAttachment(frame, kCVImageBufferColorPrimariesKey, nil) as? String ?? "-") p5=\(isP5) rpu=\(p5RPU?.count ?? 0)")
+            let overlay = Screenshot.includeSubtitles
+                ? self.subtitleOverlay(size: Screenshot.outputSize(frame, sar: sar, rotation: rotation)) : nil
             DispatchQueue.global(qos: .userInitiated).async {
                 var pb = frame
                 if isP5 {
@@ -896,9 +921,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 let img = Screenshot.image(pb, sar: sar, rotation: rotation)
                 var message: String
                 if toClipboard {
-                    message = Screenshot.copyToPasteboard(img, hdr: hdr)
+                    message = Screenshot.copyToPasteboard(img, hdr: hdr, overlay: overlay)
                         ? String(localized: "截图已拷贝到剪贴板") : String(localized: "截图失败")
-                } else if let enc = Screenshot.encode(img, hdr: hdr, keepHDR: keepHDR) {
+                } else if let enc = Screenshot.encode(img, hdr: hdr, keepHDR: keepHDR, overlay: overlay) {
                     let file = Screenshot.fileURL(for: video, at: time, ext: enc.ext, in: dir)
                     do {
                         try enc.data.write(to: file)

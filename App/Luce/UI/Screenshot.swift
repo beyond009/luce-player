@@ -1,5 +1,5 @@
 // Video screenshots: the displayed frame (from PlaybackEngine.copyDisplayedFrame) written as an image file
-// or put on the clipboard. Subtitles and controls are not included.
+// or put on the clipboard, with the current subtitles laid out again at the image's size (PlayerView.subtitleOverlay).
 //
 // Colour: CIImage reads the frame's colour attachments. SDR frames are written as sRGB PNG. HDR frames
 // (PQ / HLG) are either tone-mapped to SDR (Display P3 PNG, the default) or kept as HDR in a 10-bit
@@ -12,6 +12,10 @@ import CoreImage.CIFilterBuiltins
 enum Screenshot {
     static let folderKey = "screenshotFolder"
     static let keepHDRKey = "screenshotKeepHDR"
+    static let subtitlesKey = "screenshotSubtitles"
+
+    static func registerDefaults() { UserDefaults.standard.register(defaults: [subtitlesKey: true]) }
+    static var includeSubtitles: Bool { UserDefaults.standard.bool(forKey: subtitlesKey) }
 
     /// Where screenshots go: the folder chosen in Settings, else the system screenshot folder, else the Desktop
     static var folder: URL {
@@ -69,14 +73,28 @@ enum Screenshot {
 
     struct Encoded { let data: Data; let ext: String }
 
-    static func encode(_ img: CIImage, hdr: Bool, keepHDR: Bool) -> Encoded? {
+    /// overlay: subtitles at the image's size. They are SDR: in an HDR image they sit at SDR white, as on screen,
+    /// and with tone mapping they go on after it so they stay pure white.
+    static func encode(_ img: CIImage, hdr: Bool, keepHDR: Bool, overlay: CGImage? = nil) -> Encoded? {
+        let sub = overlay.map { CIImage(cgImage: $0) }
         if hdr && keepHDR, let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ),
-           let d = try? context.heif10Representation(of: img, colorSpace: pq, options: [:]) {
+           let d = try? context.heif10Representation(of: sub.map { $0.composited(over: img) } ?? img, colorSpace: pq, options: [:]) {
             return Encoded(data: d, ext: "heic")
         }
         let space = CGColorSpace(name: hdr ? CGColorSpace.displayP3 : CGColorSpace.sRGB)!
-        let sdr = hdr ? toneMapped(img) : img
+        var sdr = hdr ? toneMapped(img) : img
+        if let sub { sdr = sub.composited(over: sdr) }
         return context.pngRepresentation(of: sdr, format: .RGBA8, colorSpace: space).map { Encoded(data: $0, ext: "png") }
+    }
+
+    /// Pixel size of image(pb, sar:, rotation:) without building it
+    static func outputSize(_ pb: CVPixelBuffer, sar: Double, rotation: Int) -> CGSize {
+        let clean = CVImageBufferGetCleanRect(pb)
+        var w = clean.width > 0 ? clean.width : CGFloat(CVPixelBufferGetWidth(pb))
+        var h = clean.height > 0 ? clean.height : CGFloat(CVPixelBufferGetHeight(pb))
+        if sar > 1 { w *= sar } else if sar < 1 { h /= sar }
+        if rotation % 180 != 0 { swap(&w, &h) }
+        return CGSize(width: w.rounded(), height: h.rounded())
     }
 
     /// "Movie 01.23.45.png" in the folder; a number is added when the name is taken
@@ -95,16 +113,15 @@ enum Screenshot {
     }
 
     /// Puts the image on the clipboard: PNG, plus HEIC when HDR is kept (apps that understand HDR take that)
-    static func copyToPasteboard(_ img: CIImage, hdr: Bool) -> Bool {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        guard let png = encode(img, hdr: hdr, keepHDR: false) else { return false }
+    static func copyToPasteboard(_ img: CIImage, hdr: Bool, overlay: CGImage?) -> Bool {
+        guard let png = encode(img, hdr: hdr, keepHDR: false, overlay: overlay) else { return false }
         let item = NSPasteboardItem()
-        if hdr && keepHDR, let heic = encode(img, hdr: true, keepHDR: true), heic.ext == "heic" {
+        if hdr && keepHDR, let heic = encode(img, hdr: true, keepHDR: true, overlay: overlay), heic.ext == "heic" {
             item.setData(heic.data, forType: NSPasteboard.PasteboardType("public.heic"))
         }
         item.setData(png.data, forType: .png)
-        return pb.writeObjects([item])
+        DispatchQueue.main.sync { _ = NSPasteboard.general.clearContents() }
+        return DispatchQueue.main.sync { NSPasteboard.general.writeObjects([item]) }
     }
 }
 

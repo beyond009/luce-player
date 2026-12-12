@@ -598,8 +598,33 @@ final class PlayerView: NSView {
         lastSubs = events
         subLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
         subLayer.isHidden = events.isEmpty   // 没有字幕时不留空图层
-        let vr = videoRect
-        let scale = window?.backingScaleFactor ?? 2
+        let barTop: CGFloat? = controlsVisible && !bar.isHidden ? bar.frame.maxY : nil
+        Self.layoutSubtitles(events, into: subLayer, bounds: bounds, picture: pictureRect, visible: videoRect,
+                             scale: window?.backingScaleFactor ?? 2, barTop: barTop)
+        CATransaction.commit()
+    }
+
+    /// Subtitles drawn over a picture of the given size (screenshots), laid out as on screen with the picture filling the view
+    static func subtitleOverlay(_ events: [SubEvent], size: CGSize) -> CGImage? {
+        guard !events.isEmpty, size.width >= 1, size.height >= 1 else { return nil }
+        let rect = CGRect(origin: .zero, size: size)
+        let root = CALayer()
+        root.frame = rect
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layoutSubtitles(events, into: root, bounds: rect, picture: rect, visible: rect, scale: 1, barTop: nil)
+        CATransaction.commit()
+        guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        root.render(in: ctx)
+        return ctx.makeImage()
+    }
+
+    /// Lays out subtitle layers. bounds: the view; picture: where the whole picture goes; visible: its visible part;
+    /// barTop: top of the control bar when it is showing (text subtitles move above it)
+    private static func layoutSubtitles(_ events: [SubEvent], into subLayer: CALayer, bounds: CGRect, picture pictureRect: CGRect,
+                                        visible vr: CGRect, scale: CGFloat, barTop: CGFloat?) {
         let st = SubtitleStyle.current
         for ev in events {
             // 图形字幕: 画布坐标 (左上原点) -> 视频区域 (左下原点)
@@ -655,7 +680,7 @@ final class PlayerView: NSView {
                 }
                 // 控制条显示时字幕上移, 不被挡住
                 var y = vr.minY + vr.height * st.raise / 100
-                if controlsVisible && !bar.isHidden { y = max(y, bar.frame.maxY + 8) }
+                if let barTop { y = max(y, barTop + 8) }
                 y = min(max(y, bounds.minY + 4), vr.maxY - h)   // negative positions go into the bar below the picture, not off screen
                 t.frame = CGRect(x: vr.midX - maxW / 2, y: y, width: maxW, height: h)
                 if st.look == .outline {
@@ -684,7 +709,6 @@ final class PlayerView: NSView {
                 subLayer.addSublayer(t)
             }
         }
-        CATransaction.commit()
     }
 
     /// 带 SubMark 标记的字幕文字 -> 富文本: 斜体段用倾斜的字体矩阵 (中文字体没有斜体字形, 这样中英文都能斜), 粗体段换粗字重
