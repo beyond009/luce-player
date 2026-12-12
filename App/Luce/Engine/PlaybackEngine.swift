@@ -149,7 +149,7 @@ final class PlaybackEngine {
             let v = (max(0, min(Self.maxVolume, newValue)) * 100).rounded() / 100   // whole percent: repeated ±0.1 steps do not drift past 1
             wantedVolume = v
             guard audioRenderer != nil else { return }
-            let needPCM = v > 1 && demuxer.audio?.passthrough == true
+            let needPCM = v > 1 && demuxer.selection.audioPassthrough
             let t = currentTime
             if needPCM {
                 command { d in
@@ -238,7 +238,7 @@ final class PlaybackEngine {
         limits = demuxer.isNetwork ? .network : .local
         resumeAhead = limits.startAhead
         shared.targetAhead = limits.startAhead
-        audioExpected = demuxer.audio != nil
+        audioExpected = demuxer.selection.audioIndex != nil
         audioRenderer = demuxer.audioTracks.isEmpty ? nil : AVSampleBufferAudioRenderer()
         synchronizer.addRenderer(videoRenderer)
         if let a = audioRenderer { synchronizer.addRenderer(a) }
@@ -710,7 +710,7 @@ final class PlaybackEngine {
 
     /// Playback speed. At speeds other than 1× AC3/EAC3 are decoded to PCM instead (compressed audio cannot change speed), with pitch kept
     func setRate(_ r: Float) {
-        let needPCM = r != 1 && demuxer.audio?.passthrough == true
+        let needPCM = r != 1 && demuxer.selection.audioPassthrough
         rate = r
         audioRenderer?.audioTimePitchAlgorithm = .spectral
         let t = currentTime

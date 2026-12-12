@@ -1,5 +1,7 @@
 #!/bin/zsh
-# Compile and run the headless tests (no Xcode project, no window). Usage: App/Tests/run.sh
+# Compile and run the headless tests (no Xcode project, no window). Usage: App/Tests/run.sh [--asan]
+#   --asan           build with the address sanitizer: out-of-bounds reads and use-after-free stop the run with a report.
+#                    For a longer fuzz run: LUCE_FUZZ_SCALE=20 LUCE_FUZZ_SEED=7 App/Tests/run.sh --asan
 #   NameParserTests  library file-name parsing (pure Swift)
 #   EngineTests      real engine code against FFmpeg (needs deps/prefix from scripts/build_deps.sh;
 #                    cases needing media in testsuite/ are skipped when it is missing)
@@ -8,15 +10,17 @@ cd "${0:A:h}/.."
 T=$(mktemp -d)
 trap 'rm -rf $T' EXIT
 fail=0
+SAN=()
+if [[ ${1:-} == --asan ]]; then SAN=(-sanitize=address -g); export ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0}; fi
 
 mkdir $T/np && cp Tests/NameParserTests.swift $T/np/main.swift
-swiftc -O Luce/Library/NameParser.swift $T/np/main.swift -o $T/npt
+swiftc -O $SAN Luce/Library/NameParser.swift $T/np/main.swift -o $T/npt
 $T/npt || fail=1
 
 DEPS=../deps/prefix
 if [[ -d $DEPS/lib ]]; then
   mkdir $T/eng && cp Tests/EngineTests.swift $T/eng/main.swift
-  swiftc -O -import-objc-header Luce/Support/Bridging-Header.h -I $DEPS/include -L $DEPS/lib \
+  swiftc -O $SAN -import-objc-header Luce/Support/Bridging-Header.h -I $DEPS/include -L $DEPS/lib \
     -lavformat -lavcodec -lavfilter -lavutil -lswresample -lswscale -ldovi -lass -Xlinker -rpath -Xlinker ${DEPS:A}/lib \
     Luce/Engine/*.swift Luce/UI/Prefs.swift Luce/UI/SubtitleStyle.swift Luce/UI/UpdateChecker.swift \
     Luce/UI/ScrollGesture.swift Luce/UI/ScrubPreview.swift Luce/Library/Thumbnailer.swift $T/eng/main.swift -o $T/engt

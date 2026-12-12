@@ -267,7 +267,8 @@ final class Demuxer {
             videoStart = Double(st.pointee.start_time) * av_q2d(st.pointee.time_base)
         }
         let par = st.pointee.codecpar.pointee
-        pkt = av_packet_alloc()
+        let packet: UnsafeMutablePointer<AVPacket> = av_packet_alloc()
+        pkt = packet
 
         // Dolby Vision configuration record
         var dovi: DoViConfig?
@@ -478,6 +479,13 @@ final class Demuxer {
             }
         }
         replay = preread
+        // A throw from here on happens before every property is set, so deinit does not run: close what is open
+        func abandon(_ e: Error) -> Error {
+            for p in preread { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q) }
+            var q: UnsafeMutablePointer<AVPacket>? = packet; av_packet_free(&q)
+            var c: UnsafeMutablePointer<AVFormatContext>? = ctx; avformat_close_input(&c)
+            return e
+        }
 
         var decoderLabel = String(localized: "系统硬件解码")
         if native {
@@ -491,8 +499,10 @@ final class Demuxer {
                 var dvAtoms: [String: Any] = [:]
                 if let d = dovi, codec == "hevc" { dvAtoms[d.boxName] = d.boxPayload }
                 let code = tag.utf8.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-                fd = try Self.formatFromParameterSets(extradata, hevc: codec == "hevc", extra: ext,
-                                                      atoms: dvAtoms, codecType: codec == "hevc" ? code : nil)
+                do {
+                    fd = try Self.formatFromParameterSets(extradata, hevc: codec == "hevc", extra: ext,
+                                                          atoms: dvAtoms, codecType: codec == "hevc" ? code : nil)
+                } catch { throw abandon(error) }
             } else {
                 if codec == "hevc" && extradata.count > 21 { nalLenSize = Int(extradata[21] & 3) + 1 }
                 if codec == "h264" && extradata.count > 4 { nalLenSize = Int(extradata[4] & 3) + 1 }
@@ -503,7 +513,7 @@ final class Demuxer {
                 let err = CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: code,
                                                          width: par.width, height: par.height,
                                                          extensions: ext as CFDictionary, formatDescriptionOut: &fd)
-                guard err == noErr else { throw DemuxError.unsupported(String(localized: "CMVideoFormatDescriptionCreate 失败 \(err)")) }
+                guard err == noErr else { throw abandon(DemuxError.unsupported(String(localized: "CMVideoFormatDescriptionCreate 失败 \(err)"))) }
             }
             formatDescription = fd
         } else {
@@ -515,7 +525,7 @@ final class Demuxer {
             for k in keys { if let v = ext[k as String] { att[k as String] = v } }
             guard let sw = SoftwareVideoDecoder(stream: st, attachments: att,
                                                 deinterlace: deinterlaceEnabled && (interlaced || maybeInterlaced)) else {
-                throw DemuxError.unsupported(String(localized: "找不到 \(codec) 解码器"))
+                throw abandon(DemuxError.unsupported(String(localized: "找不到 \(codec) 解码器")))
             }
             swDecoder = sw
             formatDescription = nil
@@ -659,6 +669,8 @@ final class Demuxer {
     struct TrackSelection {
         var audioIndex: Int32?
         var audioLabel: String?
+        /// The audio track goes out compressed (AC3 / E-AC3 passthrough): no speed change or gain above 100 %
+        var audioPassthrough = false
         var subtitleIndex: Int32?
         var subtitleIsASS = false
         var subtitleIsBitmap = false
@@ -671,7 +683,8 @@ final class Demuxer {
         return _selection
     }
     private func publishSelection() {
-        let s = TrackSelection(audioIndex: audio?.index, audioLabel: audio?.label, subtitleIndex: subtitle?.index,
+        let s = TrackSelection(audioIndex: audio?.index, audioLabel: audio?.label, audioPassthrough: audio?.passthrough ?? false,
+                               subtitleIndex: subtitle?.index,
                                subtitleIsASS: subtitle?.isASS ?? false, subtitleIsBitmap: subtitle?.isBitmap ?? false,
                                subtitleHeader: subtitle?.header ?? Data())
         selectionLock.lock(); _selection = s; selectionLock.unlock()

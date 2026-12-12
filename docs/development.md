@@ -104,7 +104,10 @@ The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary di
 
 | Script | What it checks |
 |---|---|
-| `App/Tests/run.sh` | Headless tests, no window: file-name parser, and the engine against FFmpeg (decode path choice, seeking, audio, subtitles, Dolby Vision signalling, software fallback, volume gain, scroll rules, scrub previews, proxy settings) |
+| `App/Tests/run.sh` | Headless tests, no window: file-name parser, and the engine against FFmpeg (decode path choice, seeking, audio, subtitles, Dolby Vision signalling, software fallback, volume gain, scroll rules, scrub previews, proxy settings, Blu-ray folders, files left open), plus seeded fuzzing of every parser of outside data (MPLS, SEI / AV1 metadata, NAL splitting, parameter sets, Dolby Vision RPUs, subtitle markup, typed addresses) |
+| `App/Tests/run.sh --asan` | The same under the address sanitizer. `LUCE_FUZZ_SCALE=20` and `LUCE_FUZZ_SEED=n` make the fuzzing longer or different |
+| `scripts/tsan_run.sh` | Builds Luce with the thread sanitizer and drives it through scripted sessions (seeks, frame steps, speed, track switches, damaged input); data races land in the session logs |
+| `scripts/corrupt_test.sh` | Plays the damaged files from `scripts/make_corrupt.py` with a seek during playback; reports crashes, hangs and spinning |
 | `scripts/regress.sh` | Runtime cases: codecs, Dolby Vision, subtitles, aspect ratio, PiP, auto-advance |
 | `scripts/format_sweep.sh` | Plays every format sample, saving a screenshot, the info panel and CPU |
 | `scripts/library_test.sh` | Library scanning end to end |
@@ -115,6 +118,12 @@ The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary di
 The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/winid.swift -o scripts/winid`. If a capture comes out black, the display is asleep: run `caffeinate -u -t 3` first.
 
 `scripts/make_icon.swift` draws the app icon into `App/Luce/Support/Assets.xcassets`.
+
+## Patched dependencies
+
+`scripts/build_deps.sh` applies `scripts/patches/<name>-<version>.patch` when it unpacks a dependency. The patch's checksum is part of the build directory and stamp names, so a changed patch rebuilds that dependency on the next run.
+
+- **libdovi** (`dovi_tool-2.3.4.patch`): a panic inside the library used to abort the whole app (it was built with `-Cpanic=abort`), and a damaged RPU could reach `unreachable!()` / `unimplemented!()`. The patch makes those cases parse errors and runs every C entry point Luce uses under `catch_unwind`. Found by the fuzz cases.
 
 ## Releasing
 

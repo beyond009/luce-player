@@ -540,5 +540,137 @@ do {
           "smb: Bonjour name as host", b?.absoluteString ?? "nil")
 }
 
+// MARK: Opening and closing leaves no file open, including when opening fails
+
+func openFileCount() -> Int { (0..<4096).filter { fcntl(Int32($0), F_GETFD) != -1 }.count }
+do {
+    var paths: [URL] = []
+    for dir in ["formats", "corrupt", "codecs"] {
+        let d = media.appendingPathComponent(dir)
+        paths += ((try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !$0.hasDirectoryPath }.sorted { $0.path < $1.path }
+    }
+    if paths.isEmpty { skipped += 1 } else {
+        _ = try? Demuxer(url: paths[0])   // first open loads FFmpeg's lazily created state
+        let before = openFileCount()
+        var failed = 0
+        for u in paths {
+            autoreleasepool {
+                do { let d = try Demuxer(url: u); _ = firstVideo(d, limit: 50) } catch { failed += 1 }
+            }
+        }
+        let after = openFileCount()
+        check(after <= before, "open/close \(paths.count) files (\(failed) refused): no file left open", "\(before) → \(after)")
+    }
+}
+
+// MARK: Fuzzing: parsers of outside data must not crash or read out of bounds on any input
+// Seeded, so a failure reproduces. Each parser gets random bytes and mutations (flipped bytes, truncation) of a valid
+// input. A crash shows up as the test binary dying; run under -sanitize=address to catch out-of-bounds reads too.
+
+struct SplitMix {
+    var s: UInt64
+    mutating func next() -> UInt64 {
+        s &+= 0x9E37_79B9_7F4A_7C15
+        var z = s
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+    mutating func int(_ n: Int) -> Int { n <= 0 ? 0 : Int(next() % UInt64(n)) }
+    mutating func bytes(_ n: Int) -> [UInt8] { (0..<n).map { _ in UInt8(truncatingIfNeeded: next()) } }
+}
+// Longer runs: LUCE_FUZZ_SCALE=20 (twenty times the inputs), LUCE_FUZZ_SEED=n (other inputs)
+let fuzzEnv = ProcessInfo.processInfo.environment
+let fuzzScale = max(1, Int(fuzzEnv["LUCE_FUZZ_SCALE"] ?? "") ?? 1)
+var rng = SplitMix(s: UInt64(fuzzEnv["LUCE_FUZZ_SEED"] ?? "") ?? 0x4C75_6365)
+/// Random inputs, then mutants of each seed: a few bytes changed, cut short, or both
+func fuzzInputs(seeds: [[UInt8]], random: Int = 300, mutants: Int = 300, maxLen: Int = 512) -> [[UInt8]] {
+    var out: [[UInt8]] = (0..<random * fuzzScale).map { _ in rng.bytes(rng.int(maxLen)) }
+    for s in seeds where !s.isEmpty {
+        for k in 0..<mutants * fuzzScale {
+            var m = s
+            for _ in 0...rng.int(8) { m[rng.int(m.count)] = UInt8(truncatingIfNeeded: rng.next()) }
+            if k % 3 == 0 { m = Array(m.prefix(rng.int(m.count + 1))) }
+            out.append(m)
+        }
+        out += (0...s.count).map { Array(s.prefix($0)) }.filter { _ in rng.int(4) == 0 }   // a sample of every cut
+    }
+    return out
+}
+func withBytes<R>(_ b: [UInt8], _ body: (UnsafePointer<UInt8>, Int) -> R) -> R {
+    // A buffer of exactly b.count bytes, so a read one past the end is caught by the address sanitizer
+    let p = UnsafeMutablePointer<UInt8>.allocate(capacity: max(1, b.count))
+    defer { p.deallocate() }
+    p.initialize(from: b, count: b.count)
+    return body(p, b.count)
+}
+/// Bytes of a compressed video sample
+func sampleBytes(_ sb: CMSampleBuffer) -> [UInt8] {
+    guard let bb = CMSampleBufferGetDataBuffer(sb) else { return [] }
+    var out = [UInt8](repeating: 0, count: CMBlockBufferGetDataLength(bb))
+    CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: out.count, destination: &out)
+    return out
+}
+do {
+    var runs = 0
+    // Blu-ray playlists
+    let mpls = file("bluray/Fixture Film (2019)").flatMap {
+        try? Data(contentsOf: $0.appendingPathComponent("BDMV/PLAYLIST/00800.mpls"))
+    }.map { [UInt8]($0) }
+    var mplsSeeds = mpls.map { [$0] } ?? []
+    mplsSeeds.append(Array("MPLS0200".utf8) + rng.bytes(200))
+    for b in fuzzInputs(seeds: mplsSeeds) { _ = BluRay.parseMPLS(Data(b)); runs += 1 }
+
+    // Bitstream HDR metadata (SEI / AV1 OBU), NAL splitting, RPU lookup. Seeds: first samples of real files
+    var hevcSeeds: [[UInt8]] = [], av1Seeds: [[UInt8]] = []
+    for (f, isAV1) in [("formats/h_hevc10_pq_sei.mkv", false), ("real/R-F5-DV81_jellyfin.mkv", false), ("formats/h_av1_pq.mkv", true)] {
+        guard let u = file(f), let d = try? Demuxer(url: u), let sb = firstVideo(d) else { continue }
+        let b = Array(sampleBytes(sb).prefix(4096))
+        if isAV1 { av1Seeds.append(b) } else { hevcSeeds.append(b) }
+    }
+    let sei: [UInt8] = [0, 0, 0, 34, 0x4E, 0x01, 137, 24] + rng.bytes(24) + [144, 4, 3, 0xE8, 1, 0x90, 0x80]
+    hevcSeeds.append(sei)
+    for b in fuzzInputs(seeds: hevcSeeds) {
+        withBytes(b) { p, n in
+            for codec in ["hevc", "h264"] {
+                for ls in [0, 1, 2, 4] { _ = BitstreamHDR.find(in: p, count: n, codec: codec, lengthSize: ls) }
+            }
+            _ = BitstreamHDR.rbsp(p, n)
+            _ = Demuxer.annexBToLengthPrefixed(p, n)
+            for ls in [1, 2, 4] { _ = RPULog.rpuNALs(p, n, lengthSize: ls) }
+        }
+        var s = BitstreamHDR(); BitstreamHDR.sei(b, into: &s)
+        runs += 1
+    }
+    for b in fuzzInputs(seeds: av1Seeds) {
+        withBytes(b) { p, n in _ = BitstreamHDR.find(in: p, count: n, codec: "av1", lengthSize: 0) }
+        runs += 1
+    }
+    // Parameter sets for the format description
+    for b in fuzzInputs(seeds: [[0, 0, 0, 1, 0x40, 1] + rng.bytes(30) + [0, 0, 1, 0x42, 1] + rng.bytes(40)], random: 100, mutants: 100) {
+        _ = try? Demuxer.formatFromParameterSets(Data(b), hevc: true, extra: [:])
+        _ = try? Demuxer.formatFromParameterSets(Data(b), hevc: false, extra: [:])
+        runs += 1
+    }
+    // Dolby Vision RPU → colour mapping (libdovi parses it)
+    if let u = file("real/R-F4-DV5_jellyfin.mkv"), let d = try? Demuxer(url: u), firstVideo(d) != nil, let rpu = d.rpuLog.rpu(at: 0) {
+        for b in fuzzInputs(seeds: [rpu], random: 50, mutants: 300, maxLen: 64) { _ = DoviMapper(rpuNAL: b); runs += 1 }
+    }
+    // Subtitle markup and typed addresses
+    let alphabet = Array("{}\\Nhinb01,&H<>/:@%[]#?=. abc中文\n\t")
+    func text(_ n: Int) -> String { String((0..<n).map { _ in alphabet[rng.int(alphabet.count)] }) }
+    for _ in 0..<2000 * fuzzScale {
+        let s = text(rng.int(60))
+        _ = SubMark.runs(SubtitleDecoder.assText(s))
+        _ = SubMark.runs(SubtitleDecoder.assText("0,0,Default,,0,0,0,," + s))
+        _ = NetSource.parse(s)
+        _ = NetSource.smbURL(typed: s)
+        _ = NetSource.withoutPassword(s)
+        runs += 1
+    }
+    check(true, "fuzz: \(runs) inputs through the parsers without a crash")
+}
+
 print("engine tests: \(passed) passed, \(failures) failed, \(skipped) skipped")
 exit(failures == 0 ? 0 : 1)

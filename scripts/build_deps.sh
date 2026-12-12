@@ -9,7 +9,7 @@
 #   FFmpeg 9.1      LGPL 2.1+ (no --enable-gpl, no x264/x265 etc.; demuxing, decoding and the bwdif deinterlacer)
 #   dav1d           BSD-2          libass   ISC
 #   FreeType        FTL (BSD-style) HarfBuzz MIT     FriBidi  LGPL 2.1+
-#   libdovi         MIT
+#   libdovi         MIT (patched: scripts/patches/dovi_tool-2.3.4.patch)
 #
 # Versions and checksums match Homebrew (2026-12). Set PROXY=http://host:port to download through a proxy.
 # Usage: scripts/build_deps.sh            build all (already-built ones are skipped)
@@ -42,6 +42,11 @@ PKGS=(
   "ffmpeg 9.1 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
 )
 
+# Our fixes to a dependency, if any: scripts/patches/<name>-<version>.patch. Its checksum is part of the
+# build directory and stamp names, so changing the patch unpacks and builds that dependency again.
+patch_file() { echo "$ROOT/scripts/patches/$1-$2.patch"; }
+patch_tag() { local f; f=$(patch_file "$1" "$2"); [ -f "$f" ] && echo "-p$(shasum -a 256 "$f" | cut -c1-8)" || true; }
+
 fetch() {  # name version url sha -> unpacked source directory
   local name=$1 ver=$2 url=$3 sha=$4
   local file="$SRC/$(basename "$url")"
@@ -52,10 +57,12 @@ fetch() {  # name version url sha -> unpacked source directory
     mv "$file.part" "$file"
   fi
   echo "$sha  $file" | shasum -a 256 -c - >/dev/null || { echo "checksum mismatch: $file" >&2; rm -f "$file"; exit 1; }
-  local dir="$BUILD/$name-$ver"
+  local dir="$BUILD/$name-$ver$(patch_tag "$name" "$ver")"
   if [ ! -d "$dir" ]; then
     mkdir -p "$dir.tmp"
     tar -xf "$file" -C "$dir.tmp" --strip-components 1
+    local fix; fix=$(patch_file "$name" "$ver")
+    if [ -f "$fix" ]; then patch -s -d "$dir.tmp" -p1 < "$fix"; fi
     mv "$dir.tmp" "$dir"
   fi
   echo "$dir"
@@ -114,7 +121,7 @@ ONLY=${1:-}
 for p in "${PKGS[@]}"; do
   set -- $p
   if [ -n "$ONLY" ] && [ "$1" != "$ONLY" ]; then continue; fi
-  stamp="$BUILD/.done-$1-$2"
+  stamp="$BUILD/.done-$1-$2$(patch_tag "$1" "$2")"
   if [ -z "$ONLY" ] && [ -f "$stamp" ]; then echo "==> $1 $2 (already built)"; continue; fi
   build_one "$@"
   touch "$stamp"

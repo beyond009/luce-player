@@ -22,11 +22,20 @@ done
 
 rpath_deps() { otool -L "$1" | awk 'NR > 1 && $1 ~ /^@rpath\// { sub("@rpath/", "", $1); print $1 }' }
 
+# Supplied by Xcode itself, not by deps/: the Debug build's Luce.debug.dylib and the sanitizer runtimes
+xcode_owned() { [[ $1 == *.debug.dylib || $1 == libclang_rt.* ]] }
+
 typeset -A needed
 queue=(${(f)"$(rpath_deps "$EXE")"})
 while (( ${#queue} )); do
   name=${queue[1]}; shift queue
   [[ -n ${needed[$name]:-} ]] && continue
+  if xcode_owned $name; then
+    # Not copied, but a Debug build's code (and so its use of our libraries) lives in Luce.debug.dylib
+    needed[$name]=xcode
+    [[ -f ${EXE:h}/$name ]] && queue+=(${(f)"$(rpath_deps "${EXE:h}/$name")"})
+    continue
+  fi
   src=${file_for[$name]:-}
   if [[ -z $src ]]; then echo "error: $name is needed but not in $SRC" >&2; exit 1; fi
   needed[$name]=1
@@ -34,6 +43,7 @@ while (( ${#queue} )); do
 done
 
 for name in ${(k)needed}; do
+  [[ ${needed[$name]} == xcode ]] && continue
   f=${file_for[$name]}
   if [[ ! -f $DST/$name || $f -nt $DST/$name ]]; then
     cp -f "$f" "$DST/$name"
@@ -42,5 +52,5 @@ for name in ${(k)needed}; do
 done
 # Drop libraries left over from earlier builds that are no longer needed
 for f in "$DST"/*.dylib(N); do
-  [[ -n ${needed[${f:t}]:-} ]] || rm -f "$f"
+  [[ -n ${needed[${f:t}]:-} ]] || xcode_owned ${f:t} || rm -f "$f"
 done

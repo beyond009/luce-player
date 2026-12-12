@@ -1,0 +1,220 @@
+Luce patch for libdovi (dovi_tool 2.3.4, MIT):
+- A panic inside the library is turned into an error at the C API instead of aborting the player
+  (no -Cpanic=abort; each entry point Luce uses runs under catch_unwind).
+- L8 / L9 / L10 metadata blocks with a length the library cannot handle are rejected when parsed;
+  before, a damaged RPU reached unreachable!() in required_bits().
+- A mapping with linear interpolation (not implemented upstream) is a parse error instead of unimplemented!().
+Found by the fuzz cases in App/Tests/EngineTests.swift.
+
+diff -ruN a/dolby_vision/Cargo.toml b/dolby_vision/Cargo.toml
+--- a/dolby_vision/Cargo.toml	2026-09-10 07:48:52.000000000 +0800
++++ b/dolby_vision/Cargo.toml	2026-12-12 17:05:48.687409397 +0800
+@@ -42,7 +42,6 @@
+ filename = "dovi"
+ 
+ [package.metadata.capi.library]
+-rustflags = "-Cpanic=abort"
+ name = "dovi"
+ 
+ [lib]
+diff -ruN a/dolby_vision/src/capi.rs b/dolby_vision/src/capi.rs
+--- a/dolby_vision/src/capi.rs	2026-09-10 07:48:52.000000000 +0800
++++ b/dolby_vision/src/capi.rs	2026-12-12 17:06:06.307409406 +0800
+@@ -15,6 +15,17 @@
+ 
+ use super::c_structs::*;
+ 
++/// Runs f, turning a panic into the fallback value. A panic must not cross the C boundary:
++/// there it aborts the host process, and a damaged RPU in a video file must not take the player down.
++fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
++    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(fallback)
++}
++
++/// A parse that panicked is reported like a parse error
++fn parse_guarded(f: impl FnOnce() -> anyhow::Result<DoviRpu>) -> anyhow::Result<DoviRpu> {
++    guarded(Err(anyhow::anyhow!("panic while parsing")), f)
++}
++
+ /// # Safety
+ /// The pointer to the data must be valid.
+ ///
+@@ -29,7 +40,7 @@
+     }
+ 
+     let data = unsafe { slice::from_raw_parts(buf, len) };
+-    let res = DoviRpu::parse_rpu(data);
++    let res = parse_guarded(|| DoviRpu::parse_rpu(data));
+ 
+     Box::into_raw(Box::new(RpuOpaque::from(res)))
+ }
+@@ -51,7 +62,7 @@
+     }
+ 
+     let data = unsafe { slice::from_raw_parts(buf, len) };
+-    let res = DoviRpu::parse_itu_t35_dovi_metadata_obu(data);
++    let res = parse_guarded(|| DoviRpu::parse_itu_t35_dovi_metadata_obu(data));
+ 
+     Box::into_raw(Box::new(RpuOpaque::from(res)))
+ }
+@@ -70,7 +81,7 @@
+     }
+ 
+     let data = unsafe { slice::from_raw_parts(buf, len) };
+-    let res = DoviRpu::parse_unspec62_nalu(data);
++    let res = parse_guarded(|| DoviRpu::parse_unspec62_nalu(data));
+ 
+     Box::into_raw(Box::new(RpuOpaque::from(res)))
+ }
+@@ -135,7 +146,7 @@
+ 
+     let opaque = unsafe { &mut *ptr };
+ 
+-    if let Some(rpu) = &opaque.rpu {
++    guarded(null_mut(), || if let Some(rpu) = &opaque.rpu {
+         match rpu.write_rpu() {
+             Ok(buf) => Box::into_raw(Box::new(Data::from(buf))),
+             Err(e) => {
+@@ -145,7 +156,7 @@
+         }
+     } else {
+         null_mut()
+-    }
++    })
+ }
+ 
+ /// # Safety
+@@ -161,7 +172,7 @@
+ 
+     let opaque = unsafe { &mut *ptr };
+ 
+-    if let Some(rpu) = &opaque.rpu {
++    guarded(null_mut(), || if let Some(rpu) = &opaque.rpu {
+         match rpu.write_hevc_unspec62_nalu() {
+             Ok(buf) => Box::into_raw(Box::new(Data::from(buf))),
+             Err(e) => {
+@@ -171,7 +182,7 @@
+         }
+     } else {
+         null_mut()
+-    }
++    })
+ }
+ 
+ /// # Safety
+@@ -197,7 +208,7 @@
+ 
+     let opaque = unsafe { &mut *ptr };
+ 
+-    if let Some(rpu) = &mut opaque.rpu {
++    guarded(-1, || if let Some(rpu) = &mut opaque.rpu {
+         let mode = ConversionMode::from(mode);
+ 
+         match rpu.convert_with_mode(mode) {
+@@ -210,7 +221,7 @@
+         }
+     } else {
+         -1
+-    }
++    })
+ }
+ 
+ /// # Safety
+@@ -225,7 +236,7 @@
+ 
+     let opaque = unsafe { &*ptr };
+ 
+-    if let Some(rpu) = &opaque.rpu {
++    guarded(null_mut(), || if let Some(rpu) = &opaque.rpu {
+         let mut header = RpuDataHeader::from(&rpu.header);
+ 
+         if let Some(el_type) = rpu.el_type.as_ref() {
+@@ -235,7 +246,7 @@
+         Box::into_raw(Box::new(header))
+     } else {
+         null_mut()
+-    }
++    })
+ }
+ 
+ /// # Safety
+@@ -261,7 +272,7 @@
+ 
+     let opaque = unsafe { &*ptr };
+ 
+-    if let Some(rpu) = &opaque.rpu {
++    guarded(null_mut(), || if let Some(rpu) = &opaque.rpu {
+         if let Some(rpu_data_mapping) = &rpu.rpu_data_mapping {
+             Box::into_raw(Box::new(RpuDataMapping::from(rpu_data_mapping)))
+         } else {
+@@ -269,7 +280,7 @@
+         }
+     } else {
+         null_mut()
+-    }
++    })
+ }
+ 
+ /// # Safety
+@@ -298,7 +309,7 @@
+ 
+     let opaque = unsafe { &*ptr };
+ 
+-    if let Some(rpu) = &opaque.rpu {
++    guarded(null_mut(), || if let Some(rpu) = &opaque.rpu {
+         if let Some(vdr_dm_data) = &rpu.vdr_dm_data {
+             Box::into_raw(Box::new(VdrDmData::from(vdr_dm_data)))
+         } else {
+@@ -306,7 +317,7 @@
+         }
+     } else {
+         null_mut()
+-    }
++    })
+ }
+ 
+ /// # Safety
+diff -ruN a/dolby_vision/src/rpu/extension_metadata/blocks/level10.rs b/dolby_vision/src/rpu/extension_metadata/blocks/level10.rs
+--- a/dolby_vision/src/rpu/extension_metadata/blocks/level10.rs	2026-09-10 07:48:52.000000000 +0800
++++ b/dolby_vision/src/rpu/extension_metadata/blocks/level10.rs	2026-12-12 17:05:48.687409397 +0800
+@@ -40,6 +40,7 @@
+ 
+ impl ExtMetadataBlockLevel10 {
+     pub(crate) fn parse(reader: &mut BsIoSliceReader, length: u64) -> Result<ExtMetadataBlock> {
++        ensure!(matches!(length, 5 | 21), "L10: invalid length {length}");
+         let mut block = Self {
+             length,
+             target_display_index: reader.read::<8, u8>()?,
+diff -ruN a/dolby_vision/src/rpu/extension_metadata/blocks/level8.rs b/dolby_vision/src/rpu/extension_metadata/blocks/level8.rs
+--- a/dolby_vision/src/rpu/extension_metadata/blocks/level8.rs	2026-09-10 07:48:52.000000000 +0800
++++ b/dolby_vision/src/rpu/extension_metadata/blocks/level8.rs	2026-12-12 17:05:48.687409397 +0800
+@@ -54,6 +54,7 @@
+ 
+ impl ExtMetadataBlockLevel8 {
+     pub(crate) fn parse(reader: &mut BsIoSliceReader, length: u64) -> Result<ExtMetadataBlock> {
++        ensure!(matches!(length, 10 | 12 | 13 | 19 | 25), "L8: invalid length {length}");
+         let mut block = Self {
+             length,
+             target_display_index: reader.read::<8, u8>()?,
+diff -ruN a/dolby_vision/src/rpu/extension_metadata/blocks/level9.rs b/dolby_vision/src/rpu/extension_metadata/blocks/level9.rs
+--- a/dolby_vision/src/rpu/extension_metadata/blocks/level9.rs	2026-09-10 07:48:52.000000000 +0800
++++ b/dolby_vision/src/rpu/extension_metadata/blocks/level9.rs	2026-12-12 17:05:48.687409397 +0800
+@@ -58,6 +58,7 @@
+ 
+ impl ExtMetadataBlockLevel9 {
+     pub(crate) fn parse(reader: &mut BsIoSliceReader, length: u64) -> Result<ExtMetadataBlock> {
++        ensure!(matches!(length, 1 | 17), "L9: invalid length {length}");
+         let mut block = Self {
+             length,
+             source_primary_index: reader.read::<8, u8>()?,
+diff -ruN a/dolby_vision/src/rpu/rpu_data_mapping.rs b/dolby_vision/src/rpu/rpu_data_mapping.rs
+--- a/dolby_vision/src/rpu/rpu_data_mapping.rs	2026-09-10 07:48:52.000000000 +0800
++++ b/dolby_vision/src/rpu/rpu_data_mapping.rs	2026-12-12 17:11:44.387409567 +0800
+@@ -412,7 +412,7 @@
+ 
+         if poly_order_minus1 == 0 && linear_interp_flag {
+             // Linear interpolation
+-            unimplemented!("parse: Polynomial interpolation: please open an issue");
++            bail!("parse: linear interpolation is not supported");
+ 
+             /*if header.coefficient_data_type == 0 {
+                 self.pred_linear_interp_value_int[i] = reader.read_ue()?;
