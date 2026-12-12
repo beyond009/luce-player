@@ -976,8 +976,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         let time = engine.currentTime, video = url, sar = d.info.sar, rotation = d.info.rotation
         let keepHDR = Screenshot.keepHDR, dir = Screenshot.folder
         // Dolby Vision P5 frames come out of the renderer still in IPT: convert them with this frame's RPU
-        let p5RPU = d.info.dovi?.profile == 5 ? d.rpuLog.rpu(at: time) : nil
-        let isP5 = d.info.dovi?.profile == 5
+        let isP5 = d.stillsNeedP5Conversion
+        let p5RPU = isP5 ? d.rpuLog.rpu(at: time) : nil
         engine.copyDisplayedFrame { [weak self] frame in
             guard let self else { return }
             guard let frame else { self.playerView.showToast(String(localized: "截图失败: 还没有画面")); return }

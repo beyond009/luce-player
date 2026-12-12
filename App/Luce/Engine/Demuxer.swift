@@ -167,6 +167,9 @@ final class Demuxer {
 
     /// True when the video goes to the system decoder (compressed samples); false for FFmpeg software decoding or audio-only
     var usesSystemDecoder: Bool { formatDescription != nil }
+    /// Frames from the renderer or decoder are still IPT and need DoviMapper (screenshots, covers).
+    /// Not on the software path: its P5 frames are already converted to HDR10.
+    var stillsNeedP5Conversion: Bool { info.dovi?.profile == 5 && usesSystemDecoder }
 
     convenience init(path: String, tagOverride: String? = nil) throws {
         try self.init(url: URL(fileURLWithPath: path), tagOverride: tagOverride)
@@ -326,9 +329,11 @@ final class Demuxer {
             && [AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_VC1].contains(par.codec_id)
         if deinterlaceEnabled && interlaced { native = false }
         if forceSoftwareDecode || softwareVideo { native = false }
-        if !native { dovi = nil; p7Convert = false }
+        // Software decoding keeps the Dolby Vision configuration only for P5 (converted on the GPU); other profiles play their HDR10 base layer
+        let softwareP5 = !native && codec == "hevc" && dovi?.profile == 5
+        if !native { if !softwareP5 { dovi = nil }; p7Convert = false }
         if let t = tagOverride { tag = t }
-        keepRPUs = dovi?.profile == 5
+        keepRPUs = native && dovi?.profile == 5
 
         var ext: [String: Any] = [:]
 
@@ -552,7 +557,8 @@ final class Demuxer {
             var att: [String: Any] = [:]
             for k in keys { if let v = ext[k as String] { att[k as String] = v } }
             guard let sw = SoftwareVideoDecoder(stream: st, attachments: att,
-                                                deinterlace: deinterlaceEnabled && (interlaced || maybeInterlaced)) else {
+                                                deinterlace: deinterlaceEnabled && (interlaced || maybeInterlaced),
+                                                doviP5: softwareP5) else {
                 throw abandon(DemuxError.unsupported(String(localized: "找不到 \(codec) 解码器")))
             }
             swDecoder = sw
@@ -560,6 +566,11 @@ final class Demuxer {
             tag = "-"
             decoderLabel = String(localized: "FFmpeg 软件解码 (\(sw.decoderName))")
             if sw.deinterlacing { decoderLabel += " · " + String(localized: "去隔行 (bwdif)") }
+            if softwareP5 {
+                decoderLabel += " · " + (sw.convertsDolbyVision ? String(localized: "杜比视界 → HDR10 (GPU)")
+                                                                : String(localized: "杜比视界无法转换，颜色不正确"))
+                transfer = "IPTPQc2 → PQ"
+            }
         }
 
         let fr = st.pointee.avg_frame_rate.num > 0 ? st.pointee.avg_frame_rate : st.pointee.r_frame_rate

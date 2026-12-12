@@ -8185,6 +8185,50 @@
         }
       }
     },
+    "杜比视界 → HDR10 (GPU)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby Vision → HDR10 (GPU)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "杜比视界 → HDR10 (GPU)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "杜比視界 → HDR10 (GPU)"
+          }
+        }
+      }
+    },
+    "杜比视界无法转换，颜色不正确" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby Vision could not be converted; colours are wrong"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "杜比视界无法转换，颜色不正确"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "杜比視界無法轉換，顏色不正確"
+          }
+        }
+      }
+    },
     "去隔行 (bwdif)" : {
       "localizations" : {
         "en" : {

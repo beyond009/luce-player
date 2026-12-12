@@ -2,7 +2,8 @@
 // are decoded by FFmpeg (AV1 preferably with libdav1d) and converted to the system's picture formats (8-bit NV12 / 10-bit P010),
 // with colour and static HDR metadata attached, wrapped as CMSampleBuffer for the same AVSampleBufferDisplayLayer.
 // So HDR tone mapping is still done by the system and the picture matches the hardware path.
-// Limitation: HDR10+ dynamic metadata and Dolby Vision do not apply on this path (shown with HDR10 static metadata only).
+// Limitation: HDR10+ dynamic metadata does not apply on this path (shown with HDR10 static metadata only); Dolby Vision
+// Profile 5 is converted to HDR10 per frame on the GPU (DoviGPU.swift), other profiles play their HDR10 base layer.
 // Interlaced video also comes this way, so it can be deinterlaced (Deinterlacer.swift) before display.
 
 import AVFoundation
@@ -23,8 +24,13 @@ final class SoftwareVideoDecoder {
     /// bwdif, for interlaced video (see Deinterlacer.swift)
     private let deinterlacer: Deinterlacer?
     var deinterlacing: Bool { deinterlacer != nil }
+    /// Dolby Vision P5: converts each frame with its RPU; nil when the GPU kernel could not be built
+    private let dovi: DoviGPU?
+    private var doviFailures = 0
+    var convertsDolbyVision: Bool { dovi != nil }
 
-    init?(stream: UnsafeMutablePointer<AVStream>, attachments: [String: Any], deinterlace: Bool = false) {
+    init?(stream: UnsafeMutablePointer<AVStream>, attachments: [String: Any], deinterlace: Bool = false, doviP5: Bool = false) {
+        dovi = doviP5 ? DoviGPU() : nil
         let par = stream.pointee.codecpar!
         timeBase = stream.pointee.time_base
         self.attachments = attachments
@@ -112,7 +118,7 @@ final class SoftwareVideoDecoder {
         }
         var pbOut: CVPixelBuffer?
         guard let pool, CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pbOut) == kCVReturnSuccess,
-              let pb = pbOut else { return nil }
+              var pb = pbOut else { return nil }
 
         // Format conversion: planar YUV -> semi-planar (NV12 / P010), no scaling
         sws = sws_getCachedContext(sws, Int32(w), Int32(h), srcFmt, Int32(w), Int32(h), dstFmt,
@@ -137,7 +143,22 @@ final class SoftwareVideoDecoder {
         CVPixelBufferUnlockBaseAddress(pb, [])
         guard rows > 0 else { return nil }
 
-        CVBufferSetAttachments(pb, attachments as CFDictionary, .shouldPropagate)
+        if let dovi {
+            // The decoder hands each frame's RPU over as side data, without the 2-byte NAL header that libdovi expects
+            var rpu: [UInt8]?
+            if let sd = av_frame_get_side_data(frame, AV_FRAME_DATA_DOVI_RPU_BUFFER), sd.pointee.size > 0 {
+                rpu = [0x7c, 0x01] + UnsafeBufferPointer(start: sd.pointee.data, count: Int(sd.pointee.size))
+            }
+            if let converted = dovi.convert(pb, rpuNAL: rpu) {
+                pb = converted
+            } else {
+                doviFailures += 1
+                if doviFailures == 1 || doviFailures % 500 == 0 { print("[dovi-gpu] frame not converted (\(doviFailures))") }
+                CVBufferSetAttachments(pb, attachments as CFDictionary, .shouldPropagate)
+            }
+        } else {
+            CVBufferSetAttachments(pb, attachments as CFDictionary, .shouldPropagate)
+        }
 
         if formatDesc == nil || !CMVideoFormatDescriptionMatchesImageBuffer(formatDesc!, imageBuffer: pb) {
             formatDesc = nil

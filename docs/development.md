@@ -31,6 +31,7 @@ cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
 | `Engine/SubtitleDecoder.swift`, `AssRenderer.swift` | Text and bitmap subtitles; ASS via libass |
 | `Engine/PlaybackEngine.swift` | Reader thread and read-ahead buffer, feeding, sync, stalls and buffering, reconnecting, seeking, track switching |
 | `Engine/DoviMapper.swift` | Dolby Vision P5 → HDR10 RGB for stills (RPU reshaping + IPT → BT.2020), and the per-frame RPU log the demuxer keeps for it |
+| `Engine/DoviGPU.swift` | The same P5 conversion per frame in a Metal compute kernel, for the software path (output: BT.2020 PQ P010) |
 | `Engine/NetSource.swift` | Network address parsing, FFmpeg network options, interruptible I/O, SMB mounting |
 | `Library/` | Library: `NameParser` (film/episode names), `SQLite` + `LibraryStore`, `LibraryScanner`, `Thumbnailer`, `TMDB`, `MediaServer` (Jellyfin/Emby), `NetworkShares` (SMB servers found by Bonjour), SwiftUI views |
 | `UI/` | Player window, controls, menus, settings (`Prefs.swift` holds the keys), Now Playing, resume, migration from the old HDRPlayer name |

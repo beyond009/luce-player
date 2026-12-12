@@ -12,7 +12,7 @@ Tested on an M3 Max running macOS 26.5.2.
 | Codec | Path | Notes |
 |---|---|---|
 | HEVC / H.265 (8/10-bit, 4:2:0, 4:2:2, 4:4:4) | Hardware | HDR10, HLG, HDR10+ |
-| Dolby Vision Profile 5, 8.1, 8.4 | Hardware | Profile 5 is tagged `dvh1`; without it the system shows it teal |
+| Dolby Vision Profile 5, 8.1, 8.4 | Hardware | Profile 5 is tagged `dvh1`; without it the system shows it teal. If Profile 5 has to be decoded in software, each frame is converted to HDR10 on the GPU |
 | Dolby Vision Profile 7 (UHD Blu-ray) | Hardware | Enhancement layer dropped; RPU converted to 8.1 with libdovi |
 | H.264 / AVC (8-bit, 4:2:0) | Hardware | Includes Constrained Baseline (phones, web) |
 | H.264 High 10 / 4:2:2 / 4:4:4 | Software | The system decoder rejects these profiles |

@@ -80,6 +80,38 @@ if let d = open("formats/v_hevc_inband.mkv") {
     if let s = session { VTDecompressionSessionWaitForAsynchronousFrames(s); VTDecompressionSessionInvalidate(s) }
     check(frames == 100 && decoded == frames, "in-band HEVC parameter sets: every frame decodes", "\(decoded)/\(frames)")
 }
+// Dolby Vision P5 on the software path: converted to HDR10 per frame on the GPU (DoviGPU), matching DoviMapper,
+// which was checked against the system's own rendering
+if let u = file("real/R-F4-DV5_jellyfin.mkv") {
+    if let sw = try? Demuxer(url: u, softwareVideo: true), let sb = firstVideo(sw), let pb = CMSampleBufferGetImageBuffer(sb) {
+        let tf = CVBufferCopyAttachment(pb, kCVImageBufferTransferFunctionKey, nil) as? String
+        check(!sw.usesSystemDecoder && !sw.stillsNeedP5Conversion && CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+              && tf == (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String),
+              "P5 software path: frames converted to HDR10", "\(sw.info.decoder) \(tf ?? "-")")
+    }
+    if let hwd = try? Demuxer(url: u), let (ipt, t) = Thumbnailer.frame(demuxer: hwd, at: 0), let rpu = hwd.rpuLog.rpu(at: t),
+       let m = DoviMapper(rpuNAL: rpu), let cpu = m.convert(ipt), let gpu = DoviGPU()?.convert(ipt, rpuNAL: rpu) {
+        CVPixelBufferLockBaseAddress(cpu, .readOnly); CVPixelBufferLockBaseAddress(gpu, .readOnly)
+        let w = CVPixelBufferGetWidth(cpu), h = CVPixelBufferGetHeight(cpu)
+        let cb = CVPixelBufferGetBaseAddress(cpu)!, cs = CVPixelBufferGetBytesPerRow(cpu)
+        let yp = CVPixelBufferGetBaseAddressOfPlane(gpu, 0)!, ys = CVPixelBufferGetBytesPerRowOfPlane(gpu, 0)
+        // Compare luma: Y' from the CPU's R'G'B' against the GPU's Y' plane, in 10-bit codes
+        var sum = 0.0, n = 0
+        for y in stride(from: 3, to: h, by: 17) {
+            let row = (cb + y * cs).assumingMemoryBound(to: Float16.self)
+            let grow = (yp + y * ys).assumingMemoryBound(to: UInt16.self)
+            for x in stride(from: 3, to: w, by: 17) {
+                let yc = 0.2627 * Double(row[4 * x]) + 0.6780 * Double(row[4 * x + 1]) + 0.0593 * Double(row[4 * x + 2])
+                let yg = (Double(grow[x] >> 6) - 64) / 876
+                sum += abs(yc - yg) * 1023; n += 1
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(cpu, .readOnly); CVPixelBufferUnlockBaseAddress(gpu, .readOnly)
+        check(n > 0 && sum / Double(n) < 1.5, "P5 GPU conversion matches DoviMapper", String(format: "mean |ΔY'| %.2f/1023", sum / Double(max(n, 1))))
+    } else {
+        check(false, "P5 GPU conversion: frame, RPU or kernel missing")
+    }
+}
 if let d = open("formats/v_rotate90.mp4") {
     check(d.info.rotation % 180 != 0, "rotation metadata read", "\(d.info.rotation)")
 }

@@ -45,7 +45,7 @@ enum Thumbnailer {
         do {
             guard let grabbed = frame(demuxer: d, at: t) else { return nil }
             var pb = grabbed.0
-            if d.info.dovi?.profile == 5 {
+            if d.stillsNeedP5Conversion {
                 guard let rpu = d.rpuLog.rpu(at: grabbed.1), let m = DoviMapper(rpuNAL: rpu), let rgb = m.convert(pb) else { return nil }
                 pb = rgb
             }
