@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon-black?style=flat-square&logo=apple)](#安装)
 [![License](https://img.shields.io/github/license/beyond009/luce-player?style=flat-square)](LICENSE)
 
-[**下载**](https://github.com/beyond009/luce-player/releases) · [官网](https://luce.d0d0d9.org/) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [播放器对比](docs/comparison.md) · [English](README.md)
+[**下载**](https://github.com/beyond009/luce-player/releases) · [官网](https://luce.d0d0d9.org/) · [设计理念](#设计理念) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [播放器对比](docs/comparison.md) · [English](README.md)
 
 <img src="docs/assets/screenshot.png" width="760" alt="Luce 播放一段 4K 杜比视界 8.1 的海上日落视频，信息面板已打开">
 
@@ -42,6 +42,26 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
 | 免费且开源 | ✅ | — | ❌ | ✅ | ✅ | ❌ |
 
 很多流媒体片源都是 Profile 5。如果播放器把它当普通视频解码，画面就会偏青绿色，看不到原本的颜色。CPU 只统计播放器自身进程（100% = 一个核心），接近 100% 说明在用软件解码。测试方法和完整结果见 [docs/comparison.md](docs/comparison.md) 和 [docs/performance.md](docs/performance.md)（英文）。
+
+## 设计理念
+
+Luce 的取舍来自下面几条原则。它们说明了 Luce 做什么，也说明了它不做什么。
+
+**画面由 macOS 渲染。** Luce 没有自己的视频着色器，也没有自己的色调映射。解码、HDR/EDR 映射和杜比视界处理都交给 QuickTime 和"TV"app 用的同一条系统管线，所以画面和苹果的参考效果一致，也会随 macOS 更新而改进。Luce 的工作在这条管线之前：把每个文件正确地描述给系统，具体包括：
+- Profile 5 标成 `dvh1`；
+- Profile 7 改写成 8.1；
+- 只存在于码流里的 HDR10 元数据补交给系统；
+- 没有标记的文件按合理的默认值处理。
+
+把工作交给专用硬件，也是 Luce 的功耗和 QuickTime 相当的原因。
+
+**按文件原样播放。** 不做 AI 超分辨率、SDR 转 HDR、补帧、锐化或色彩"增强"。Luce 对画面的少数处理，都是为了还原它本来的样子：去隔行、非方形像素和旋转。
+
+**只做播放器，不做平台。** 没有账号、广告、订阅、付费功能和数据收集，也没有闭源核心：Luce 全部以 GPL 开源。片库只管理你自己的文件和你自己的 Jellyfin、Emby 服务器，Luce 不内置任何片源。
+
+**用系统自己的东西。** 网络共享的登录和钥匙串、"正在播放"和媒体键、画中画、输出设备，都用系统自带的界面和接口。只有对播放有用的功能才会加，不为了功能列表更长而加。
+
+**用数据说话。** 本文中的对比、CPU 和功耗数据以及格式覆盖，都来自本仓库里的脚本，任何人都可以重新跑一遍。
 
 ## 安装
 
@@ -212,7 +232,8 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
 - Profile 5 必须标成 `dvh1`，而且不能写色彩信息，否则系统会当 SDR 解码；
 - Profile 7 的 RPU 要逐帧改写成 8.1；
 - TS 流的参数集要做转换；
-- 没有色彩标记的视频，按 BT.709 或 BT.601 处理。
+- 只写在码流里（SEI、AV1 元数据）的 HDR10 元数据要补进去，系统解码器自己不会去读；
+- 没有色彩标记的视频按 BT.709 或 BT.601 处理，没有标记原色的 PQ / HLG 视频按 BT.2020 处理。
 
 播放引擎在 [`App/Luce/Engine`](App/Luce/Engine)。
 

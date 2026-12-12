@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon-black?style=flat-square&logo=apple)](#install)
 [![License](https://img.shields.io/github/license/beyond009/luce-player?style=flat-square)](LICENSE)
 
-[**Download**](https://github.com/beyond009/luce-player/releases) · [Website](https://luce.d0d0d9.org/) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [Comparison](docs/comparison.md) · [中文说明](README.zh-CN.md)
+[**Download**](https://github.com/beyond009/luce-player/releases) · [Website](https://luce.d0d0d9.org/) · [Design](#design) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [Comparison](docs/comparison.md) · [中文说明](README.zh-CN.md)
 
 <img src="docs/assets/screenshot.png" width="760" alt="Luce playing a 4K Dolby Vision 8.1 clip of a sunset over the sea, with the info panel open">
 
@@ -42,6 +42,26 @@ On a Mac with an XDR display, today's free players get Dolby Vision in MKV wrong
 | Free and open source | ✅ | — | ❌ | ✅ | ✅ | ❌ |
 
 Profile 5 is common in streaming rips. A player that decodes it as ordinary video shows a teal cast instead of the real picture. CPU is the player's own process (100 % = one core); readings near 100 % mean software decoding. Method and full results: [docs/comparison.md](docs/comparison.md) and [docs/performance.md](docs/performance.md).
+
+## Design
+
+A few decisions shape Luce. They explain what it does and what it leaves out.
+
+**The picture comes from macOS.** Luce has no video shaders and no tone mapper of its own. Decoding, HDR/EDR tone mapping and Dolby Vision processing are done by the same system pipeline that QuickTime and the TV app use, so the picture matches Apple's reference and improves with macOS updates. Luce works upstream of that pipeline, describing each file to the system correctly:
+- Profile 5 is tagged `dvh1`.
+- Profile 7 is rewritten as 8.1.
+- HDR10 metadata that exists only in the bitstream is carried over.
+- Untagged files get sensible defaults.
+
+Leaving the work to fixed-function hardware is also why Luce draws about as much power as QuickTime.
+
+**The file is shown as it is.** There is no AI upscaling, SDR-to-HDR conversion, frame interpolation, sharpening or colour "enhancement". The few changes Luce makes restore the intended picture: deinterlacing, non-square pixels and rotation.
+
+**A player, not a platform.** There is no account, advertising, subscription, paid tier or telemetry, and no closed-source core: all of Luce is GPL. The library is for your own files and your own Jellyfin or Emby server; Luce ships no content sources.
+
+**The Mac's own parts.** Network-share logins and the Keychain, Now Playing and media keys, Picture in Picture and output devices all go through the system's own UI and APIs. A feature is added when it serves playback, not to lengthen a feature list.
+
+**Measured, not claimed.** The comparisons, CPU and power figures and format coverage in this README come from scripts in this repository, and anyone can run them again.
 
 ## Install
 
@@ -212,7 +232,8 @@ Most of the work goes into building format descriptions that macOS accepts:
 - Profile 5 must be tagged `dvh1`, with no colour tags, or the system decodes it as SDR.
 - Profile 7's RPU is rewritten as 8.1, frame by frame.
 - TS streams need their parameter sets converted.
-- Untagged video defaults to BT.709 or BT.601.
+- HDR10 metadata found only in the bitstream (SEI, AV1 metadata) is added, since the system decoder does not read it there.
+- Untagged video defaults to BT.709 or BT.601; untagged PQ / HLG to BT.2020.
 
 The engine lives in [`App/Luce/Engine`](App/Luce/Engine).
 
