@@ -27,7 +27,8 @@ jobs:
           uname -m
 
       - name: Tools
-        run: brew install xcodegen meson ninja cargo-c pkg-config ffmpeg
+        # rust: the runner image has no cargo, which libdovi needs. ffmpeg: only to generate test media
+        run: brew install xcodegen meson ninja rust cargo-c pkg-config ffmpeg
 
       - name: Cache dependencies
         id: deps
