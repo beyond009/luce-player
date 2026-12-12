@@ -23,6 +23,7 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
 - **系统级 HDR**：HDR10、HLG、HDR10+ 用满屏幕的 EDR 亮度余量。
 - **省电**：播放 4K60 杜比视界只占单核 6–7% 的 CPU，整机功耗和 QuickTime 相当。
 - **完整的片库**：本地和 NAS 文件夹、Jellyfin 和 Emby、TMDB 海报、继续观看。
+- **在真实 app 里测试**：36 种格式扫测、38 个损坏文件、Thread Sanitizer 和功耗对比，见[测试](#测试)。
 
 > [!NOTE]
 > Luce 还处于早期阶段（0.1）。作者每天在 M3 Max MacBook Pro 上使用，但发布版还没有签名和公证，安装方法见[安装](#安装)。
@@ -54,6 +55,49 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
    ```
 
 想自己编译，见[从源码编译](#从源码编译)。
+
+## 性能
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cpu-dark.svg">
+  <img src="docs/assets/cpu-light.svg" width="416" alt="4K 60 fps HDR 播放时播放器的 CPU 占用。杜比视界 8.1：Luce 5.6%、QuickTime 6.0%、Infuse 11.6%、IINA 40.6%。杜比视界 5：Luce 6.6%、QuickTime 7.2%、Infuse 12.7%、IINA 40.3%。HDR10 AV1：Luce 5.7%、QuickTime 6.3%、Infuse 46.4%、IINA 37.1%。">
+</picture>
+</p>
+
+解码和 HDR 显示都交给了 macOS，所以 Luce 的开销和 QuickTime 差不多。下表是各播放器循环播放同一段 4K 60 fps 片段时，从电池读到的整机功耗：
+
+| 片源 | Luce | QuickTime | Infuse 8.5 | IINA 1.5.2 |
+|---|:-:|:-:|:-:|:-:|
+| 杜比视界 8.1，HEVC | **26.6 W** | 27.2 W | 26.7 W | —¹ |
+| 杜比视界 5，HEVC | **25.7 W** | 25.4 W | 27.7 W | 25.7 W |
+| HDR10，AV1（硬件解码） | **21.0 W** | 20.6 W | 22.0 W | —¹ |
+
+同一台 Mac 空闲时是 20.7–22.1 W，1.5 W 以内的差别属于误差。¹ 这两次电池返回的读数无效。
+
+- **杜比视界 Profile 7**（UHD 蓝光）实时转成 8.1：CPU 1–2%。同一个文件 Infuse 约 44%。
+- **软件解码也不费电**：36 个格式小样片，不管走硬件还是软件解码，CPU 都在 2–6%。
+- **多声道 TrueHD**：把解码出的 PCM 合并成大块之后，CPU 从 105% 降到约 12%。
+
+测试机是 MacBook Pro M3 Max（macOS 26.5.2，用电池供电），工具是 [`scripts/power_bench.sh`](scripts/power_bench.sh)：预热 10 秒，每轮测约 2 分钟，读的是电池自己的功耗遥测，不需要 sudo。详见 [docs/performance.md](docs/performance.md)（英文）。
+
+## 测试
+
+每个功能都在真实的 app 和真实硬件上验证过，不只跑单元测试。测试素材全部由脚本生成，谁都能复现；每次运行都会为每个文件保存截图和信息面板日志。
+
+| 测试 | 覆盖内容 | 最近结果 |
+|---|---|---|
+| **格式扫测** · [`format_sweep.sh`](scripts/format_sweep.sh) | 36 个样片：18 种视频编码和容器、15 种音频格式、3 种字幕格式 | **36 / 36 正常播放**，CPU 2–6% |
+| **损坏文件** · [`corrupt_test.sh`](scripts/corrupt_test.sh) | 38 个文件，分别做了随机改字节、整块清零、截断、破坏文件头，播放中还会跳转 | **0 崩溃、0 卡死**（34 个能播，4 个正常提示打不开） |
+| **Thread Sanitizer** · [`tsan_run.sh`](scripts/tsan_run.sh) | 用 TSan 版本跑 6 组脚本：跳转、逐帧、变速、切换音轨字幕、A-B 循环、损坏文件 | **0 处数据竞争** |
+| **运行回归** · [`regress.sh`](scripts/regress.sh) | 22 项：编码、杜比视界、字幕、画面比例、画中画、自动下一个、纯音频 | 每项保存截图和日志 |
+| **引擎无界面测试** · [`App/Tests`](App/Tests) | 用真实引擎和 FFmpeg 测解码路径选择、色彩范围、关键帧跳转、PCM 合并、字幕标签、GBK 字幕；另有 28 个文件名解析用例 | 通过 |
+| **HDR / 杜比视界测试图** · [`gen_testsuite.py`](scripts/gen_testsuite.py)、[`make_p7.sh`](scripts/make_p7.sh) | 最高 10000 尼特的灰阶、色卡、音画同步，HDR10 / HLG / 杜比视界 5、8.1、8.4 以及 Profile 7 FEL/MEL | 在 XDR 屏上人工核对 |
+| **网络故障** · [`net_outage_test.sh`](scripts/net_outage_test.sh)、[`net_error_test.sh`](scripts/net_error_test.sh) | 本地 HTTP 服务器模拟 Range、限速、断线、鉴权、卡顿和 HTTP 错误 | 能恢复、能重连 |
+| **媒体服务器** · [`media_servers.sh`](scripts/media_servers.sh)、[`server_test.sh`](scripts/server_test.sh) | 本地 Jellyfin 和 Emby：浏览、播放、进度同步 | 通过 |
+| **功耗** · [`power_bench.sh`](scripts/power_bench.sh) | 和 QuickTime、Infuse、IINA 对比整机功耗 | 见[性能](#性能) |
+
+播放器支持 `--info`、`--seconds N`、`--do 动作@秒数` 等参数，方便脚本测试。素材怎么生成、每项怎么跑，见 [docs/development.md](docs/development.md#testing)（英文）。
 
 ## 功能
 
