@@ -209,5 +209,25 @@ if let d = open("real/R-F5-DV81_jellyfin.mkv") {
     check(d.rpuLog.rpu(at: 0.5) == nil, "8.1: no RPU log (the system output is already RGB-ready)")
 }
 
+// Update check: version parsing and picking the newest release from a GitHub "list releases" answer
+check(UpdateChecker.parse("v0.1.3") == [0, 1, 3] && UpdateChecker.parse("0.2") == [0, 2]
+      && UpdateChecker.parse("1.0.0-beta") == [1, 0, 0] && UpdateChecker.parse("nightly") == nil
+      && UpdateChecker.parse("v1..2") == nil, "update: version parsing")
+check(UpdateChecker.isNewer([0, 1, 10], than: [0, 1, 9]) && !UpdateChecker.isNewer([0, 2], than: [0, 2, 0])
+      && UpdateChecker.isNewer([0, 2], than: [0, 1, 9]) && !UpdateChecker.isNewer([0, 1, 3], than: [0, 1, 3]), "update: version order")
+do {
+    let json = #"""
+    [{"tag_name": "v0.1.10", "html_url": "https://example.com/v0.1.10", "draft": false, "prerelease": true},
+     {"tag_name": "v0.3.0", "html_url": "https://example.com/v0.3.0", "draft": true},
+     {"tag_name": "nightly", "html_url": "https://example.com/nightly", "draft": false},
+     {"tag_name": "v0.1.9", "html_url": "https://example.com/v0.1.9", "draft": false}]
+    """#
+    let r = try UpdateChecker.newest(in: Data(json.utf8))
+    check(r?.tag == "v0.1.10" && r?.display == "0.1.10" && r?.page.absoluteString == "https://example.com/v0.1.10",
+          "update: newest published release (drafts and non-versions ignored)", "\(String(describing: r))")
+    check(try UpdateChecker.newest(in: Data("[]".utf8)) == nil, "update: no releases")
+    check((try? UpdateChecker.newest(in: Data(#"{"message": "API rate limit exceeded"}"#.utf8))) == nil, "update: error answer is rejected")
+} catch { check(false, "update: parsing threw", "\(error)") }
+
 print("engine tests: \(passed) passed, \(failures) failed, \(skipped) skipped")
 exit(failures == 0 ? 0 : 1)

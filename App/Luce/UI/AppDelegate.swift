@@ -113,6 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // 打开了文件就直接播放, 否则显示片库
         if let url = pendingURLs.first { openURL(url) } else { showLibraryAtLaunch = true }
+        UpdateChecker.shared.isBusy = { [weak self] in
+            guard let p = self?.player else { return false }
+            return p.window?.isVisible == true && p.engine?.playing == true
+        }
+        if !isScriptedRun { UpdateChecker.shared.appLaunched(canAsk: pendingURLs.isEmpty) }
         if showLibraryAtLaunch { library.showAndRefresh() }
         if let err = LibraryStore.shared.recoveredFromError {
             // The library database was damaged: a fresh one was started, the old file kept next to it
@@ -286,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor @objc func showLibrary(_ sender: Any?) { library.showAndRefresh() }
 
     @MainActor @objc func showSettings(_ sender: Any?) { SettingsWindowController.shared.show() }
+    @MainActor @objc func checkForUpdates(_ sender: Any?) { UpdateChecker.shared.check(manual: true) }
 
     @MainActor @objc func addLibraryFolder(_ sender: Any?) {
         library.showAndRefresh()
@@ -304,6 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 应用菜单
         let app = NSMenu()
         app.addItem(item(String(localized: "关于 Luce"), #selector(showAbout(_:)), "", target: self))
+        app.addItem(item(String(localized: "检查更新…"), #selector(checkForUpdates(_:)), "", target: self))
         app.addItem(.separator())
         app.addItem(item(String(localized: "设置…"), #selector(showSettings(_:)), ",", target: self))
         app.addItem(.separator())

@@ -87,6 +87,7 @@ Command-line flags for scripted runs:
 | `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2` |
 | `--sw` | Force software decoding |
 | `-screenshotFolder DIR` | Save screenshots there (any setting can be overridden this way), e.g. with `--do takeScreenshot@3` |
+| `-updateFeedURL URL` | Read releases from another URL (a local JSON file served over HTTP) instead of the GitHub API; `--do checkForUpdates@1` runs a manual check |
 | `--library-section movies\|shows\|all` | Open the library on that section |
 | `--library-open NAME` | Open an item's detail page |
 | `--library-rematch NAME`, `--library-rematch-apply "NAME=query[@year]"` | Test manual TMDB matching |
@@ -113,7 +114,6 @@ The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/win
 - The software path ignores HDR10+ dynamic metadata and Dolby Vision. It uses HDR10 static metadata only.
 - In M2TS, a Profile 7 enhancement layer in its own stream (UHD Blu-ray originals) is ignored, so the file plays as HDR10.
 - TrueHD and DTS:X object audio is decoded to the channel bed.
-- **Dolby Vision covers:** Profile 5 files get no frame-grab cover. VideoToolbox, AVAssetReader and AVAssetImageGenerator all decode them teal.
 - **Library refresh:** folders are not watched. The library rescans when its window opens or when ↻ is clicked.
 - **Jellyfin / Emby:**
   - Subtitle files stored separately on the server are not loaded. Embedded subtitles work.

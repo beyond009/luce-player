@@ -241,7 +241,7 @@ The library fetches posters and descriptions from [TMDB](https://www.themoviedb.
 <details>
 <summary><b>Does Luce connect to the internet?</b></summary>
 
-Only to what you point it at: the files and servers you open, Jellyfin/Emby servers you add, and TMDB (for library metadata). There is no telemetry and no update check.
+Only to what you point it at: the files and servers you open, Jellyfin/Emby servers you add, and TMDB (for library metadata). There is no telemetry. Luce can check GitHub for a new release (Luce menu → Check for Updates…). Automatic checks, at most once a day, happen only if you agree when Luce asks on the second launch; this can be changed in Settings → Playback. The request carries nothing but the app version.
 </details>
 
 <details>

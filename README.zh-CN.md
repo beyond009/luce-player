@@ -241,7 +241,7 @@ open App/build/Build/Products/Release/Luce.app
 <details>
 <summary><b>Luce 会联网吗？</b></summary>
 
-只连接你指定的地方：你打开的文件和网络地址、你添加的 Jellyfin/Emby 服务器，以及 TMDB（获取片库信息）。没有数据统计，也不检查更新。
+只连接你指定的地方：你打开的文件和网络地址、你添加的 Jellyfin/Emby 服务器，以及 TMDB（获取片库信息）。没有数据统计。Luce 可以向 GitHub 查询是否有新版本（Luce 菜单 → 检查更新…）。第二次启动时会询问是否自动检查，同意后每天最多查一次，可以在 设置 → 播放 里更改。请求里只带有 app 的版本号。
 </details>
 
 <details>

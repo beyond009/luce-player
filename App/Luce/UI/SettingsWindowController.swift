@@ -9,7 +9,7 @@ final class SettingsWindowController: NSWindowController {
     private init() {
         let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
-        tabs.addTabViewItem(Self.tab(PlaybackSettings(), String(localized: "播放"), "play.rectangle"))
+        tabs.addTabViewItem(Self.tab(PlaybackSettings(), String(localized: "settings.playback", defaultValue: "播放"), "play.rectangle"))
         tabs.addTabViewItem(Self.tab(AudioSubtitleSettings(), String(localized: "音频和字幕"), "captions.bubble"))
         tabs.addTabViewItem(Self.tab(LibrarySettings(), String(localized: "片库"), "books.vertical"))
         let w = NSWindow(contentViewController: tabs)
@@ -213,6 +213,17 @@ private final class PlaybackSettings: SettingsPage {
             UserDefaults.standard.set(v ?? false, forKey: Screenshot.keepHDRKey)
         })
         note(String(localized: "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 字幕按这个分辨率重新排版。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。"))
+        spacer()
+        let now = ActionButton(title: String(localized: "立即检查"), target: nil, action: nil)
+        now.bezelStyle = .rounded
+        now.controlSize = .small
+        now.handler = { _ in UpdateChecker.shared.check(manual: true) }
+        let updates = NSStackView(views: [checkbox(String(localized: "自动检查更新"), UpdateChecker.autoKey) {
+            UpdateChecker.shared.settingChanged()
+        }, now])
+        updates.spacing = 12
+        row(String(localized: "更新"), updates)
+        note(String(localized: "每天最多向 GitHub 查询一次是否有新版本，不发送其他任何信息。"))
     }
 }
 
