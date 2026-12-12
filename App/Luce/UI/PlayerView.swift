@@ -600,6 +600,7 @@ final class PlayerView: NSView {
         subLayer.isHidden = events.isEmpty   // 没有字幕时不留空图层
         let vr = videoRect
         let scale = window?.backingScaleFactor ?? 2
+        let st = SubtitleStyle.current
         for ev in events {
             // 图形字幕: 画布坐标 (左上原点) -> 视频区域 (左下原点)
             // ASS 的画布就是可见区域; PGS 等按完整画面定位 (裁剪填满时不变形, 超出的部分随画面一起被裁)
@@ -617,7 +618,9 @@ final class PlayerView: NSView {
                 let l = CALayer()
                 l.contents = img
                 var f = CGRect(x: area.minX + r.minX * sx, y: area.maxY - r.maxY * sy, width: r.width * sx, height: r.height * sy)
-                if ev.keepCanvasAspect {   // keep inside the window (against the picture edge when there are no bars)
+                // Size and position setting: bitmap subtitles (PGS / VobSub) only; ASS is sized and placed by libass itself
+                if !ev.canvasIsVisibleArea { f = st.placeBitmap(f, picture: vr) }
+                if ev.keepCanvasAspect || !ev.canvasIsVisibleArea {   // keep inside the window (against the picture edge when there are no bars)
                     if f.minY < bounds.minY { f.origin.y = bounds.minY }
                     if f.maxY > bounds.maxY { f.origin.y = bounds.maxY - f.height }
                 }
@@ -626,7 +629,6 @@ final class PlayerView: NSView {
             }
             // 文本字幕: 底部居中, 字号随视频高度缩放; 字号、颜色、效果、位置见 SubtitleStyle (设置里改)
             if let text = ev.text {
-                let st = SubtitleStyle.current
                 let size = max(14, vr.height * 0.045 * st.scale)
                 let style = NSMutableParagraphStyle()
                 style.alignment = .center
@@ -654,7 +656,7 @@ final class PlayerView: NSView {
                 // 控制条显示时字幕上移, 不被挡住
                 var y = vr.minY + vr.height * st.raise / 100
                 if controlsVisible && !bar.isHidden { y = max(y, bar.frame.maxY + 8) }
-                y = min(y, vr.maxY - h)
+                y = min(max(y, bounds.minY + 4), vr.maxY - h)   // negative positions go into the bar below the picture, not off screen
                 t.frame = CGRect(x: vr.midX - maxW / 2, y: y, width: maxW, height: h)
                 if st.look == .outline {
                     // 描边: 底下一层只画粗黑边, 上面再盖正常文字 (直接给文字加描边, 中文笔画重叠处会露出断线)

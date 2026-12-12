@@ -1,7 +1,7 @@
-// 字幕样式 (设置 → 音频和字幕): 字号、颜色、效果、位置。改了立即生效。
-// - 文本字幕 (SRT / WebVTT / mov_text 等): 全部生效
-// - ASS 特效字幕: 只用字号和位置 (颜色、描边、字体按字幕文件自己的样式, 那是制作者设计好的)
-// - 图形字幕 (PGS / VobSub): 不变
+// Subtitle style (Settings → Audio & Subtitles, or ⌥= ⌥- ⌥↑ ⌥↓ ⌥0 while playing): size, colour, look, position. Applies at once.
+// - Text subtitles (SRT / WebVTT / mov_text…): everything
+// - ASS: size and position only (colours, outline and fonts are the subtitle author's design); position only upwards
+// - Bitmap subtitles (PGS / VobSub): size and position
 
 import AppKit
 
@@ -16,8 +16,11 @@ struct SubtitleStyle: Equatable {
     static let scaleKey = "subtitleScale", colorKey = "subtitleColor", lookKey = "subtitleLook", raiseKey = "subtitleRaise"
     static let defaultRaise = 6.0
 
-    static let scales: [Double] = [0.75, 1, 1.25, 1.5, 2]
-    static let raises: [Double] = [2, 6, 10, 15, 20, 30]
+    /// Size: 50 %…300 %. Position: % of the picture height between the picture's bottom edge and the subtitle's;
+    /// negative values put the subtitle below the picture, in the black bar (clamped to the window)
+    static let scaleRange = 0.5...3.0
+    static let raiseRange = -20.0...60.0
+    static let scaleStep = 0.05, raiseStep = 1.0   // keyboard: 2 steps of size, 2 % of position per press
     static var colors: [(id: String, title: String, color: NSColor)] {
         [("white", String(localized: "白色"), .white),
          ("yellow", String(localized: "黄色"), NSColor(red: 1, green: 0.9, blue: 0.25, alpha: 1)),
@@ -36,10 +39,44 @@ struct SubtitleStyle: Equatable {
         let d = UserDefaults.standard
         let s = d.double(forKey: scaleKey)
         let r = d.object(forKey: raiseKey) == nil ? defaultRaise : d.double(forKey: raiseKey)
-        return SubtitleStyle(scale: scales.contains(s) ? s : 1,
+        return SubtitleStyle(scale: s > 0 ? min(max(s, scaleRange.lowerBound), scaleRange.upperBound) : 1,
                              color: d.string(forKey: colorKey) ?? "white",
                              look: Look(rawValue: d.string(forKey: lookKey) ?? "") ?? .shadow,
-                             raise: min(40, max(0, r)))
+                             raise: min(max(r, raiseRange.lowerBound), raiseRange.upperBound))
+    }
+
+    // MARK: Adjusting (keyboard / menu / settings sliders all write UserDefaults; the player redraws on change)
+
+    static func setScale(_ v: Double) {
+        let q = (v / scaleStep).rounded() * scaleStep
+        UserDefaults.standard.set(min(max(q, scaleRange.lowerBound), scaleRange.upperBound), forKey: scaleKey)
+    }
+    static func setRaise(_ v: Double) {
+        UserDefaults.standard.set(min(max(v.rounded(), raiseRange.lowerBound), raiseRange.upperBound), forKey: raiseKey)
+    }
+    static func resetSizeAndPosition() {
+        UserDefaults.standard.set(1.0, forKey: scaleKey)
+        UserDefaults.standard.set(defaultRaise, forKey: raiseKey)
+    }
+
+    var scaleText: String { "\(Int((scale * 100).rounded()))%" }
+    var raiseText: String {
+        let r = Int(raise.rounded())
+        if r == Int(Self.defaultRaise) { return String(localized: "离底部 \(r)% (默认)") }
+        return r >= 0 ? String(localized: "离底部 \(r)%") : String(localized: "画面下方 \(-r)%")
+    }
+
+    /// Bitmap subtitle (PGS / VobSub) frame after size and position: scaled around its bottom centre and moved with
+    /// the position setting. Subtitles in the upper half (signs, top-positioned lines) scale around their top edge and stay put.
+    /// Coordinates are the view's (origin bottom left); `picture` is the visible picture.
+    func placeBitmap(_ f: CGRect, picture: CGRect) -> CGRect {
+        guard scale != 1 || raise != Self.defaultRaise, picture.height > 0 else { return f }
+        let w = f.width * scale, h = f.height * scale
+        if f.midY >= picture.midY {
+            return CGRect(x: f.midX - w / 2, y: f.maxY - h, width: w, height: h)
+        }
+        let dy = picture.height * (raise - Self.defaultRaise) / 100
+        return CGRect(x: f.midX - w / 2, y: f.minY + dy, width: w, height: h)
     }
 
     var nsColor: NSColor { Self.colors.first { $0.id == color }?.color ?? .white }

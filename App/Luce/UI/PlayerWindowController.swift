@@ -858,8 +858,39 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     func playerViewSubtitleMenu() -> NSMenu { makeSubtitleMenu() }
     var playerViewIsPlaying: Bool { engine?.playing ?? false }
 
+    // MARK: Subtitle size and position (⌥= ⌥- ⌥↑ ⌥↓ ⌥0; also in the Audio & Subtitles menu and Settings)
+
+    @objc func subtitleBigger(_ sender: Any?) { adjustSubtitle(scale: 2 * SubtitleStyle.scaleStep) }
+    @objc func subtitleSmaller(_ sender: Any?) { adjustSubtitle(scale: -2 * SubtitleStyle.scaleStep) }
+    @objc func subtitleUp(_ sender: Any?) { adjustSubtitle(raise: 2 * SubtitleStyle.raiseStep) }
+    @objc func subtitleDown(_ sender: Any?) { adjustSubtitle(raise: -2 * SubtitleStyle.raiseStep) }
+    @objc func subtitleResetStyle(_ sender: Any?) {
+        SubtitleStyle.resetSizeAndPosition()
+        let st = SubtitleStyle.current
+        playerView.showToast(String(localized: "字幕大小 \(st.scaleText)") + "   " + st.raiseText, seconds: 1.5)
+    }
+    private func adjustSubtitle(scale ds: Double = 0, raise dr: Double = 0) {
+        let st = SubtitleStyle.current
+        if ds != 0 { SubtitleStyle.setScale(st.scale + ds) }
+        if dr != 0 { SubtitleStyle.setRaise(st.raise + dr) }
+        let now = SubtitleStyle.current
+        playerView.showToast(ds != 0 ? String(localized: "字幕大小 \(now.scaleText)") : String(localized: "字幕位置: \(now.raiseText)"), seconds: 1)
+    }
+
     func playerViewKeyDown(_ e: NSEvent) -> Bool {
         let shift = e.modifierFlags.contains(.shift)
+        if e.modifierFlags.contains(.option) && !e.modifierFlags.contains(.command) {
+            // ⌥ keys adjust subtitles (normally the menu handles them first; this covers windows without the menu)
+            switch e.keyCode {
+            case 126: subtitleUp(nil)
+            case 125: subtitleDown(nil)
+            case 24: subtitleBigger(nil)    // =
+            case 27: subtitleSmaller(nil)   // -
+            case 29: subtitleResetStyle(nil)   // 0
+            default: return false
+            }
+            return true
+        }
         if e.modifierFlags.contains(.command) {
             // ⌘V: 粘贴网址或文件直接打开
             guard e.charactersIgnoringModifiers?.lowercased() == "v", let u = PlayerView.mediaURL(from: .general) else { return false }

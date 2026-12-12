@@ -136,6 +136,48 @@ private final class ActionButton: NSButton {
     @objc private func fire() { handler?(self) }
 }
 
+/// Slider + value + Reset, kept in sync with UserDefaults (the same value is also changed from the keyboard while playing)
+private final class SliderRow: NSStackView {
+    private let slider = NSSlider()
+    private let value = NSTextField(labelWithString: "")
+    private let get: () -> Double, text: () -> String, set: (Double) -> Void, reset: () -> Void
+    private var observer: NSObjectProtocol?
+
+    init(range: ClosedRange<Double>, get: @escaping () -> Double, text: @escaping () -> String,
+         set: @escaping (Double) -> Void, reset: @escaping () -> Void) {
+        self.get = get; self.text = text; self.set = set; self.reset = reset
+        super.init(frame: .zero)
+        orientation = .horizontal
+        spacing = 8
+        slider.minValue = range.lowerBound
+        slider.maxValue = range.upperBound
+        slider.numberOfTickMarks = 0
+        slider.isContinuous = true
+        slider.target = self
+        slider.action = #selector(slid)
+        slider.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        value.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        value.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        let r = NSButton(title: String(localized: "恢复"), target: self, action: #selector(resetTapped))
+        r.controlSize = .small
+        r.bezelStyle = .rounded
+        addArrangedSubview(slider); addArrangedSubview(value); addArrangedSubview(r)
+        refresh()
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+
+    private func refresh() {
+        if abs(slider.doubleValue - get()) > 0.0001 { slider.doubleValue = get() }
+        value.stringValue = text()
+    }
+    @objc private func slid() { set(slider.doubleValue) }
+    @objc private func resetTapped() { reset() }
+}
+
 private final class ActionPopUp: NSPopUpButton {
     var handler: ((NSPopUpButton) -> Void)? { didSet { target = self; action = #selector(fire) } }
     @objc private func fire() { handler?(self) }
@@ -183,9 +225,9 @@ private final class AudioSubtitleSettings: SettingsPage {
         // 字幕样式 (SubtitleStyle.swift), 改了立即生效
         let st = SubtitleStyle.current
         let d = UserDefaults.standard
-        row(String(localized: "字幕大小"), popup(SubtitleStyle.scales.map { ("\(Int(($0 * 100).rounded()))%", $0) }, current: st.scale) { v in
-            d.set(v ?? 1, forKey: SubtitleStyle.scaleKey)
-        })
+        row(String(localized: "字幕大小"), SliderRow(range: SubtitleStyle.scaleRange,
+                                                    get: { SubtitleStyle.current.scale }, text: { SubtitleStyle.current.scaleText },
+                                                    set: SubtitleStyle.setScale, reset: { SubtitleStyle.setScale(1) }))
         row(String(localized: "字幕颜色"), popup(SubtitleStyle.colors.map { ($0.title, $0.id) }, current: st.color) { v in
             d.set(v ?? "white", forKey: SubtitleStyle.colorKey)
         })
@@ -193,12 +235,10 @@ private final class AudioSubtitleSettings: SettingsPage {
                                               current: st.look.rawValue) { v in
             d.set(v ?? "shadow", forKey: SubtitleStyle.lookKey)
         })
-        row(String(localized: "字幕位置"), popup(SubtitleStyle.raises.map {
-            ($0 == SubtitleStyle.defaultRaise ? String(localized: "离底部 \(Int($0))% (默认)") : String(localized: "离底部 \(Int($0))%"), $0)
-        }, current: st.raise) { v in
-            d.set(v ?? SubtitleStyle.defaultRaise, forKey: SubtitleStyle.raiseKey)
-        })
-        note(String(localized: "ASS 特效字幕只调整大小和位置, 颜色和字体按字幕文件自己的样式; 图形字幕 (蓝光 PGS 等) 不变。"))
+        row(String(localized: "字幕位置"), SliderRow(range: SubtitleStyle.raiseRange,
+                                                    get: { SubtitleStyle.current.raise }, text: { SubtitleStyle.current.raiseText },
+                                                    set: SubtitleStyle.setRaise, reset: { SubtitleStyle.setRaise(SubtitleStyle.defaultRaise) }))
+        note(String(localized: "播放时也可以用 ⌥= ⌥- 调大小、⌥↑ ⌥↓ 调位置、⌥0 恢复。位置调到负数时字幕放到画面下方的黑边里。ASS 特效字幕只调整大小和位置 (颜色和字体按字幕文件自己的样式); 蓝光 PGS 等图形字幕也会跟着缩放和移动。"))
         spacer()
 
         let cur = UserDefaults.standard.string(forKey: PlayerExtras.deviceKey)

@@ -124,7 +124,7 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 - **ASS / SSA** with full styling via libass.
 - **SRT, WebVTT and MP4 text** with italic and bold.
 - **PGS and VobSub** bitmap subtitles.
-- **Adjustable styles:** size, colour, shadow/outline/box, position.
+- **Adjustable styles:** size, colour, shadow/outline/box, position. Size and position also apply to PGS and VobSub, and can be changed during playback with <kbd>⌥</kbd> shortcuts.
 - **Drawn at SDR white**, so they never glare over an HDR picture.
 - **Auto-loading** of external files, with GB18030 fallback and a Simplified/Traditional Chinese preference.
 
@@ -182,6 +182,9 @@ Open a file with <kbd>⌘</kbd><kbd>O</kbd>, by dragging it onto the window or D
 | <kbd>]</kbd> <kbd>[</kbd> <kbd>\\</kbd> | Faster / slower / normal speed |
 | <kbd>=</kbd> <kbd>-</kbd> | Audio delay ±0.05 s |
 | <kbd>X</kbd> <kbd>Z</kbd> | Subtitle delay ±0.1 s |
+| <kbd>⌥</kbd><kbd>=</kbd> <kbd>⌥</kbd><kbd>-</kbd> | Larger / smaller subtitles |
+| <kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd> | Move subtitles up / down |
+| <kbd>⌥</kbd><kbd>0</kbd> | Reset subtitle size and position |
 | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>T</kbd> | Picture in Picture / keep on top |
 
 </details>
@@ -255,7 +258,7 @@ Press <kbd>I</kbd>. The info panel shows the HDR format (for example `IPTPQc2 (D
 - **Deinterlacing:** none. The bundled FFmpeg is built without libavfilter.
 - **Missing features:** no screenshots, online subtitle search, or ProRes hardware decoding yet.
 - **Profile 7 FEL:** the full enhancement layer is dropped, as almost every player does.
-- **Bitmap subtitles** (PGS/VobSub) cannot be resized.
+- **Bitmap subtitles** (PGS/VobSub) can be resized and moved, but not recoloured.
 - **Releases** are not yet signed and notarized.
 
 More detail is in [docs/development.md](docs/development.md#known-limitations).

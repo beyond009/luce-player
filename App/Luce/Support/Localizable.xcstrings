@@ -683,28 +683,6 @@
         }
       }
     },
-    "ASS 特效字幕只调整大小和位置, 颜色和字体按字幕文件自己的样式; 图形字幕 (蓝光 PGS 等) 不变。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ASS subtitles only change size and position; their colors and fonts come from the subtitle file. Image-based subtitles (Blu-ray PGS etc.) are not affected."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ASS 特效字幕只调整大小和位置, 颜色和字体按字幕文件自己的样式; 图形字幕 (蓝光 PGS 等) 不变。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ASS 特效字幕只調整大小和位置, 顏色和字型按字幕檔自己的樣式; 圖形字幕 (藍光 PGS 等) 不變。"
-          }
-        }
-      }
-    },
     "BT.709 (默认)" : {
       "localizations" : {
         "en" : {
@@ -7631,6 +7609,226 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "原來的檔案已保留為 library.sqlite.broken-*，位於「應用程式支援/Luce」資料夾。需要重新加入片庫資料夾。"
+          }
+        }
+      }
+    },
+    "画面下方 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Below the picture %lld%%"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面下方 %lld%%"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "畫面下方 %lld%%"
+          }
+        }
+      }
+    },
+    "字幕大小 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitle size %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕大小 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕大小 %@"
+          }
+        }
+      }
+    },
+    "字幕位置: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitle position: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕位置: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕位置：%@"
+          }
+        }
+      }
+    },
+    "字幕变大" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Larger Subtitles"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕变大"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕放大"
+          }
+        }
+      }
+    },
+    "字幕变小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smaller Subtitles"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕变小"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕縮小"
+          }
+        }
+      }
+    },
+    "字幕上移" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Subtitles Up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕上移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕上移"
+          }
+        }
+      }
+    },
+    "字幕下移" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Subtitles Down"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕下移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕下移"
+          }
+        }
+      }
+    },
+    "重置字幕大小和位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Subtitle Size and Position"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置字幕大小和位置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重設字幕大小和位置"
+          }
+        }
+      }
+    },
+    "恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢復"
+          }
+        }
+      }
+    },
+    "播放时也可以用 ⌥= ⌥- 调大小、⌥↑ ⌥↓ 调位置、⌥0 恢复。位置调到负数时字幕放到画面下方的黑边里。ASS 特效字幕只调整大小和位置 (颜色和字体按字幕文件自己的样式); 蓝光 PGS 等图形字幕也会跟着缩放和移动。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While playing, use ⌥= ⌥- for size, ⌥↑ ⌥↓ for position and ⌥0 to reset. Negative positions put subtitles in the black bar below the picture. ASS subtitles change size and position only (colours and fonts follow the subtitle file); Blu-ray PGS and other bitmap subtitles are scaled and moved too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放时也可以用 ⌥= ⌥- 调大小、⌥↑ ⌥↓ 调位置、⌥0 恢复。位置调到负数时字幕放到画面下方的黑边里。ASS 特效字幕只调整大小和位置 (颜色和字体按字幕文件自己的样式); 蓝光 PGS 等图形字幕也会跟着缩放和移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放時也可以用 ⌥= ⌥- 調大小、⌥↑ ⌥↓ 調位置、⌥0 恢復。位置調到負數時字幕放到畫面下方的黑邊裡。ASS 特效字幕只調整大小和位置（顏色和字型按字幕檔自己的樣式）；藍光 PGS 等圖形字幕也會跟著縮放和移動。"
           }
         }
       }

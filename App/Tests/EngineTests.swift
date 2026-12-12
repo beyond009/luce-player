@@ -134,5 +134,30 @@ do { _ = try Demuxer(url: junk); check(true, "random bytes: opened without crash
 catch { check(true, "random bytes: clean error") }
 try? FileManager.default.removeItem(at: junk)
 
+// MARK: Subtitle size and position (bitmap subtitles; text subtitles use the same values)
+
+do {
+    let pic = CGRect(x: 0, y: 100, width: 1600, height: 680)         // 2.35:1 picture in a 16:9 view, bars above and below
+    let line = CGRect(x: 500, y: 130, width: 600, height: 60)        // a PGS line near the bottom of the picture
+    var st = SubtitleStyle(scale: 1, color: "white", look: .shadow, raise: SubtitleStyle.defaultRaise)
+    check(st.placeBitmap(line, picture: pic) == line, "default style leaves bitmap subtitles alone")
+    st.scale = 1.5
+    let big = st.placeBitmap(line, picture: pic)
+    check(big.width == 900 && big.height == 90 && big.midX == line.midX && big.minY == line.minY,
+          "150 %: scaled around the bottom centre", "\(big)")
+    st.scale = 1; st.raise = -14                                       // 20 % lower than default: into the bar
+    let low = st.placeBitmap(line, picture: pic)
+    check(abs(low.minY - (line.minY - 680 * 0.2)) < 0.001 && low.size == line.size, "position moves bitmap subtitles", "\(low)")
+    let top = CGRect(x: 500, y: 700, width: 600, height: 60)          // a sign at the top of the picture
+    st.scale = 2; st.raise = 30
+    let t2 = st.placeBitmap(top, picture: pic)
+    check(t2.maxY == top.maxY && t2.height == 120, "top subtitles scale around their top edge and stay put", "\(t2)")
+    SubtitleStyle.setScale(9); check(SubtitleStyle.current.scale == 3, "size clamps to 300 %", "\(SubtitleStyle.current.scale)")
+    SubtitleStyle.setScale(1.234); check(abs(SubtitleStyle.current.scale - 1.25) < 1e-9, "size snaps to 5 % steps", "\(SubtitleStyle.current.scale)")
+    SubtitleStyle.setRaise(-99); check(SubtitleStyle.current.raise == -20, "position clamps to −20 %")
+    SubtitleStyle.resetSizeAndPosition()
+    check(SubtitleStyle.current.scale == 1 && SubtitleStyle.current.raise == SubtitleStyle.defaultRaise, "reset")
+}
+
 print("engine tests: \(passed) passed, \(failures) failed, \(skipped) skipped")
 exit(failures == 0 ? 0 : 1)

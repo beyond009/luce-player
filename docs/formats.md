@@ -45,7 +45,7 @@ Audio-only files (MP3, FLAC, M4A, WAV…) show their embedded cover art.
 |---|---|
 | ASS / SSA (embedded or external) | libass, full styling and fonts |
 | SRT, WebVTT, MP4 text (mov_text) | Luce's own text layer: italic and bold are kept; size, colour, outline, box and position are configurable |
-| PGS (Blu-ray), VobSub (DVD), DVB | Bitmaps placed as authored |
+| PGS (Blu-ray), VobSub (DVD), DVB | Bitmaps as authored; size and position follow the subtitle settings |
 
 - External subtitle files next to the video load automatically, e.g. `movie.srt` or `movie.chs.ass`.
 - Text files that aren't UTF-8 are read as GB18030.
@@ -60,4 +60,4 @@ http(s), ftp, rtsp, rtmp, HLS, and `smb://` (mounted through macOS). Jellyfin an
 - **Deinterlacing:** the bundled FFmpeg is built without libavfilter, so interlaced video is shown as-is.
 - **Hardware ProRes decoding:** ProRes is decoded in software for now.
 - **Dolby Vision Profile 7 full enhancement layer (FEL):** the enhancement layer is dropped, as most players do.
-- **Bitmap subtitle restyling:** PGS / VobSub subtitles cannot be resized.
+- **Bitmap subtitle restyling:** PGS / VobSub subtitles can be resized and moved, but not recoloured.

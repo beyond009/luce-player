@@ -374,6 +374,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         av.addItem(playerItem(String(localized: "字幕延迟 +0.1 秒"), #selector(PlayerWindowController.subDelayUp(_:)), "x", []))
         av.addItem(playerItem(String(localized: "字幕延迟 −0.1 秒"), #selector(PlayerWindowController.subDelayDown(_:)), "z", []))
         av.addItem(.separator())
+        av.addItem(playerItem(String(localized: "字幕变大"), #selector(PlayerWindowController.subtitleBigger(_:)), "=", [.option]))
+        av.addItem(playerItem(String(localized: "字幕变小"), #selector(PlayerWindowController.subtitleSmaller(_:)), "-", [.option]))
+        av.addItem(playerItem(String(localized: "字幕上移"), #selector(PlayerWindowController.subtitleUp(_:)), arrow(NSUpArrowFunctionKey), [.option]))
+        av.addItem(playerItem(String(localized: "字幕下移"), #selector(PlayerWindowController.subtitleDown(_:)), arrow(NSDownArrowFunctionKey), [.option]))
+        av.addItem(playerItem(String(localized: "重置字幕大小和位置"), #selector(PlayerWindowController.subtitleResetStyle(_:)), "0", [.option]))
+        av.addItem(.separator())
         av.addItem(playerItem(String(localized: "重置延迟"), #selector(PlayerWindowController.resetDelays(_:)), "", []))
         main.addItem(submenu: av, title: String(localized: "音频和字幕"))
 

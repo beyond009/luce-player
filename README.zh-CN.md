@@ -124,7 +124,7 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
 - **ASS/SSA**：用 libass 完整渲染特效和字体。
 - **SRT、WebVTT、MP4 内嵌字幕**：支持斜体和粗体。
 - **图形字幕**：PGS（蓝光）、VobSub（DVD）。
-- **样式可调**：大小、颜色、阴影/描边/底框、位置。
+- **样式可调**：大小、颜色、阴影/描边/底框、位置。大小和位置对 PGS、VobSub 同样有效，播放中可用 <kbd>⌥</kbd> 快捷键调整。
 - **不刺眼**：按 SDR 白色亮度绘制，叠在 HDR 画面上不会过亮。
 - **自动加载**外挂字幕，非 UTF-8 中文按 GB18030 读取；首选语言能区分简繁。
 
@@ -182,6 +182,9 @@ Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSamp
 | <kbd>]</kbd> <kbd>[</kbd> <kbd>\\</kbd> | 加速 / 减速 / 恢复正常速度 |
 | <kbd>=</kbd> <kbd>-</kbd> | 音频延迟 ±0.05 秒 |
 | <kbd>X</kbd> <kbd>Z</kbd> | 字幕延迟 ±0.1 秒 |
+| <kbd>⌥</kbd><kbd>=</kbd> <kbd>⌥</kbd><kbd>-</kbd> | 字幕放大 / 缩小 |
+| <kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd> | 字幕上移 / 下移 |
+| <kbd>⌥</kbd><kbd>0</kbd> | 重置字幕大小和位置 |
 | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>T</kbd> | 画中画 / 窗口置顶 |
 
 </details>
@@ -255,7 +258,7 @@ Luce 依赖系统的硬件解码器和 EDR 管线，开发和测试都只在 App
 - **不去隔行**：自带的 FFmpeg 没有编译 libavfilter，隔行视频会原样显示。
 - **暂未支持**：截图、在线字幕搜索、ProRes 硬件解码。
 - **Profile 7 FEL**：完整增强层会丢弃，几乎所有播放器都这样处理。
-- **图形字幕不能缩放**：PGS、VobSub 只能按原样显示。
+- **图形字幕不能改颜色**：PGS、VobSub 可以缩放和移动，但颜色和描边保持原样。
 - **发布版**还没有签名和公证。
 
 更多细节见 [docs/development.md](docs/development.md#known-limitations)（英文）。
