@@ -93,7 +93,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // MARK: 打开 / 关闭
 
-    func open(_ url: URL, startAt: Double? = nil) {
+    /// softwareVideo: decode video with FFmpeg even if the system could (used after the system decoder failed on this file)
+    func open(_ url: URL, startAt: Double? = nil, softwareVideo: Bool = false) {
         // 拖进来/打开的是字幕文件: 加到当前视频上
         if url.isFileURL && ExternalSubtitle.extensions.contains(url.pathExtension.lowercased()) {
             addExternalSubtitle(url, select: true)
@@ -113,7 +114,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             }
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            let r = Result { try Demuxer(url: url, interrupt: intr) }
+            let r = Result { try Demuxer(url: url, interrupt: intr, softwareVideo: softwareVideo) }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.openToken == token else { return }   // 期间关闭或打开了别的
                 self.opening = nil
@@ -190,6 +191,13 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 self.playerView.showToast(String(localized: "播放出错, 已暂停: \(reason)"), seconds: 5)
                 self.tick()
             }
+        }
+        // The system decoder cannot take this stream: reopen at the same position with software decoding
+        e.onSystemDecoderFailed = { [weak self] reason in
+            guard let self, let u = self.url, let pos = self.engine?.currentTime else { return }
+            print("[fallback] system decoder failed (\(reason)); reopening with software decoding"); fflush(stdout)
+            self.open(u, startAt: pos, softwareVideo: true)
+            self.playerView.showToast(String(localized: "系统解码失败, 已改用软件解码"), seconds: 4)
         }
         e.volume = volume
         extras.didOpen()

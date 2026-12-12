@@ -4,3 +4,9 @@
 "Video" = "视频";
 "Audio" = "音频";
 "Matroska Video" = "Matroska 视频";
+/* File access permission prompts */
+"NSDocumentsFolderUsageDescription" = "用来播放“文稿”文件夹里的视频, 以及扫描其中的片库文件夹。";
+"NSDownloadsFolderUsageDescription" = "用来播放“下载”文件夹里的视频, 以及扫描其中的片库文件夹。";
+"NSDesktopFolderUsageDescription" = "用来播放桌面上的视频, 以及扫描其中的片库文件夹。";
+"NSRemovableVolumesUsageDescription" = "用来播放外接硬盘上的视频, 以及扫描其中的片库文件夹。";
+"NSNetworkVolumesUsageDescription" = "用来播放 NAS 等网络磁盘上的视频, 以及扫描其中的片库文件夹。";

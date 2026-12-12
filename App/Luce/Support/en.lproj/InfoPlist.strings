@@ -19,3 +19,10 @@
 /* 文件类型名 */
 "Video" = "Video";
 
+
+/* File access permission prompts */
+"NSDocumentsFolderUsageDescription" = "Used to play videos and scan library folders in your Documents folder.";
+"NSDownloadsFolderUsageDescription" = "Used to play videos and scan library folders in your Downloads folder.";
+"NSDesktopFolderUsageDescription" = "Used to play videos and scan library folders on your Desktop.";
+"NSRemovableVolumesUsageDescription" = "Used to play videos and scan library folders on external drives.";
+"NSNetworkVolumesUsageDescription" = "Used to play videos and scan library folders on network drives such as a NAS.";

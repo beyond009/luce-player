@@ -4,6 +4,7 @@
 // smb:// 先用系统 (NetFS, 和 Finder“连接服务器”相同) 挂载共享, 再按本地文件打开:
 // 这样同文件夹连续播放、外挂字幕都照常可用, 只是按网络来源加大缓冲。
 
+import CFNetwork
 import Foundation
 import NetFS
 
@@ -107,6 +108,24 @@ enum NetSource {
         return v.volumeIsLocal == false
     }
 
+    /// The system's HTTP(S) proxy for this address (System Settings → Network → Proxies), as FFmpeg's http_proxy value.
+    /// FFmpeg does its own networking and would otherwise ignore the system proxy that URLSession (library, TMDB) follows.
+    /// nil = connect directly: no proxy set, or the address is on the bypass list (local network).
+    /// Not covered: automatic configuration (PAC) and SOCKS-only setups, which FFmpeg cannot use.
+    static func systemProxy(for url: URL) -> String? {
+        guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() else { return nil }
+        let list = CFNetworkCopyProxiesForURL(url as CFURL, settings).takeRetainedValue() as? [[String: Any]] ?? []
+        for p in list {
+            guard let type = p[kCFProxyTypeKey as String] as? String else { continue }
+            if type == kCFProxyTypeNone as String { return nil }
+            guard type == kCFProxyTypeHTTP as String || type == kCFProxyTypeHTTPS as String,
+                  let host = p[kCFProxyHostNameKey as String] as? String, !host.isEmpty,
+                  let port = p[kCFProxyPortNumberKey as String] as? Int else { continue }
+            return "http://\(host.contains(":") ? "[\(host)]" : host):\(port)"
+        }
+        return nil
+    }
+
     static func ffmpegOptions(for url: URL) -> [String: String] {
         let scheme = url.scheme?.lowercased() ?? ""
         var o: [String: String] = [
@@ -119,6 +138,7 @@ enum NetSource {
             o["reconnect_delay_max"] = "8"
             o["user_agent"] = "Luce/0.1"
             o["seekable"] = "-1"
+            if let proxy = systemProxy(for: url) { o["http_proxy"] = proxy }
         }
         if scheme.hasPrefix("rtsp") { o["rtsp_transport"] = "tcp" }
         return o

@@ -103,6 +103,9 @@ final class PlaybackEngine {
     private var activity: NSObjectProtocol?  // while playing: blocks idle system sleep and App Nap
     /// Called on the main thread when recovering, with the reason; gaveUp = true after repeated failures
     var onRecover: ((_ reason: String, _ gaveUp: Bool) -> Void)?
+    /// Called on the main thread when the system decoder keeps failing on this file (a profile or bit depth it cannot handle).
+    /// The owner should reopen the file with software decoding; the engine pauses and does nothing further.
+    var onSystemDecoderFailed: ((_ reason: String) -> Void)?
     private var probe: FrameProbe?   // diagnostics: LUCE_FRAME_PROBE=1
 
     /// 字幕回调 (主线程)
@@ -536,6 +539,14 @@ final class PlaybackEngine {
         recoveryStreak = now - lastRecovery < 10 ? recoveryStreak + 1 : 1
         lastRecovery = now
         log("[recover] \(reason) (#\(recoveryStreak))")
+        // A second video failure right after the first: skipping ahead did not help, so the system decoder cannot take this stream.
+        // Hand over to software decoding instead of skipping further (a damaged file is no worse off there).
+        if skipAhead, recoveryStreak >= 2, demuxer.usesSystemDecoder, let fallback = onSystemDecoderFailed {
+            closed = true   // no more recovery from this engine
+            setPlaying(false)
+            fallback(reason)
+            return
+        }
         if recoveryStreak > 6 {
             setPlaying(false)
             onRecover?(reason, true)

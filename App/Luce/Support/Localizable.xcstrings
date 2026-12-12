@@ -8119,6 +8119,28 @@
         }
       }
     },
+    "系统解码失败, 已改用软件解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System decoding failed; switched to software decoding"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统解码失败, 已改用软件解码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統解碼失敗，已改用軟體解碼"
+          }
+        }
+      }
+    },
     "⇧⌘S 截图存成文件, ⌃⇧⌘S 拷贝到剪贴板。截的是视频原始分辨率的画面, 字幕按这个分辨率重新排版。HEIC 在支持 HDR 的屏幕和 app 里保留高亮; PNG 处处都能打开。" : {
       "localizations" : {
         "en" : {

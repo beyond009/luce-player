@@ -158,6 +158,9 @@ final class Demuxer {
     /// 文件的元数据 (title / artist / album 等, 键名小写), 给系统"正在播放"用
     private(set) var tags: [String: String] = [:]
 
+    /// True when the video goes to the system decoder (compressed samples); false for FFmpeg software decoding or audio-only
+    var usesSystemDecoder: Bool { formatDescription != nil }
+
     convenience init(path: String, tagOverride: String? = nil) throws {
         try self.init(url: URL(fileURLWithPath: path), tagOverride: tagOverride)
     }
@@ -165,7 +168,8 @@ final class Demuxer {
     /// url: 本地文件或网络地址 (http/https/rtsp/rtmp/ftp…)。网络打开可能要几秒, 应在后台线程调用;
     /// 打开过程中把 interrupt.abort 设为 true 可以立刻取消。
     /// tagOverride: 强制使用某个标签 (hvc1 / dvh1), 用来做对比实验
-    init(url: URL, interrupt: IOInterrupt = IOInterrupt(), tagOverride: String? = nil) throws {
+    /// softwareVideo: decode video with FFmpeg even when the system could take it (fallback after the system decoder failed on this file)
+    init(url: URL, interrupt: IOInterrupt = IOInterrupt(), tagOverride: String? = nil, softwareVideo: Bool = false) throws {
         self.interrupt = interrupt
         isRemoteURL = !url.isFileURL
         path = url.isFileURL ? url.path : url.absoluteString
@@ -183,7 +187,9 @@ final class Demuxer {
         if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
             var probeOpts: OpaquePointer?
             av_dict_set(&probeOpts, "rw_timeout", "15000000", 0)
-            av_dict_set(&probeOpts, "user_agent", NetSource.ffmpegOptions(for: url)["user_agent"], 0)
+            let netOpts = NetSource.ffmpegOptions(for: url)
+            av_dict_set(&probeOpts, "user_agent", netOpts["user_agent"], 0)
+            if let proxy = netOpts["http_proxy"] { av_dict_set(&probeOpts, "http_proxy", proxy, 0) }
             var cb = interrupt.callback
             var pb: UnsafeMutablePointer<AVIOContext>?
             let pr = avio_open2(&pb, path, AVIO_FLAG_READ, &cb, &probeOpts)
@@ -290,7 +296,7 @@ final class Demuxer {
         default:
             native = false
         }
-        if forceSoftwareDecode { native = false }
+        if forceSoftwareDecode || softwareVideo { native = false }
         if !native { dovi = nil; p7Convert = false }
         if let t = tagOverride { tag = t }
         keepRPUs = dovi?.profile == 5
@@ -417,7 +423,13 @@ final class Demuxer {
                 // Annex-B: 从码流里的参数集 (VPS/SPS/PPS) 建格式描述, 包数据之后逐个转成 4 字节长度前缀
                 annexB = true
                 nalLenSize = 4
-                fd = try Self.formatFromParameterSets(extradata, hevc: codec == "hevc", extra: ext)
+                // Dolby Vision in TS/M2TS: the configuration box and the dvh1 tag (Profile 5) must be carried over too,
+                // or the system plays it as plain HDR10 (P8, converted P7) or with wrong colours (P5)
+                var dvAtoms: [String: Any] = [:]
+                if let d = dovi, codec == "hevc" { dvAtoms[d.boxName] = d.boxPayload }
+                let code = tag.utf8.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+                fd = try Self.formatFromParameterSets(extradata, hevc: codec == "hevc", extra: ext,
+                                                      atoms: dvAtoms, codecType: codec == "hevc" ? code : nil)
             } else {
                 if codec == "hevc" && extradata.count > 21 { nalLenSize = Int(extradata[21] & 3) + 1 }
                 if codec == "h264" && extradata.count > 4 { nalLenSize = Int(extradata[4] & 3) + 1 }
@@ -800,7 +812,10 @@ final class Demuxer {
     }
 
     /// 用 Annex-B extradata 里的参数集建格式描述, 再合并色彩/HDR 扩展
-    static func formatFromParameterSets(_ extradata: Data, hevc: Bool, extra: [String: Any]) throws -> CMVideoFormatDescription {
+    /// atoms: extra sample description boxes (dvcC / dvvC) added next to the hvcC / avcC the system builds;
+    /// codecType: replaces the system's default tag (hvc1), e.g. dvh1 for Dolby Vision Profile 5
+    static func formatFromParameterSets(_ extradata: Data, hevc: Bool, extra: [String: Any], atoms: [String: Any] = [:],
+                                        codecType: CMVideoCodecType? = nil) throws -> CMVideoFormatDescription {
         let bytes = [UInt8](extradata)
         var sets: [[UInt8]] = []
         bytes.withUnsafeBufferPointer { bp in
@@ -825,9 +840,15 @@ final class Demuxer {
         // 合并色彩/HDR 扩展, 重建一次
         var ext = (CMFormatDescriptionGetExtensions(base) as? [String: Any]) ?? [:]
         for (k, v) in extra { ext[k] = v }
+        if !atoms.isEmpty {
+            let key = kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String
+            var all = (ext[key] as? [String: Any]) ?? [:]
+            for (k, v) in atoms { all[k] = v }
+            ext[key] = all
+        }
         let dims = CMVideoFormatDescriptionGetDimensions(base)
         var out: CMVideoFormatDescription?
-        CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: CMFormatDescriptionGetMediaSubType(base),
+        CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: codecType ?? CMFormatDescriptionGetMediaSubType(base),
                                        width: dims.width, height: dims.height, extensions: ext as CFDictionary,
                                        formatDescriptionOut: &out)
         return out ?? base

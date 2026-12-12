@@ -27,6 +27,16 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Used to connect to NAS drives, Jellyfin / Emby servers and network video on your local network.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Used to play videos and scan library folders in your Documents folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Used to play videos and scan library folders in your Downloads folder.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Used to play videos and scan library folders on your Desktop.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Used to play videos and scan library folders on external drives.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Used to play videos and scan library folders on network drives such as a NAS.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSApplicationCategoryType</key>
@@ -37,6 +47,52 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Open source HDR / Dolby Vision player (prototype)</string>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.matroska.mkv</string>
+			<key>UTTypeDescription</key>
+			<string>Matroska Video</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.movie</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mkv</string>
+					<string>mk3d</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>video/x-matroska</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.webmproject.webm</string>
+			<key>UTTypeDescription</key>
+			<string>WebM Video</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.movie</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>webm</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>video/webm</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
