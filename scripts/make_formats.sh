@@ -29,6 +29,19 @@ mk v_mov.mov         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
 mk v_hevc.ts         $SRC $TONE -c:v libx265 -preset ultrafast -x265-params log-level=error -c:a ac3   # Annex-B HEVC, as in TS / M2TS rips
 mk v_mpeg1.mpg       -f lavfi -i "testsrc2=s=640x360:r=25:d=4" $TONE -c:v mpeg1video -b:v 3M -c:a mp2
 
+echo "HDR signalling"
+# HDR10 with the static metadata only in the bitstream (SEI / AV1 metadata OBU), as in many MKV files; 1080p
+HD=(-f lavfi -i "testsrc2=s=1920x1080:r=24:d=2")
+MD='G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)'
+X265="log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=$MD:max-cll=1000,400:hdr10=1"
+mk h_hevc10_pq_sei.mkv  $HD -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "$X265"
+mk h_hevc10_pq_sei.ts   $HD -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "$X265"
+mk h_hevc12_pq.mkv      $HD -c:v libx265 -preset ultrafast -pix_fmt yuv420p12le -x265-params "$X265"
+# PQ with the primaries and matrix left out
+mk h_hevc10_pq_noprim.mkv $HD -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:transfer=smpte2084"
+mk h_av1_pq.mkv         $HD -c:v libsvtav1 -preset 11 -pix_fmt yuv420p10le \
+   -svtav1-params "color-primaries=9:transfer-characteristics=16:matrix-coefficients=9:mastering-display=G(0.265,0.690)B(0.150,0.060)R(0.680,0.320)WP(0.3127,0.3290)L(1000,0.0001):content-light=1000,400"
+
 echo "geometry"
 # interlaced 1080i (TV recording): moving pattern, top field first
 mk v_interlaced_h264.ts  -f lavfi -i "testsrc2=s=1920x1080:r=50:d=4" $TONE \

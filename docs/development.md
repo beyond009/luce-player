@@ -24,6 +24,7 @@ cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
 | File | What it does |
 |---|---|
 | `Engine/Demuxer.swift` | FFmpeg demuxing, choosing the decode path, building the system format description (HDR / Dolby Vision signalling), Annex-B (TS/M2TS) conversion, live P7 → 8.1 conversion |
+| `Engine/HDRMetadata.swift` | HDR10 static metadata read from the bitstream (HEVC / H.264 SEI, AV1 metadata OBUs) when the container has none |
 | `Engine/SoftwareVideoDecoder.swift` | Software fallback: FFmpeg / dav1d → NV12/P010 → system display layer, with colour and HDR info still attached |
 | `Engine/AudioDecoder.swift` | AC3/EAC3 passthrough, or FFmpeg decoding to multichannel PCM |
 | `Engine/SubtitleDecoder.swift`, `AssRenderer.swift` | Text and bitmap subtitles; ASS via libass |

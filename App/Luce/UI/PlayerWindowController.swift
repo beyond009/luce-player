@@ -745,6 +745,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         var hdr = i.transfer
         if i.hasMDCV { hdr += " + MDCV" }
         if i.hasCLL { hdr += " + CLL" }
+        if i.hdrInBitstream { hdr += String(localized: " (来自码流)") }
         var dv = i.dovi?.label ?? String(localized: "无")
         if !i.doviNote.isEmpty { dv += String(localized: " (\(i.doviNote), RPU 已转 \(d.rpuConverted) 失败 \(d.rpuFailed))") }
         var audio = d.audioTracks.isEmpty ? String(localized: "无音轨") : String(localized: "关闭")

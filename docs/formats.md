@@ -22,7 +22,9 @@ Tested on an M3 Max running macOS 26.5.2.
 | VC-1 / WMV | Software | |
 | ProRes, DNxHD/HR, MJPEG | Software | Full-range JPEG colours are kept |
 
-Untagged video is treated as BT.709 if HD and BT.601 if SD. Non-square pixels and rotation metadata are applied.
+Untagged video is treated as BT.709 if HD and BT.601 if SD; PQ or HLG video with the primaries or matrix left out is treated as BT.2020. Non-square pixels and rotation metadata are applied.
+
+HDR10 static metadata (mastering display, MaxCLL / MaxFALL) is taken from the container, or from the first frame's HEVC / H.264 SEI or AV1 metadata OBU when the container has none, as in many MKV files. The system decoder does not read it from the bitstream itself, so without this step it would tone-map without knowing the mastering peak. A mastering record with a zero peak is ignored. The info panel (`I`) shows where it came from.
 
 Interlaced video (1080i TV recordings, DVDs) goes to the software path and through FFmpeg's bwdif deinterlacer, one output frame per field (25i → 50p). Progressive frames in mixed streams pass through untouched. Deinterlacing can be turned off in Settings → Playback, which puts interlaced H.264 back on the hardware path.
 

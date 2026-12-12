@@ -8823,6 +8823,28 @@
           }
         }
       }
+    },
+    " (来自码流)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (from bitstream)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (来自码流)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (来自码流)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

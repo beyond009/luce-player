@@ -47,6 +47,8 @@ struct StreamInfo {
     var hasMDCV: Bool
     var hasCLL: Bool
     var duration: Double
+    /// MDCV / CLL came from the bitstream (SEI or AV1 metadata), not the container
+    var hdrInBitstream = false
     var doviNote: String = ""
     var decoder: String = ""   // 系统硬件解码 / FFmpeg 软件解码  // 例如 "P7 → 实时转为 8.1"
     /// 像素宽高比 (非方形像素: DVD 变形宽银幕 32:27、HDV 1440×1080 4:3…), 1 = 方形
@@ -343,10 +345,13 @@ final class Demuxer {
             }
             // 没写色彩信息的视频按 SDR 处理: 高清 BT.709, 标清 BT.601 (NTSC/PAL 原色)
             // 否则系统会按屏幕的广色域显示, 颜色偏艳
+            // HDR (PQ / HLG) with the primaries or matrix left out is BT.2020 in practice; BT.709 would wash it out
             let sd = par.height < 720
+            let hdr = transfer == "PQ" || transfer == "HLG"
             if ext[kCMFormatDescriptionExtension_ColorPrimaries as String] == nil {
                 ext[kCMFormatDescriptionExtension_ColorPrimaries as String] =
-                    !sd ? kCMFormatDescriptionColorPrimaries_ITU_R_709_2
+                    hdr ? kCMFormatDescriptionColorPrimaries_ITU_R_2020
+                        : !sd ? kCMFormatDescriptionColorPrimaries_ITU_R_709_2
                         : (par.height == 576 ? kCMFormatDescriptionColorPrimaries_EBU_3213 : kCMFormatDescriptionColorPrimaries_SMPTE_C)
             }
             if ext[kCMFormatDescriptionExtension_TransferFunction as String] == nil {
@@ -355,7 +360,8 @@ final class Demuxer {
             }
             if ext[kCMFormatDescriptionExtension_YCbCrMatrix as String] == nil {
                 ext[kCMFormatDescriptionExtension_YCbCrMatrix as String] =
-                    sd ? kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
+                    hdr ? kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
+                        : sd ? kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
             }
         } else {
             transfer = "IPTPQc2 (DV)"
@@ -403,7 +409,7 @@ final class Demuxer {
         var hasMDCV = false, hasCLL = false
         if let sd = av_packet_side_data_get(par.coded_side_data, par.nb_coded_side_data, AV_PKT_DATA_MASTERING_DISPLAY_METADATA) {
             let m = UnsafeRawPointer(sd.pointee.data).assumingMemoryBound(to: AVMasteringDisplayMetadata.self).pointee
-            if m.has_primaries != 0 && m.has_luminance != 0 {
+            if m.has_primaries != 0 && m.has_luminance != 0 && av_q2d(m.max_luminance) > 0 {
                 var d = Data()
                 func u16(_ v: Int) { d.append(UInt8((v >> 8) & 0xff)); d.append(UInt8(v & 0xff)) }
                 func u32(_ v: Int) { for s in [24, 16, 8, 0] { d.append(UInt8((v >> s) & 0xff)) } }
@@ -423,6 +429,37 @@ final class Demuxer {
                 Data(v.flatMap { [UInt8(($0 >> 8) & 0xff), UInt8($0 & 0xff)] })
             hasCLL = true
         }
+        // Not in the container: look in the first video packet (SEI / AV1 metadata OBU), see HDRMetadata.swift.
+        // The packets read on the way are played from the replay queue, so nothing is lost.
+        var preread: [UnsafeMutablePointer<AVPacket>] = []
+        var hdrFromBitstream = false
+        if (transfer == "PQ" || transfer == "HLG") && (!hasMDCV || !hasCLL) && ["hevc", "h264", "av1"].contains(codec) {
+            let lengthSize: Int
+            switch codec {
+            case "hevc": lengthSize = isAnnexB ? 0 : (extradata.count > 21 ? Int(extradata[21] & 3) + 1 : 4)
+            case "h264": lengthSize = isAnnexB ? 0 : (extradata.count > 4 ? Int(extradata[4] & 3) + 1 : 4)
+            default: lengthSize = 0
+            }
+            for _ in 0..<500 {
+                guard let p = av_packet_alloc() else { break }
+                if av_read_frame(ctx, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); break }
+                preread.append(p)
+                guard p.pointee.stream_index == idx else { continue }
+                if p.pointee.size > 0, let data = p.pointee.data {
+                    let found = BitstreamHDR.find(in: data, count: Int(p.pointee.size), codec: codec, lengthSize: lengthSize)
+                    if !hasMDCV, let d = found.mdcv {
+                        ext[kCMFormatDescriptionExtension_MasteringDisplayColorVolume as String] = d
+                        hasMDCV = true; hdrFromBitstream = true
+                    }
+                    if !hasCLL, let d = found.cll {
+                        ext[kCMFormatDescriptionExtension_ContentLightLevelInfo as String] = d
+                        hasCLL = true; hdrFromBitstream = true
+                    }
+                }
+                break
+            }
+        }
+        replay = preread
 
         var decoderLabel = String(localized: "系统硬件解码")
         if native {
@@ -476,6 +513,7 @@ final class Demuxer {
                           hasMDCV: hasMDCV, hasCLL: hasCLL, duration: dur,
                           doviNote: p7Convert ? String(localized: "源文件 P7 双层 → 实时转为 8.1") : "",
                           decoder: decoderLabel)
+        info.hdrInBitstream = hdrFromBitstream
         let sar = av_guess_sample_aspect_ratio(ctx, st, nil)
         if sar.num > 0 && sar.den > 0 {
             let v = av_q2d(sar)

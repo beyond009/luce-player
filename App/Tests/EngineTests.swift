@@ -76,6 +76,50 @@ if let d = open("formats/v_mjpeg.avi"), let sb = firstVideo(d), let pb = CMSampl
     check(f == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, "MJPEG stays full range", String(format: "%08x", f))
 }
 
+// MARK: HDR signalling (static metadata in the bitstream, untagged primaries)
+
+func fdExt(_ d: Demuxer, _ key: CFString) -> Any? {
+    d.formatDescription.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: key) }
+}
+func be(_ v: Any?, _ at: Int, _ n: Int) -> Int {
+    guard let d = v as? Data, d.count >= at + n else { return -1 }
+    return d[d.startIndex + at ..< d.startIndex + at + n].reduce(0) { $0 << 8 | Int($1) }
+}
+// 1000 cd/m² peak = 10 000 000 in mdcv units; MaxCLL 1000, MaxFALL 400; green primary x 0.265 = 13250
+func checkHDR(_ name: String, mdcv: Any?, cll: Any?) {
+    check(be(mdcv, 16, 4) == 10_000_000 && be(mdcv, 0, 2) == 13250, "\(name): mastering display", "\(String(describing: mdcv))")
+    check(be(cll, 0, 2) == 1000 && be(cll, 2, 2) == 400, "\(name): content light level", "\(String(describing: cll))")
+}
+for f in ["formats/h_hevc10_pq_sei.mkv", "formats/h_hevc10_pq_sei.ts", "formats/h_av1_pq.mkv"] {
+    guard let d = open(f) else { continue }
+    check(d.info.hasMDCV && d.info.hasCLL && d.info.hdrInBitstream, "\(f): HDR metadata found in the bitstream")
+    if d.usesSystemDecoder {
+        checkHDR(f, mdcv: fdExt(d, kCMFormatDescriptionExtension_MasteringDisplayColorVolume),
+                 cll: fdExt(d, kCMFormatDescriptionExtension_ContentLightLevelInfo))
+    }
+    // The packets read to find it are not lost
+    var frames = 0
+    while let p = d.readPacket() { if case .video = p { frames += 1 } }
+    check(frames == 48, "\(f): all 48 frames after the metadata look-ahead", "\(frames)")
+}
+// Software path: the metadata goes on every decoded frame
+if let u = file("formats/h_hevc10_pq_sei.mkv"), let d = try? Demuxer(url: u, softwareVideo: true),
+   let sb = firstVideo(d), let pb = CMSampleBufferGetImageBuffer(sb) {
+    checkHDR("software", mdcv: CVBufferCopyAttachment(pb, kCVImageBufferMasteringDisplayColorVolumeKey, nil),
+             cll: CVBufferCopyAttachment(pb, kCVImageBufferContentLightLevelInfoKey, nil))
+}
+if let d = open("formats/h_hevc10_pq_noprim.mkv") {
+    check(fdExt(d, kCMFormatDescriptionExtension_ColorPrimaries) as? String == kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String
+          && fdExt(d, kCMFormatDescriptionExtension_YCbCrMatrix) as? String == kCMFormatDescriptionYCbCrMatrix_ITU_R_2020 as String,
+          "PQ without primaries/matrix → BT.2020", "\(String(describing: fdExt(d, kCMFormatDescriptionExtension_ColorPrimaries)))")
+}
+do {
+    // Emulation prevention is removed; a zero peak is not passed on
+    let raw: [UInt8] = [0, 0, 3, 1, 0, 0, 3, 0]
+    check(raw.withUnsafeBufferPointer { BitstreamHDR.rbsp($0.baseAddress!, $0.count) } == [0, 0, 1, 0, 0, 0], "SEI: emulation prevention bytes")
+    check(BitstreamHDR.validMDCV(Data(count: 24)) == nil, "SEI: zero mastering peak ignored")
+}
+
 // MARK: Seeking: TS / M2TS have no index; a seek must restart at a keyframe at or before the target
 
 func isKeyframe(_ sb: CMSampleBuffer) -> Bool {
