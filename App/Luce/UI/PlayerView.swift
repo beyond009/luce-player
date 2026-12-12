@@ -19,6 +19,7 @@ protocol PlayerViewDelegate: AnyObject {
     func playerViewTogglePiP()
     func playerViewAdjustVolume(by d: Float)
     func playerViewMagnify(by factor: CGFloat)
+    func playerViewQuickSettings()
 }
 
 /// Aspect ratio: automatic (from the file), forced ratio, crop to fill the window
@@ -81,6 +82,11 @@ final class PlayerView: NSView {
     private let durationLabel = NSTextField(labelWithString: "0:00")
     private let audioButton = NSButton()
     private let subButton = NSButton()
+    private let quickButton = NSButton()
+    /// The quick settings panel is anchored here
+    var quickSettingsAnchor: NSView { quickButton }
+    /// While the quick settings panel is open the controls stay up (it is anchored to them)
+    var holdControls = false
     private let pipButton = NSButton()
     private let fullButton = NSButton()
     private let volumeButton = NSButton()
@@ -267,6 +273,7 @@ final class PlayerView: NSView {
         symbolButton(forwardButton, "goforward.10", String(localized: "前进 10 秒 (→)"), #selector(forwardClicked))
         symbolButton(audioButton, "speaker.wave.2.bubble", String(localized: "音轨 (A)"), #selector(audioClicked))
         symbolButton(subButton, "captions.bubble", String(localized: "字幕 (S)"), #selector(subClicked))
+        symbolButton(quickButton, "slider.horizontal.3", String(localized: "快捷设置 (C)"), #selector(quickClicked))
         symbolButton(pipButton, "pip.enter", String(localized: "画中画 (⌥⌘P)"), #selector(pipClicked))
         symbolButton(fullButton, "arrow.up.left.and.arrow.down.right", String(localized: "全屏 (⌃⌘F)"), #selector(fullClicked))
         symbolButton(volumeButton, "speaker.wave.2.fill", String(localized: "静音"), #selector(muteClicked))
@@ -455,7 +462,7 @@ final class PlayerView: NSView {
         backButton.frame = CGRect(x: playButton.frame.minX - gap - 20, y: rowY + 3, width: 20, height: 20)
         forwardButton.frame = CGRect(x: playButton.frame.maxX + gap, y: rowY + 3, width: 20, height: 20)
         var x = w - pad - s
-        for b in [fullButton, pipButton, subButton, audioButton] {
+        for b in [fullButton, pipButton, quickButton, subButton, audioButton] {
             b.frame = CGRect(x: x, y: rowY + 4, width: s, height: s)
             x -= s + 18
         }
@@ -512,6 +519,7 @@ final class PlayerView: NSView {
     }
     @objc private func playClicked() { delegate?.playerViewTogglePause() }
     @objc private func fullClicked() { delegate?.playerViewToggleFullScreen() }
+    @objc private func quickClicked() { delegate?.playerViewQuickSettings() }
     @objc private func audioClicked() {
         guard let m = delegate?.playerViewAudioMenu() else { return }
         m.popUp(positioning: nil, at: CGPoint(x: 0, y: audioButton.bounds.height + 6), in: audioButton)
@@ -542,7 +550,7 @@ final class PlayerView: NSView {
     private func scheduleHide(after s: TimeInterval) {
         hideTimer?.invalidate()
         hideTimer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { [weak self] _ in
-            guard let self, self.hasMedia, self.delegate?.playerViewIsPlaying == true else { return }
+            guard let self, self.hasMedia, self.delegate?.playerViewIsPlaying == true, !self.holdControls else { return }
             // Not hidden while the mouse rests on the controls
             if let w = self.window {
                 let p = self.convert(w.mouseLocationOutsideOfEventStream, from: nil)

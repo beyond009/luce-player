@@ -144,7 +144,7 @@ final class PlayerExtras: NSObject {
         setAspect(all[(all.firstIndex(of: cur)! + 1) % all.count])
     }
 
-    private func setAspect(_ mode: AspectMode) {
+    func setAspect(_ mode: AspectMode) {
         guard let o = owner, o.engine != nil, let w = o.window else { return }
         let v = o.playerView
         v.aspectMode = mode

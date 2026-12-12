@@ -56,8 +56,10 @@ private final class SettingsTabs: NSTabViewController {
 // MARK: Shared widgets
 
 @MainActor
-private class SettingsPage: NSViewController {
+class SettingsPage: NSViewController {
     let grid = NSGridView()
+    /// Margins and minimum width: the Settings window's; the quick settings panel uses tighter ones
+    var topMargin: CGFloat = 24, sideMargin: CGFloat = 32, minWidth: CGFloat = 480
 
     override func loadView() {
         grid.rowSpacing = 10
@@ -66,11 +68,11 @@ private class SettingsPage: NSViewController {
         let v = NSView()
         v.addSubview(grid)
         NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: v.topAnchor, constant: 24),
-            grid.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -24),
-            grid.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 32),
-            grid.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -32),
-            v.widthAnchor.constraint(greaterThanOrEqualToConstant: 480),
+            grid.topAnchor.constraint(equalTo: v.topAnchor, constant: topMargin),
+            grid.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -topMargin),
+            grid.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: sideMargin),
+            grid.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -sideMargin),
+            v.widthAnchor.constraint(greaterThanOrEqualToConstant: minWidth),
         ])
         view = v
         build()
@@ -97,6 +99,52 @@ private class SettingsPage: NSViewController {
         l.textColor = .secondaryLabelColor
         l.preferredMaxLayoutWidth = 340
         grid.addRow(with: [NSGridCell.emptyContentView, l])
+    }
+
+    /// Subtitle style (SubtitleStyle.swift): size, colour, look, position; changes apply at once
+    func subtitleStyleRows() {
+        let st = SubtitleStyle.current
+        let d = UserDefaults.standard
+        row(String(localized: "字幕大小"), SliderRow(range: SubtitleStyle.scaleRange,
+                                                    get: { SubtitleStyle.current.scale }, text: { SubtitleStyle.current.scaleText },
+                                                    set: SubtitleStyle.setScale, reset: { SubtitleStyle.setScale(1) }))
+        row(String(localized: "字幕颜色"), popup(SubtitleStyle.colors.map { ($0.title, $0.id) }, current: st.color) { v in
+            d.set(v ?? "white", forKey: SubtitleStyle.colorKey)
+        })
+        row(String(localized: "字幕效果"), popup(SubtitleStyle.Look.allCases.map { (SubtitleStyle.lookTitle($0), $0.rawValue) },
+                                              current: st.look.rawValue) { v in
+            d.set(v ?? "shadow", forKey: SubtitleStyle.lookKey)
+        })
+        row(String(localized: "字幕位置"), SliderRow(range: SubtitleStyle.raiseRange,
+                                                    get: { SubtitleStyle.current.raise }, text: { SubtitleStyle.current.raiseText },
+                                                    set: SubtitleStyle.setRaise, reset: { SubtitleStyle.setRaise(SubtitleStyle.defaultRaise) }))
+    }
+
+    /// Hardware decoding: off sends every video to FFmpeg; the playing video reopens at the current position
+    func hardwareDecodeCheckbox() -> NSButton {
+        checkbox(String(localized: "使用硬件解码"), "hardwareDecode") {
+            hardwareDecodeEnabled = Prefs.hardwareDecode
+            PlayerTarget.shared.player?.reopenCurrent()
+        }
+    }
+
+    /// HDR output (macOS 26 and later): off, the system tone-maps HDR video to SDR
+    func hdrCheckbox() -> NSButton {
+        checkbox(String(localized: "以 HDR 显示 HDR 视频"), "hdrOutput") { PlayerTarget.shared.player?.playerView.applyDynamicRange() }
+    }
+
+    /// Audio output device: follow the system, or a chosen device
+    func outputDevicePopup() -> NSPopUpButton {
+        let cur = UserDefaults.standard.string(forKey: PlayerExtras.deviceKey)
+        var devices: [(String, String?)] = [(String(localized: "跟随系统设置"), "")]
+        devices += PlayerExtras.outputDevices().map { ($0.name, $0.uid) }
+        if let cur, !devices.contains(where: { $0.1 == cur }) {
+            devices.append((String(localized: "之前选的设备 (未连接)"), cur))
+        }
+        return popup(devices, current: cur ?? "", separatorsAfter: [0]) { v in
+            UserDefaults.standard.set((v ?? "").isEmpty ? nil : v, forKey: PlayerExtras.deviceKey)
+            PlayerTarget.shared.player?.extras.applyAudioDevice()
+        }
     }
 
     func spacer() {
@@ -129,15 +177,15 @@ private class SettingsPage: NSViewController {
     }
 }
 
-private final class Box<T> { let value: T; init(_ v: T) { value = v } }
+final class Box<T> { let value: T; init(_ v: T) { value = v } }
 
-private final class ActionButton: NSButton {
+final class ActionButton: NSButton {
     var handler: ((NSButton) -> Void)? { didSet { target = self; action = #selector(fire) } }
     @objc private func fire() { handler?(self) }
 }
 
 /// Slider + value + Reset, kept in sync with UserDefaults (the same value is also changed from the keyboard while playing)
-private final class SliderRow: NSStackView {
+final class SliderRow: NSStackView {
     private let slider = NSSlider()
     private let value = NSTextField(labelWithString: "")
     private let get: () -> Double, text: () -> String, set: (Double) -> Void, reset: () -> Void
@@ -178,7 +226,7 @@ private final class SliderRow: NSStackView {
     @objc private func resetTapped() { reset() }
 }
 
-private final class ActionPopUp: NSPopUpButton {
+final class ActionPopUp: NSPopUpButton {
     var handler: ((NSPopUpButton) -> Void)? { didSet { target = self; action = #selector(fire) } }
     @objc private func fire() { handler?(self) }
 }
@@ -203,13 +251,10 @@ private final class PlaybackSettings: SettingsPage {
             player?.extras.applyFloat()
         })
         spacer()
-        row(String(localized: "解码"), checkbox(String(localized: "使用硬件解码"), "hardwareDecode") {
-            hardwareDecodeEnabled = Prefs.hardwareDecode
-            player?.reopenCurrent()
-        })
+        row(String(localized: "解码"), hardwareDecodeCheckbox())
         note(String(localized: "关闭后所有视频都由 FFmpeg 软件解码, 更耗电, 一般只用来排查问题。正在播放的视频会在当前位置重新打开。"))
         if #available(macOS 26.0, *) {   // the system offers this per layer from macOS 26 on
-            row("HDR", checkbox(String(localized: "以 HDR 显示 HDR 视频"), "hdrOutput") { player?.playerView.applyDynamicRange() })
+            row("HDR", hdrCheckbox())
             note(String(localized: "关闭后 HDR 视频由系统转为 SDR 显示。立即生效。"))
         }
         spacer()
@@ -293,35 +338,11 @@ private final class AudioSubtitleSettings: SettingsPage {
         note(String(localized: "找不到这种语言时用文件的默认轨。从下一个打开的文件开始生效; 正在播放的可以在“音频和字幕”菜单里换。"))
         spacer()
 
-        // Subtitle style (SubtitleStyle.swift); changes apply at once
-        let st = SubtitleStyle.current
-        let d = UserDefaults.standard
-        row(String(localized: "字幕大小"), SliderRow(range: SubtitleStyle.scaleRange,
-                                                    get: { SubtitleStyle.current.scale }, text: { SubtitleStyle.current.scaleText },
-                                                    set: SubtitleStyle.setScale, reset: { SubtitleStyle.setScale(1) }))
-        row(String(localized: "字幕颜色"), popup(SubtitleStyle.colors.map { ($0.title, $0.id) }, current: st.color) { v in
-            d.set(v ?? "white", forKey: SubtitleStyle.colorKey)
-        })
-        row(String(localized: "字幕效果"), popup(SubtitleStyle.Look.allCases.map { (SubtitleStyle.lookTitle($0), $0.rawValue) },
-                                              current: st.look.rawValue) { v in
-            d.set(v ?? "shadow", forKey: SubtitleStyle.lookKey)
-        })
-        row(String(localized: "字幕位置"), SliderRow(range: SubtitleStyle.raiseRange,
-                                                    get: { SubtitleStyle.current.raise }, text: { SubtitleStyle.current.raiseText },
-                                                    set: SubtitleStyle.setRaise, reset: { SubtitleStyle.setRaise(SubtitleStyle.defaultRaise) }))
+        subtitleStyleRows()
         note(String(localized: "播放时也可以用 ⌥= ⌥- 调大小、⌥↑ ⌥↓ 调位置、⌥0 恢复。位置调到负数时字幕放到画面下方的黑边里。ASS 特效字幕只调整大小和位置 (颜色和字体按字幕文件自己的样式); 蓝光 PGS 等图形字幕也会跟着缩放和移动。"))
         spacer()
 
-        let cur = UserDefaults.standard.string(forKey: PlayerExtras.deviceKey)
-        var devices: [(String, String?)] = [(String(localized: "跟随系统设置"), "")]
-        devices += PlayerExtras.outputDevices().map { ($0.name, $0.uid) }
-        if let cur, !devices.contains(where: { $0.1 == cur }) {
-            devices.append((String(localized: "之前选的设备 (未连接)"), cur))
-        }
-        row(String(localized: "声音输出"), popup(devices, current: cur ?? "", separatorsAfter: [0]) { v in
-            UserDefaults.standard.set((v ?? "").isEmpty ? nil : v, forKey: PlayerExtras.deviceKey)
-            player?.extras.applyAudioDevice()
-        })
+        row(String(localized: "声音输出"), outputDevicePopup())
         note(String(localized: "选的设备没有连接时, 暂时用系统的输出设备。"))
     }
 }

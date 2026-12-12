@@ -8,6 +8,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     let playerView: PlayerView
     /// Aspect ratio, Picture in Picture, audio output device, float on top (see PlayerExtras.swift)
     lazy var extras = PlayerExtras(self)
+    private lazy var quickSettings = QuickSettings(self)
     lazy var nowPlaying = NowPlaying(self)
     private(set) var engine: PlaybackEngine?
     private(set) var demuxer: Demuxer?
@@ -28,11 +29,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     // Settings kept across files
     private var volume: Float = 1
     private var scrubPreview: ScrubPreview?
-    private var speed: Float = 1
+    private(set) var speed: Float = 1
     static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
     // Per-file settings
-    private var subDelay: Double = 0
+    private(set) var subDelay: Double = 0
 
     // Opening (network opens take seconds and run in the background)
     private var openToken = 0              // Incremented on every open/close; invalidates opens not yet finished
@@ -439,7 +440,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // MARK: Speed
 
-    private func setSpeed(_ r: Float) {
+    func setSpeed(_ r: Float) {
         speed = r
         engine?.setRate(r)
         playerView.showToast(r == 1 ? String(localized: "正常速度") : String(localized: "速度 \(Self.speedLabel(r))"))
@@ -479,7 +480,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     @objc func audioDelayUp(_ sender: Any?) { changeAudioDelay(0.05) }
     @objc func audioDelayDown(_ sender: Any?) { changeAudioDelay(-0.05) }
-    private func changeAudioDelay(_ d: Double) {
+    func changeAudioDelay(_ d: Double) {
         guard let engine, engine.audioRenderer != nil else { return }
         let v = ((engine.audioDelay + d) * 100).rounded() / 100
         engine.setAudioDelay(v)
@@ -488,7 +489,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     @objc func subDelayUp(_ sender: Any?) { changeSubDelay(0.1) }
     @objc func subDelayDown(_ sender: Any?) { changeSubDelay(-0.1) }
-    private func changeSubDelay(_ d: Double) {
+    func changeSubDelay(_ d: Double) {
         subDelay = ((subDelay + d) * 10).rounded() / 10
         refreshSubtitles(force: true)
         playerView.showToast(String(localized: "字幕延迟 \(String(format: "%+.1f", subDelay)) 秒") + (subDelay > 0 ? String(localized: " (字幕更晚)") : subDelay < 0 ? String(localized: " (字幕更早)") : ""))
@@ -663,6 +664,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         case #selector(toggleInfo(_:)):
             item.state = playerView.infoLabel.isHidden ? .off : .on
             return engine != nil
+        case #selector(toggleQuickSettings(_:)): return engine != nil
         case #selector(seekForward(_:)), #selector(seekBackward(_:)), #selector(seekForwardLong(_:)),
              #selector(seekBackwardLong(_:)), #selector(restartFromBeginning(_:)), #selector(cycleAudio(_:)),
              #selector(cycleSubtitle(_:)), #selector(volumeUp(_:)), #selector(volumeDown(_:)),
@@ -981,6 +983,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     func playerViewToggleFullScreen() { window?.toggleFullScreen(nil) }
     func playerViewOpen(_ url: URL) { open(url) }
     func playerViewAudioMenu() -> NSMenu { makeAudioMenu() }
+    func playerViewQuickSettings() { toggleQuickSettings(nil) }
+    @objc func toggleQuickSettings(_ sender: Any?) { quickSettings.toggle() }
     func playerViewSubtitleMenu() -> NSMenu { makeSubtitleMenu() }
     var playerViewIsPlaying: Bool { engine?.playing ?? false }
 
@@ -1106,6 +1110,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             case "x": subDelayUp(nil)
             case "z": subDelayDown(nil)
             case "i": toggleInfo(nil)
+            case "c": toggleQuickSettings(nil)
             case "a": cycleAudio(nil)
             case "s": cycleSubtitle(nil)
             case "l": cycleABLoop(nil)

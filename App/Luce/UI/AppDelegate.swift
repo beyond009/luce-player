@@ -412,6 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fs = view.addItem(withTitle: String(localized: "进入全屏幕"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fs.keyEquivalentModifierMask = [.command, .control]
         view.addItem(playerItem(String(localized: "视频信息"), #selector(PlayerWindowController.toggleInfo(_:)), "i", []))
+        view.addItem(playerItem(String(localized: "快捷设置"), #selector(PlayerWindowController.toggleQuickSettings(_:)), "c", []))
         view.addItem(.separator())
         view.addItem(dynamicSubmenu(String(localized: "画面比例"), id: "aspect"))
         view.addItem(playerItem(String(localized: "切换画面比例"), #selector(PlayerWindowController.cycleAspect(_:)), "r", []))
