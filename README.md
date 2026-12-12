@@ -171,7 +171,7 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 </td><td valign="top">
 
 ### Library <sub>(⌘L)</sub>
-- **Sources:** local, external and NAS folders (SMB servers on the local network are listed), plus Jellyfin and Emby servers, with progress synced back.
+- **Sources:** local, external and NAS folders (SMB servers on the local network are listed), plus Jellyfin and Emby servers, with progress synced back and the server's external subtitle files loaded.
 - **TMDB metadata:** posters, overviews and episode details in the UI language, with manual rematch.
 - **Browse:** Continue Watching, filters (watched, HDR / Dolby Vision, resolution) and sorting.
 

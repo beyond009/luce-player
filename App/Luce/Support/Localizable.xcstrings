@@ -8845,6 +8845,28 @@
           }
         }
       }
+    },
+    " (服务器)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (server)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (服务器)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (服务器)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

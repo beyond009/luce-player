@@ -6,7 +6,7 @@ import Foundation
 
 struct ExternalSubtitle {
     let url: URL
-    let name: String
+    var name: String
     let events: [SubEvent]
     /// ASS/SSA 文件内容 (UTF-8), 交给 libass
     var assData: Data?

@@ -30,4 +30,8 @@ mk F2-HLG_shots.mkv      "TV/Severance/Season 2/S02E02.mkv" 2>/dev/null || mk F2
 mk F5-DV81_avsync.mkv    "TV/Anime/[SubsPlease] Frieren - 01 (1080p) [ABCD1234].mkv"
 mk F1-HDR10_avsync.mkv   "TV/Anime/[SubsPlease] Frieren - 02 (1080p) [EF567890].mkv"
 
+# External subtitles next to a film (Jellyfin / Emby list them as external streams of the item)
+printf '1\n00:00:00,500 --> 00:00:09,000\n外挂字幕测试 (服务器)\n\n' > "$L/Movies/Blade.Runner.2049.2017.2160p.HDR10.chi.srt"
+printf '1\n00:00:00,500 --> 00:00:09,000\nExternal subtitle test (server)\n\n' > "$L/Movies/Blade.Runner.2049.2017.2160p.HDR10.eng.srt"
+
 find $L -type f | sort

@@ -121,7 +121,6 @@ The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/win
 - TrueHD and DTS:X object audio is decoded to the channel bed.
 - **Library refresh:** folders are not watched. The library rescans when its window opens or when ↻ is clicked.
 - **Jellyfin / Emby:**
-  - Subtitle files stored separately on the server are not loaded. Embedded subtitles work.
   - Only the default version of a multi-version item plays.
   - There is no Quick Connect.
 - **Network:**

@@ -331,6 +331,44 @@ enum MediaServer {
         return c?.url
     }
 
+    /// A subtitle file stored next to the video on the server (not embedded in it)
+    struct ExternalSub {
+        let index: Int
+        let format: String       // file extension to ask for: srt / ass / ssa / vtt / sup
+        let language: String     // ISO 639-2 as the server gives it ("chi", "eng"), may be empty
+        let title: String        // the server's display title
+        let forced: Bool
+    }
+
+    static func externalSubtitleFormat(codec: String) -> String {
+        switch codec.lowercased() {
+        case "subrip", "srt": return "srt"
+        case "ass": return "ass"
+        case "ssa": return "ssa"
+        case "webvtt", "vtt": return "vtt"
+        case "pgssub", "pgs", "sup": return "sup"
+        default: return "srt"   // other text formats: the server converts them
+        }
+    }
+
+    /// External subtitle streams of an item, from the first media source. The media source ID is needed to download them.
+    static func externalSubtitles(_ a: ServerAccount, itemID: String) async throws -> (sourceID: String, subs: [ExternalSub]) {
+        let j = json(try await request(a.url, "Users/\(a.userID)/Items/\(itemID)", token: a.token))
+        let source = (j["MediaSources"] as? [[String: Any]])?.first
+        let streams = source?["MediaStreams"] as? [[String: Any]] ?? []
+        let subs = streams.compactMap { s -> ExternalSub? in
+            guard s["Type"] as? String == "Subtitle", s["IsExternal"] as? Bool == true, let idx = s["Index"] as? Int else { return nil }
+            return ExternalSub(index: idx, format: externalSubtitleFormat(codec: s["Codec"] as? String ?? ""),
+                               language: s["Language"] as? String ?? "", title: s["DisplayTitle"] as? String ?? s["Title"] as? String ?? "",
+                               forced: s["IsForced"] as? Bool ?? false)
+        }
+        return (source?["Id"] as? String ?? itemID, subs)
+    }
+
+    static func downloadSubtitle(_ a: ServerAccount, itemID: String, sourceID: String, sub: ExternalSub) async throws -> Data {
+        try await request(a.url, "Videos/\(itemID)/\(sourceID)/Subtitles/\(sub.index)/Stream.\(sub.format)", token: a.token)
+    }
+
     static func imageURL(_ a: ServerAccount, path: String, maxWidth: Int = 640) -> URL? {
         URL(string: "\(a.url)/\(path)&maxWidth=\(maxWidth)&quality=85")
     }
@@ -371,6 +409,31 @@ final class RemotePlayback {
     func register(url: URL, account: ServerAccount, itemID: String, path: String, title: String) {
         lock.lock(); defer { lock.unlock() }
         entries[url.absoluteString] = Entry(account: account, itemID: itemID, path: path, title: title)
+    }
+
+    /// Downloads the item's external subtitles from the server into a temporary folder.
+    /// File names carry the language ("stream.chi.2.srt") so the usual language matching applies.
+    /// Returns (file, display name) pairs; empty when there are none or the server cannot be reached.
+    func externalSubtitles(for url: URL) async -> [(URL, String)] {
+        guard let e = entry(url), let list = try? await MediaServer.externalSubtitles(e.account, itemID: e.itemID), !list.subs.isEmpty else { return [] }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LuceServerSubs/\(e.itemID)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var out: [(URL, String)] = []
+        for s in list.subs {
+            guard let data = try? await MediaServer.downloadSubtitle(e.account, itemID: e.itemID, sourceID: list.sourceID, sub: s),
+                  !data.isEmpty else { continue }
+            let tags = [s.language.isEmpty ? nil : s.language.lowercased(), s.forced ? "forced" : nil, String(s.index)].compactMap { $0 }
+            let f = dir.appendingPathComponent("stream." + tags.joined(separator: ".") + "." + s.format)
+            guard (try? data.write(to: f)) != nil else { continue }
+            let name = (s.title.isEmpty ? f.lastPathComponent : s.title) + String(localized: " (服务器)")
+            out.append((f, name))
+        }
+        return out
+    }
+
+    private func entry(_ url: URL) -> Entry? {
+        lock.lock(); defer { lock.unlock() }
+        return entries[url.absoluteString]
     }
 
     func isRemote(_ url: URL) -> Bool {

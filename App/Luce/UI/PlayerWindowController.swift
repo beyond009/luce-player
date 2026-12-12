@@ -216,6 +216,23 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             activeExternal = k
         }
         playlist = url.isFileURL ? Self.folderPlaylist(for: url) : []
+        // Jellyfin / Emby: subtitle files stored next to the video on the server. They arrive after playback has
+        // started; one is switched on only if the subtitle choice made at open is still in place.
+        if RemotePlayback.shared.isRemote(url) {
+            let openedSub = d.selection.subtitleIndex
+            Task { [weak self] in
+                let files = await RemotePlayback.shared.externalSubtitles(for: url)
+                await MainActor.run {
+                    guard let self, !files.isEmpty, self.url == url, self.demuxer === d else { return }
+                    let before = self.externalSubs.count
+                    for (f, name) in files { self.addExternalSubtitle(f, select: false, name: name) }
+                    let added = Array(self.externalSubs[before...])
+                    guard self.activeExternal == nil, d.selection.subtitleIndex == openedSub, !added.isEmpty,
+                          let k = TrackLanguage.pickExternal(added.map(\.url), embedded: d.subtitleTracks) else { return }
+                    self.selectExternal(before + k)
+                }
+            }
+        }
 
         window?.title = NetSource.title(url)
         playerView.title = NetSource.title(url)
@@ -480,17 +497,18 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // MARK: 外挂字幕
 
-    private func addExternalSubtitle(_ u: URL, select: Bool) {
+    private func addExternalSubtitle(_ u: URL, select: Bool, name: String? = nil) {
         guard demuxer != nil else { return }
         if let k = externalSubs.firstIndex(where: { $0.url == u }) {
             if select { selectExternal(k) }
             return
         }
         let size = playerView.videoSize
-        guard let sub = ExternalSubtitle.load(u, video: url, videoSize: size), !sub.events.isEmpty else {
+        guard var sub = ExternalSubtitle.load(u, video: url, videoSize: size), !sub.events.isEmpty else {
             playerView.showToast(String(localized: "无法读取字幕: \(u.lastPathComponent)"))
             return
         }
+        if let name { sub.name = name }
         externalSubs.append(sub)
         if select { selectExternal(externalSubs.count - 1) }
     }
