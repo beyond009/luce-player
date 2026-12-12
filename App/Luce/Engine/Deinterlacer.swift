@@ -85,6 +85,9 @@ final class Deinterlacer {
         let args = "video_size=\(f.pointee.width)x\(f.pointee.height):pix_fmt=\(f.pointee.format)"
             + ":time_base=\(inTimeBase.num)/\(inTimeBase.den)"
             + ":pixel_aspect=\(max(sar.num, 0))/\(max(sar.den, 1))"
+            // Colour tags as well, or buffersrc warns that every frame "changes properties on the fly"
+            + ":colorspace=\(f.pointee.colorspace.rawValue):range=\(f.pointee.color_range.rawValue)"
+            + ":chroma_location=\(f.pointee.chroma_location.rawValue)"
         var deint: UnsafeMutablePointer<AVFilterContext>?
         guard avfilter_graph_create_filter(&src, avfilter_get_by_name("buffer"), "in", args, nil, g) >= 0,
               avfilter_graph_create_filter(&deint, avfilter_get_by_name("bwdif"), "deint",
