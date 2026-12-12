@@ -775,17 +775,30 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if let si = sel.subtitleIndex, let t = d.subtitleTracks.first(where: { $0.index == si }) {
             sub = t.label + (sel.subtitleIsBitmap ? String(localized: " (图形)") : String(localized: " (文本)"))
         }
+        // Whether HDR actually reaches the screen: HDR content and the system giving the window headroom above SDR white
+        let hdrContent = !d.audioOnly && (i.dovi != nil || i.transfer.contains("PQ") || i.transfer.contains("HLG"))
+        let headroom = String(format: "%.2f", edrNow), headroomMax = String(format: "%.2f", edrMax)
+        let hdrOutput: String
+        if !hdrContent {
+            hdrOutput = String(localized: "SDR 内容")
+        } else if edrMax <= 1.01 {
+            hdrOutput = String(localized: "未生效：这块屏幕不支持 HDR，已转为 SDR 显示")
+        } else if edrNow > 1.01 {
+            hdrOutput = String(localized: "已生效 · 亮度余量 \(headroom)× (最大 \(headroomMax)×)")
+        } else {
+            hdrOutput = String(localized: "未生效：系统当前没有提供 HDR 亮度余量 (最大 \(headroomMax)×)")
+        }
         let videoLine = d.audioOnly ? String(localized: "纯音频") + (d.coverArt != nil ? String(localized: " (带封面)") : "")
             : String(localized: "\(i.codec.uppercased())  \(i.width)×\(i.height)  \(String(format: "%.3g", i.fps)) fps  标签 \(i.tag)")
               + (d.disc.map { "  " + String(localized: "蓝光 \($0.playlist) (\($0.clips.count) 段)") } ?? "")
         return String(localized: """
          视频  \(videoLine)
          HDR   \(hdr)
+         HDR 输出  \(hdrOutput)
          杜比视界  \(dv)
          解码  \(i.decoder)   渲染  系统 (AVSampleBufferDisplayLayer)  \(status)
          音频  \(audio)
          字幕  \(sub)
-         屏幕 HDR 余量  当前 \(String(format: "%.2f", edrNow))× / 最大 \(String(format: "%.2f", edrMax))×
          速度 \(Self.speedLabel(e.rate))  音频延迟 \(String(format: "%+.2f", e.audioDelay))s  字幕延迟 \(String(format: "%+.1f", subDelay))s
          章节 \(chapters.count)  文件夹 \(playlistIndex.map { "\($0 + 1)/\(playlist.count)" } ?? "-")
          已送入  视频 \(e.videoEnqueued) 帧  音频 \(e.audioEnqueued) 块
