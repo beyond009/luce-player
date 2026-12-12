@@ -203,6 +203,9 @@ private final class PlaybackSettings: SettingsPage {
             player?.extras.applyFloat()
         })
         spacer()
+        row(String(localized: "隔行视频"), checkbox(String(localized: "去隔行"), "deinterlace") { deinterlaceEnabled = Prefs.deinterlace })
+        note(String(localized: "DVD、电视录像等隔行扫描的视频改用软件解码并去隔行 (bwdif, 输出双倍帧率), 消除运动时的梳齿纹。从下一个打开的文件开始生效。"))
+        spacer()
         row(String(localized: "截图保存到"), ScreenshotFolderControl())
         row("", checkbox(String(localized: "截图包含字幕"), Screenshot.subtitlesKey))
         row(String(localized: "HDR 视频截图"), popup([(String(localized: "转为 SDR (PNG)"), false), (String(localized: "保留 HDR (HEIC)"), true)],

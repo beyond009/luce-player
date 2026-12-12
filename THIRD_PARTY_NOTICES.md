@@ -7,7 +7,7 @@ and configure flags. Anyone can rebuild them and replace the bundled copies.
 
 | Library | Version | Licence | Source |
 |---|---|---|---|
-| FFmpeg (demux + decode only, built without `--enable-gpl`) | 9.1 | LGPL 2.1 or later | https://ffmpeg.org |
+| FFmpeg (demux, decode and the bwdif deinterlacer, built without `--enable-gpl`) | 9.1 | LGPL 2.1 or later | https://ffmpeg.org |
 | dav1d | 1.5.5 | BSD 2-Clause | https://code.videolan.org/videolan/dav1d |
 | libass | 0.17.5 | ISC | https://github.com/libass/libass |
 | FreeType | 2.15.0 | FreeType Licence (BSD-style) | https://freetype.org |

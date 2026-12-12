@@ -159,6 +159,35 @@ do {
     check(SubtitleStyle.current.scale == 1 && SubtitleStyle.current.raise == SubtitleStyle.defaultRaise, "reset")
 }
 
+// MARK: Deinterlacing
+
+if let d = open("formats/v_interlaced_h264.ts") {
+    check(d.info.decoder.contains("bwdif"), "1080i H.264 → software path with bwdif", d.info.decoder)
+    // Field mode: 25i comes out as 50 frames a second, 20 ms apart
+    var times: [Double] = []
+    for _ in 0..<400 where times.count < 12 {
+        guard let p = d.readPacket() else { break }
+        if case .video(let sb) = p { times.append(CMSampleBufferGetPresentationTimeStamp(sb).seconds) }
+    }
+    let steps = zip(times.dropFirst(), times).map { $0 - $1 }
+    check(steps.count >= 10 && steps.allSatisfy { abs($0 - 0.02) < 0.001 }, "bwdif doubles the frame rate", "\(steps)")
+    d.seek(to: 2)
+    var after: Double?
+    for _ in 0..<400 where after == nil {
+        guard let p = d.readPacket() else { break }
+        if case .video(let sb) = p { after = CMSampleBufferGetPresentationTimeStamp(sb).seconds }
+    }
+    check(after != nil, "frames keep coming after a seek (graph rebuilt)")
+}
+if let d = open("formats/v_anamorphic_h264.mkv") {
+    check(!d.info.decoder.contains("bwdif"), "progressive H.264 is not deinterlaced", d.info.decoder)
+}
+deinterlaceEnabled = false
+if let d = open("formats/v_interlaced_h264.ts") {
+    check(d.info.decoder.hasPrefix(hw), "deinterlacing off: 1080i stays on the hardware path", d.info.decoder)
+}
+deinterlaceEnabled = true
+
 // MARK: Dolby Vision P5 → RGB (screenshots)
 
 if let d = open("real/R-F4-DV5_jellyfin.mkv") {

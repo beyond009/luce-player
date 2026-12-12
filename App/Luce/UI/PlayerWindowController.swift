@@ -934,6 +934,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 } else if let enc = Screenshot.encode(img, hdr: hdr, keepHDR: keepHDR, overlay: overlay) {
                     let file = Screenshot.fileURL(for: video, at: time, ext: enc.ext, in: dir)
                     do {
+                        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                         try enc.data.write(to: file)
                         message = String(localized: "截图已保存: \(file.lastPathComponent)")
                         print("[screenshot] saved \(file.path)")

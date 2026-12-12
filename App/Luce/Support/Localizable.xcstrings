@@ -8184,6 +8184,94 @@
           }
         }
       }
+    },
+    "去隔行 (bwdif)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "deinterlaced (bwdif)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去隔行 (bwdif)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去交錯 (bwdif)"
+          }
+        }
+      }
+    },
+    "隔行视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interlaced video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隔行视频"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交錯影片"
+          }
+        }
+      }
+    },
+    "去隔行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deinterlace"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去隔行"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去交錯"
+          }
+        }
+      }
+    },
+    "DVD、电视录像等隔行扫描的视频改用软件解码并去隔行 (bwdif, 输出双倍帧率), 消除运动时的梳齿纹。从下一个打开的文件开始生效。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interlaced video such as DVDs and TV recordings is decoded in software and deinterlaced (bwdif, at double frame rate), which removes combing on motion. Applies from the next file you open."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD、电视录像等隔行扫描的视频改用软件解码并去隔行 (bwdif, 输出双倍帧率), 消除运动时的梳齿纹。从下一个打开的文件开始生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD、電視錄影等交錯掃描的影片改用軟體解碼並去交錯 (bwdif，輸出雙倍影格率)，消除運動時的梳齒紋。從下一個開啟的檔案開始生效。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

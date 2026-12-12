@@ -34,7 +34,7 @@ mk v_interlaced_h264.ts  -f lavfi -i "testsrc2=s=1920x1080:r=50:d=4" $TONE \
    -vf "tinterlace=interleave_top,setfield=tff" -c:v libx264 -preset ultrafast -flags +ildct+ilme -x264opts tff=1 -r 25 -c:a ac3
 # DVD-like: MPEG-2 720x480 interlaced, 16:9 anamorphic (SAR 32:27) -> should display 853x480 with a square box
 mk v_dvd_anamorphic.mpg  -f lavfi -i "testsrc2=s=854x480:r=60000/1001:d=4" $TONE \
-   -vf "$CIRCLE,scale=720:480,setsar=32/27,tinterlace=interleave_top,setfield=tff" -c:v mpeg2video -b:v 6M -flags +ildct+ilme -top 1 \
+   -vf "$CIRCLE,scale=720:480,setsar=32/27,tinterlace=interleave_top,setfield=tff" -c:v mpeg2video -b:v 6M -flags +ildct+ilme -field_order tt \
    -r 30000/1001 -aspect 16:9 -c:a ac3 -f dvd
 # HDV-like: 1440x1080 with SAR 4:3 -> 1920x1080
 mk v_anamorphic_h264.mkv -f lavfi -i "testsrc2=s=1920x1080:r=25:d=4" $TONE -vf "$CIRCLE,scale=1440:1080,setsar=4/3" -c:v libx264 -preset ultrafast -c:a aac

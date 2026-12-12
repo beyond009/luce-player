@@ -296,6 +296,14 @@ final class Demuxer {
         default:
             native = false
         }
+        // Interlaced video: the system shows the fields woven together (combing), so decode it with FFmpeg and run bwdif.
+        // MPEG-2 / VC-1 already go that way; their field order is often unknown until decoding, and bwdif leaves
+        // progressive frames alone, so those get the deinterlacer whenever the order is not known to be progressive.
+        let fo = par.field_order
+        let interlaced = fo == AV_FIELD_TT || fo == AV_FIELD_BB || fo == AV_FIELD_TB || fo == AV_FIELD_BT
+        let maybeInterlaced = fo == AV_FIELD_UNKNOWN
+            && [AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_VC1].contains(par.codec_id)
+        if deinterlaceEnabled && interlaced { native = false }
         if forceSoftwareDecode || softwareVideo { native = false }
         if !native { dovi = nil; p7Convert = false }
         if let t = tagOverride { tag = t }
@@ -450,13 +458,15 @@ final class Demuxer {
                                     kCVImageBufferContentLightLevelInfoKey]
             var att: [String: Any] = [:]
             for k in keys { if let v = ext[k as String] { att[k as String] = v } }
-            guard let sw = SoftwareVideoDecoder(stream: st, attachments: att) else {
+            guard let sw = SoftwareVideoDecoder(stream: st, attachments: att,
+                                                deinterlace: deinterlaceEnabled && (interlaced || maybeInterlaced)) else {
                 throw DemuxError.unsupported(String(localized: "找不到 \(codec) 解码器"))
             }
             swDecoder = sw
             formatDescription = nil
             tag = "-"
             decoderLabel = String(localized: "FFmpeg 软件解码 (\(sw.decoderName))")
+            if sw.deinterlacing { decoderLabel += " · " + String(localized: "去隔行 (bwdif)") }
         }
 
         let fr = st.pointee.avg_frame_rate.num > 0 ? st.pointee.avg_frame_rate : st.pointee.r_frame_rate

@@ -3,6 +3,7 @@
 // 附上色彩和 HDR 静态元数据, 包成 CMSampleBuffer 交给同一个 AVSampleBufferDisplayLayer。
 // 这样 HDR 色调映射仍然由系统完成, 和硬件解码路径的画面一致。
 // 限制: HDR10+ 动态元数据和杜比视界在这条路径上不生效 (只按 HDR10 静态元数据显示)。
+// Interlaced video also comes this way, so it can be deinterlaced (Deinterlacer.swift) before display.
 
 import AVFoundation
 import CoreMedia
@@ -19,14 +20,18 @@ final class SoftwareVideoDecoder {
     private var formatDesc: CMVideoFormatDescription?
     private let attachments: [String: Any]   // 色彩 / HDR 信息, 附在每一帧上
     private let frameDuration: CMTime
+    /// bwdif, for interlaced video (see Deinterlacer.swift)
+    private let deinterlacer: Deinterlacer?
+    var deinterlacing: Bool { deinterlacer != nil }
 
-    init?(stream: UnsafeMutablePointer<AVStream>, attachments: [String: Any]) {
+    init?(stream: UnsafeMutablePointer<AVStream>, attachments: [String: Any], deinterlace: Bool = false) {
         let par = stream.pointee.codecpar!
         timeBase = stream.pointee.time_base
         self.attachments = attachments
         frame = av_frame_alloc()
         let fr = stream.pointee.avg_frame_rate
         frameDuration = fr.num > 0 ? CMTime(value: CMTimeValue(fr.den), timescale: fr.num) : .invalid
+        deinterlacer = deinterlace ? Deinterlacer(timeBase: timeBase) : nil
 
         var codec: UnsafePointer<AVCodec>?
         if par.pointee.codec_id == AV_CODEC_ID_AV1 { codec = avcodec_find_decoder_by_name("libdav1d") }
@@ -48,24 +53,38 @@ final class SoftwareVideoDecoder {
         sws_freeContext(sws)
     }
 
-    func flush() { avcodec_flush_buffers(ctx) }
+    func flush() {
+        avcodec_flush_buffers(ctx)
+        deinterlacer?.reset()
+    }
 
     /// 送入一个包 (nil 表示文件结束, 冲出缓存的帧), 返回解码出的画面。早于 skipUntil 的帧直接丢弃。
     func decode(_ pkt: UnsafeMutablePointer<AVPacket>?, skipUntil: CMTime) -> [CMSampleBuffer] {
         var out: [CMSampleBuffer] = []
         guard avcodec_send_packet(ctx, pkt) >= 0 || pkt == nil else { return out }
+        func emit(_ f: UnsafeMutablePointer<AVFrame>, _ tb: AVRational) {
+            guard f.pointee.pts != AV_NOPTS else { return }
+            let pts = CMTime(value: f.pointee.pts * Int64(tb.num), timescale: tb.den)
+            if skipUntil.isValid && pts < skipUntil { return }
+            // Deinterlaced output has its own frame length (half a frame per field); otherwise the stream's
+            let dur = deinterlacer != nil && f.pointee.duration > 0
+                ? CMTime(value: f.pointee.duration * Int64(tb.num), timescale: tb.den) : frameDuration
+            if let sb = makeSample(f, pts: pts, duration: dur) { out.append(sb) }
+        }
         while avcodec_receive_frame(ctx, frame) >= 0 {
             defer { av_frame_unref(frame) }
-            let raw = frame.pointee.best_effort_timestamp
-            guard raw != AV_NOPTS else { continue }
-            let pts = CMTime(value: raw * Int64(timeBase.num), timescale: timeBase.den)
-            if skipUntil.isValid && pts < skipUntil { continue }
-            if let sb = makeSample(pts: pts) { out.append(sb) }
+            frame.pointee.pts = frame.pointee.best_effort_timestamp
+            if let d = deinterlacer {
+                d.filter(frame) { emit($0, d.outTimeBase) }
+            } else {
+                emit(frame, timeBase)
+            }
         }
+        if pkt == nil, let d = deinterlacer { d.filter(nil) { emit($0, d.outTimeBase) } }
         return out
     }
 
-    private func makeSample(pts: CMTime) -> CMSampleBuffer? {
+    private func makeSample(_ frame: UnsafeMutablePointer<AVFrame>, pts: CMTime, duration: CMTime) -> CMSampleBuffer? {
         let w = Int(frame.pointee.width), h = Int(frame.pointee.height)
         let srcFmt = AVPixelFormat(frame.pointee.format)
         guard w > 0, h > 0, let desc = av_pix_fmt_desc_get(srcFmt) else { return nil }
@@ -126,7 +145,7 @@ final class SoftwareVideoDecoder {
                                                          formatDescriptionOut: &formatDesc)
         }
         guard let formatDesc else { return nil }
-        var timing = CMSampleTimingInfo(duration: frameDuration, presentationTimeStamp: pts, decodeTimeStamp: .invalid)
+        var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: pts, decodeTimeStamp: .invalid)
         var sb: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pb,
                                                  formatDescription: formatDesc, sampleTiming: &timing, sampleBufferOut: &sb)

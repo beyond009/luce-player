@@ -6,7 +6,7 @@
 # Minimum system version: macOS 14 (Homebrew libraries require macOS 26).
 #
 # Licences (all can be dynamically linked into an app of any licence):
-#   FFmpeg 9.1      LGPL 2.1+ (no --enable-gpl, no x264/x265 etc.; we only need demuxing and decoding)
+#   FFmpeg 9.1      LGPL 2.1+ (no --enable-gpl, no x264/x265 etc.; demuxing, decoding and the bwdif deinterlacer)
 #   dav1d           BSD-2          libass   ISC
 #   FreeType        FTL (BSD-style) HarfBuzz MIT     FriBidi  LGPL 2.1+
 #   libdovi         MIT
@@ -95,12 +95,14 @@ build_one() {
       (cd "$dir/dolby_vision" && HTTPS_PROXY=${PROXY:-${HTTPS_PROXY:-}} cargo cinstall --release --locked \
          --prefix "$PREFIX" --libdir lib --library-type cdylib) ;;
     ffmpeg)
-      # Demuxing + decoding only; no encoders, muxers or filters. Network is on (HTTP/HTTPS/HLS etc.), TLS via the system
+      # Demuxing + decoding only; no encoders or muxers. libavfilter with just the filters the player uses
+      # (bwdif for deinterlacing, plus the graph's buffer/format plumbing; all LGPL). Network is on, TLS via the system
       local tls=""
       "$dir/configure" --help | grep -q securetransport && tls="--enable-securetransport"
       (cd "$dir" && ./configure --prefix="$PREFIX" --install-name-dir='@rpath' \
          --enable-shared --disable-static --disable-programs --disable-doc \
-         --disable-encoders --disable-muxers --disable-avdevice --disable-avfilter \
+         --disable-encoders --disable-muxers --disable-avdevice \
+         --disable-filters --enable-filter=buffer,buffersink,bwdif,format,scale,null \
          --disable-indevs --disable-outdevs --enable-network $tls \
          --enable-libdav1d --disable-debug \
          --extra-cflags="$CFLAGS" --extra-ldflags="$LDFLAGS" >/dev/null \

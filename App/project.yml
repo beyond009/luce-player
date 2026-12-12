@@ -38,7 +38,7 @@ targets:
         LIBRARY_SEARCH_PATHS: ["$(PROJECT_DIR)/../deps/prefix/lib"]
         LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks"]
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        OTHER_LDFLAGS: ["-lavformat", "-lavcodec", "-lavutil", "-lswresample", "-lswscale", "-ldovi", "-lass"]
+        OTHER_LDFLAGS: ["-lavformat", "-lavcodec", "-lavfilter", "-lavutil", "-lswresample", "-lswscale", "-ldovi", "-lass"]
         # Sign ad hoc for local runs (a Developer ID signature and hardened runtime will be needed for release)
         ENABLE_HARDENED_RUNTIME: NO
         CODE_SIGN_IDENTITY: "-"

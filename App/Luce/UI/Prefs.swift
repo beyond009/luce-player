@@ -12,8 +12,13 @@ enum Prefs {
             "skipSeconds": 10.0,
             "preferredAudioLanguage": "",
             "preferredSubtitleLanguage": "",
+            "deinterlace": true,
         ])
+        deinterlaceEnabled = deinterlace
     }
+
+    /// Deinterlace interlaced video (DVD, TV recordings): sends it to the software path with bwdif. From the next file opened
+    static var deinterlace: Bool { d.bool(forKey: "deinterlace") }
 
     /// 从上次的位置继续播放
     static var resumePlayback: Bool { d.bool(forKey: "resumePlayback") }

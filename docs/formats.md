@@ -24,6 +24,8 @@ Tested on an M3 Max running macOS 26.5.2.
 
 Untagged video is treated as BT.709 if HD and BT.601 if SD. Non-square pixels and rotation metadata are applied.
 
+Interlaced video (1080i TV recordings, DVDs) goes to the software path and through FFmpeg's bwdif deinterlacer, one output frame per field (25i → 50p). Progressive frames in mixed streams pass through untouched. Deinterlacing can be turned off in Settings → Playback, which puts interlaced H.264 back on the hardware path.
+
 ## Containers
 
 MKV / WebM, MP4 / MOV / M4V, TS / M2TS (Blu-ray), AVI, FLV, WMV / ASF, MPG / VOB, and anything else the bundled FFmpeg can demux.
@@ -57,7 +59,6 @@ http(s), ftp, rtsp, rtmp, HLS, and `smb://` (mounted through macOS). Jellyfin an
 
 ## Not supported yet
 
-- **Deinterlacing:** the bundled FFmpeg is built without libavfilter, so interlaced video is shown as-is.
 - **Hardware ProRes decoding:** ProRes is decoded in software for now.
 - **Dolby Vision Profile 7 full enhancement layer (FEL):** the enhancement layer is dropped, as most players do.
 - **Bitmap subtitle restyling:** PGS / VobSub subtitles can be resized and moved, but not recoloured.

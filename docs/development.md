@@ -12,7 +12,7 @@ cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
 ```
 
 - `Luce.xcodeproj` is generated from `App/project.yml`. It is not version-controlled.
-- **Dependencies:** `scripts/build_deps.sh` builds FFmpeg 9.1 (LGPL, demux + decode only, no avfilter), dav1d, libass (CoreText, no fontconfig), FreeType, HarfBuzz, FriBidi and libdovi into `deps/prefix`.
+- **Dependencies:** `scripts/build_deps.sh` builds FFmpeg 9.1 (LGPL, demux + decode, libavfilter with only bwdif and the graph plumbing), dav1d, libass (CoreText, no fontconfig), FreeType, HarfBuzz, FriBidi and libdovi into `deps/prefix`.
   - It targets macOS 14, and every install name is `@rpath/…`.
   - `scripts/build_deps.sh ffmpeg` rebuilds just one library.
   - Set `PROXY=http://host:port` to download through a proxy.

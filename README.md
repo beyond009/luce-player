@@ -110,6 +110,7 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 - **Hardware decoding** for HEVC, H.264, and AV1 on M3 and later.
 - **Software fallback** through FFmpeg: H.264 10-bit, VP9, AV1 on M1/M2 (dav1d), MPEG-2, VC-1/WMV, ProRes and more, with the same HDR output as the hardware path.
 - **Correct geometry** for non-square pixels (DVD, HDV) and rotated phone videos.
+- **Deinterlacing** of DVDs and TV recordings with bwdif, at double frame rate (25i → 50p).
 - **Aspect override:** 16:9, 4:3, 1.85, 2.35, or crop to fill.
 
 </td><td valign="top" width="50%">
@@ -257,7 +258,7 @@ Press <kbd>I</kbd>. The info panel shows the HDR format (for example `IPTPQc2 (D
 
 ## Known limitations
 
-- **Deinterlacing:** none. The bundled FFmpeg is built without libavfilter.
+- **Interlaced video** is decoded in software (to deinterlace it), which costs more CPU than the hardware path.
 - **Missing features:** no online subtitle search or ProRes hardware decoding yet. Screenshots need macOS 14.4 or later.
 - **Profile 7 FEL:** the full enhancement layer is dropped, as almost every player does.
 - **Bitmap subtitles** (PGS/VobSub) can be resized and moved, but not recoloured.
