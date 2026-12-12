@@ -94,9 +94,9 @@ struct LibraryRootView: View {
         } else {
             switch model.section ?? .home {
             case .home: HomeView(model: model)
-            case .movies: EntryGrid(model: model, title: "电影", entries: model.filteredMovies(in: nil).map { .movie($0) }, filters: true)
-            case .shows: EntryGrid(model: model, title: "剧集", entries: model.filteredShows(in: nil).map { .show($0) }, filters: true)
-            case .all: ItemList(model: model, title: "全部视频", items: model.allSorted)
+            case .movies: EntryGrid(model: model, title: String(localized: "电影"), entries: model.filteredMovies(in: nil).map { .movie($0) }, filters: true)
+            case .shows: EntryGrid(model: model, title: String(localized: "剧集"), entries: model.filteredShows(in: nil).map { .show($0) }, filters: true)
+            case .all: ItemList(model: model, title: String(localized: "全部视频"), items: model.allSorted)
             case .folder(let id):
                 if let f = model.folders.first(where: { $0.id == id }), f.isServer { ServerHomeView(model: model, folder: f) }
                 else { ItemList(model: model, title: model.folders.first { $0.id == id }?.name ?? "", items: model.items(inFolder: id)) }
@@ -159,7 +159,7 @@ struct FilterBar: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.filtersActive {
-                Button("清除筛选") { model.clearFilters() }.buttonStyle(.link)
+                Button("清除筛选") { model.clearFilters() }.buttonStyle(.link).fixedSize()
             }
             menu(String(localized: "观看"), model.watchFilter.label, active: model.watchFilter != .all) {
                 Picker("观看", selection: $model.watchFilter) { ForEach(WatchFilter.allCases) { Text($0.label).tag($0) } }.pickerStyle(.inline)
