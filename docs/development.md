@@ -119,7 +119,7 @@ The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/win
 - The software path ignores HDR10+ dynamic metadata and Dolby Vision. It uses HDR10 static metadata only.
 - In M2TS, a Profile 7 enhancement layer in its own stream (UHD Blu-ray originals) is ignored, so the file plays as HDR10.
 - TrueHD and DTS:X object audio is decoded to the channel bed.
-- **Library refresh:** folders are not watched. The library rescans when its window opens or when ↻ is clicked.
+- **Library refresh:** while the library window is open, local folders are watched with FSEvents, and mounted network shares and media servers are rescanned every 15 minutes (`Library/LibraryWatcher.swift`). A share that is not mounted is not remounted by the timer. With the window closed nothing is watched; opening it rescans everything.
 - **Jellyfin / Emby:**
   - Only the default version of a multi-version item plays.
   - There is no Quick Connect.

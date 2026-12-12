@@ -4,8 +4,10 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class LibraryWindowController: NSWindowController {
+final class LibraryWindowController: NSWindowController, NSWindowDelegate {
     let model: LibraryModel
+    /// Rescans changed folders while the window is open (LibraryWatcher.swift)
+    private let watcher = LibraryWatcher()
 
     init(onPlay: @escaping (URL, Double?) -> Void) {
         model = LibraryModel()
@@ -21,6 +23,7 @@ final class LibraryWindowController: NSWindowController {
         w.setFrameAutosaveName("LibraryWindow")
         w.isReleasedWhenClosed = false
         super.init(window: w)
+        w.delegate = self
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -30,5 +33,8 @@ final class LibraryWindowController: NSWindowController {
         window?.makeKeyAndOrderFront(nil)
         model.reload()
         if !model.folders.isEmpty { model.rescan() }
+        watcher.start()
     }
+
+    func windowWillClose(_ notification: Notification) { watcher.stop() }
 }
