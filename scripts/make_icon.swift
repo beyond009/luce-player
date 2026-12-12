@@ -1,7 +1,9 @@
 // Draws the Luce app icon with CoreGraphics and writes the macOS AppIcon set.
 // Usage: swift scripts/make_icon.swift <out-dir>   (writes icon_1024.png and AppIcon.appiconset/)
 // Design: dark rounded square (macOS icon grid: 824 pt body on a 1024 canvas), a soft-cornered play triangle
-// filled with a warm-to-cool "HDR" gradient, a bright glow around it and a faint luminance ramp behind.
+// filled with a warm-to-cool "HDR" gradient, a gentle glow around it and a faint luminance ramp behind.
+// Palette (shared with the website and the app UI, see Palette in UI/Theme.swift):
+//   apricot oklch(0.83 0.09 68), rose oklch(0.71 0.13 8), violet oklch(0.65 0.12 312); values below are Display P3.
 import AppKit
 import CoreGraphics
 
@@ -45,37 +47,37 @@ func draw(size S: Int) -> CGImage {
 
     ctx.saveGState()
     ctx.addPath(bodyPath); ctx.clip()
-    // Background: deep night-blue gradient, slightly lighter at the top
-    let bg = CGGradient(colorsSpace: cs, colors: [rgb(0.13, 0.13, 0.24), rgb(0.03, 0.03, 0.07)] as CFArray, locations: [0, 1])!
+    // Background: deep muted violet, slightly lighter at the top
+    let bg = CGGradient(colorsSpace: cs, colors: [rgb(0.157, 0.134, 0.211), rgb(0.042, 0.036, 0.079)] as CFArray, locations: [0, 1])!
     ctx.drawLinearGradient(bg, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
 
     // Soft halo ring around the play symbol (a hint of extended brightness spilling out)
     let ringC = CGPoint(x: 540, y: 512)
-    for (r, a) in [(330.0, 0.10), (390.0, 0.06), (450.0, 0.035)] as [(CGFloat, CGFloat)] {
+    for (r, a) in [(330.0, 0.06), (390.0, 0.035), (450.0, 0.02)] as [(CGFloat, CGFloat)] {
         ctx.addEllipse(in: CGRect(x: ringC.x - r, y: ringC.y - r, width: 2 * r, height: 2 * r))
-        ctx.setStrokeColor(rgb(1, 0.7, 0.6, a)); ctx.setLineWidth(5); ctx.strokePath()
+        ctx.setStrokeColor(rgb(0.905, 0.748, 0.559, a)); ctx.setLineWidth(5); ctx.strokePath()
     }
     // Glow behind the triangle
     let center = CGPoint(x: 540, y: 512)
-    let glow = CGGradient(colorsSpace: cs, colors: [rgb(1.0, 0.55, 0.25, 0.55), rgb(0.85, 0.2, 0.6, 0.18), rgb(0.3, 0.2, 0.9, 0)] as CFArray,
+    let glow = CGGradient(colorsSpace: cs, colors: [rgb(0.905, 0.748, 0.559, 0.26), rgb(0.844, 0.510, 0.575, 0.09), rgb(0.630, 0.481, 0.750, 0)] as CFArray,
                           locations: [0, 0.45, 1])!
     ctx.drawRadialGradient(glow, startCenter: center, startRadius: 0, endCenter: center, endRadius: 400, options: [])
     ctx.restoreGState()
 
-    // Play triangle with the HDR gradient (gold top -> coral -> magenta -> violet bottom)
+    // Play triangle with the palette gradient (apricot top -> rose -> violet bottom)
     let tri = playPath(center: center, radius: 265, corner: 58)
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 60, color: rgb(1.0, 0.45, 0.3, 0.9))
-    ctx.addPath(tri); ctx.setFillColor(rgb(1, 0.5, 0.35)); ctx.fillPath()
+    ctx.setShadow(offset: .zero, blur: 44, color: rgb(0.844, 0.510, 0.575, 0.45))
+    ctx.addPath(tri); ctx.setFillColor(rgb(0.844, 0.510, 0.575)); ctx.fillPath()
     ctx.restoreGState()
     ctx.saveGState()
     ctx.addPath(tri); ctx.clip()
     let fill = CGGradient(colorsSpace: cs,
-                          colors: [rgb(1.0, 0.93, 0.55), rgb(1.0, 0.55, 0.25), rgb(0.95, 0.22, 0.5), rgb(0.42, 0.28, 1.0)] as CFArray,
-                          locations: [0, 0.3, 0.62, 1])!
+                          colors: [rgb(0.95, 0.85, 0.70), rgb(0.905, 0.748, 0.559), rgb(0.844, 0.510, 0.575), rgb(0.630, 0.481, 0.750)] as CFArray,
+                          locations: [0, 0.18, 0.5, 0.88])!
     ctx.drawLinearGradient(fill, start: CGPoint(x: 330, y: 780), end: CGPoint(x: 560, y: 250), options: [])
     // Glossy highlight on the upper half
-    let gloss = CGGradient(colorsSpace: cs, colors: [rgb(1, 1, 1, 0.35), rgb(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
+    let gloss = CGGradient(colorsSpace: cs, colors: [rgb(1, 1, 1, 0.22), rgb(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
     ctx.drawLinearGradient(gloss, start: CGPoint(x: 420, y: 760), end: CGPoint(x: 520, y: 520), options: [])
     ctx.restoreGState()
 

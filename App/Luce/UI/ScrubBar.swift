@@ -20,10 +20,7 @@ final class ScrubBar: NSView {
     private var dragValue: Double = 0
     private var tracking: NSTrackingArea?
 
-    private static let playedGradient = NSGradient(colors: [
-        NSColor(displayP3Red: 1.0, green: 0.62, blue: 0.3, alpha: 1),
-        NSColor(displayP3Red: 0.98, green: 0.3, blue: 0.5, alpha: 1),
-    ])!
+    private static let playedGradient = NSGradient(colors: [Palette.apricot, Palette.rose])!
 
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

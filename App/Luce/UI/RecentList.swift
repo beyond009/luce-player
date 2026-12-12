@@ -99,7 +99,7 @@ private final class RecentRow: NSView {
             let track = CGRect(x: 10, y: 2, width: bounds.width - 20, height: 2)
             NSColor.white.withAlphaComponent(0.12).setFill()
             NSBezierPath(roundedRect: track, xRadius: 1, yRadius: 1).fill()
-            NSColor.systemOrange.withAlphaComponent(0.8).setFill()
+            Palette.apricot.withAlphaComponent(0.9).setFill()
             NSBezierPath(roundedRect: CGRect(x: track.minX, y: track.minY, width: track.width * f, height: 2), xRadius: 1, yRadius: 1).fill()
         }
     }

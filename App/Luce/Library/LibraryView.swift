@@ -366,9 +366,9 @@ struct Badges: View {
         HStack(spacing: 4) {
             if let r = item.resolutionLabel, r == "4K" { badge(r, .black.opacity(0.65)) }
             switch item.hdr {
-            case "DV": badge("DV", Color(red: 0.45, green: 0.2, blue: 0.75))
-            case "HDR10": badge("HDR10", Color(red: 0.85, green: 0.45, blue: 0.1))
-            case "HLG": badge("HLG", Color(red: 0.2, green: 0.5, blue: 0.8))
+            case "DV": badge("DV", Palette.badgeDV)
+            case "HDR10": badge("HDR10", Palette.badgeHDR10)
+            case "HLG": badge("HLG", Palette.badgeHLG)
             default: EmptyView()
             }
         }
