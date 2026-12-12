@@ -14,10 +14,52 @@ struct ServerAccount: Codable, Equatable {
     var serverID: String
     var userID: String
     var userName: String
+    /// Access token. Kept in the keychain (Keychain.swift), not in the JSON stored in the library database
     var token: String
 
     var kindName: String { kind == "emby" ? "Emby" : "Jellyfin" }
     var baseURL: URL? { URL(string: url) }
+    var keychainAccount: String { "\(kind)/\(serverID)/\(userID)" }
+
+    init(kind: String, url: String, serverName: String, serverID: String, userID: String, userName: String, token: String) {
+        self.kind = kind; self.url = url; self.serverName = serverName
+        self.serverID = serverID; self.userID = userID; self.userName = userName; self.token = token
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, url, serverName, serverID, userID, userName, token }
+
+    /// A token in the JSON (libraries from before 0.1.5) is read so it can be moved to the keychain;
+    /// otherwise it comes from the keychain.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(String.self, forKey: .kind)
+        url = try c.decode(String.self, forKey: .url)
+        serverName = try c.decode(String.self, forKey: .serverName)
+        serverID = try c.decode(String.self, forKey: .serverID)
+        userID = try c.decode(String.self, forKey: .userID)
+        userName = try c.decode(String.self, forKey: .userName)
+        token = try c.decodeIfPresent(String.self, forKey: .token) ?? ""
+        legacyToken = !token.isEmpty
+        if token.isEmpty { token = Keychain.get(keychainAccount) ?? "" }
+    }
+
+    /// The token was found in the stored JSON (old library), not in the keychain
+    private(set) var legacyToken = false
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(url, forKey: .url)
+        try c.encode(serverName, forKey: .serverName)
+        try c.encode(serverID, forKey: .serverID)
+        try c.encode(userID, forKey: .userID)
+        try c.encode(userName, forKey: .userName)
+    }
+
+    static func == (a: ServerAccount, b: ServerAccount) -> Bool {
+        a.kind == b.kind && a.url == b.url && a.serverName == b.serverName && a.serverID == b.serverID
+            && a.userID == b.userID && a.userName == b.userName && a.token == b.token
+    }
 }
 
 /// 服务器上的一个视频 (电影或一集)
@@ -154,6 +196,7 @@ enum MediaServer {
     }
 
     static func logout(_ a: ServerAccount) {
+        Keychain.delete(a.keychainAccount)
         Task { _ = try? await request(a.url, "Sessions/Logout", token: a.token, method: "POST") }
     }
 

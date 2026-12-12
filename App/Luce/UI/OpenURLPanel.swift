@@ -10,7 +10,7 @@ enum URLHistory {
 
     static func add(_ url: URL) {
         if RemotePlayback.shared.isRemote(url) { return }   // 服务器播放地址带令牌, 不记
-        let s = url.absoluteString
+        let s = NetSource.withoutPassword(url.absoluteString)   // passwords are not kept; type them again
         var list = items.filter { $0 != s }
         list.insert(s, at: 0)
         UserDefaults.standard.set(Array(list.prefix(maxEntries)), forKey: key)

@@ -56,7 +56,7 @@ Things macOS insists on:
 - **Auth:** Jellyfin 10.11+ accepts only the `Authorization` header with `ApiKey`. Emby accepts only `api_key`.
 - **Media sources:** Emby's media source ID differs from the item ID, so the stream URL carries no `MediaSourceId`.
 - **Resume points:** servers don't keep resume points for items shorter than 5 minutes (`MinResumeDurationSeconds`).
-- **Credentials:** only the access token is stored, never the password.
+- **Credentials:** only the access token is stored, never the password. It is kept in the login keychain (service "Luce Media Server", `Library/Keychain.swift`); the folder row in the library database holds the rest of the account. Libraries from before 0.1.5 had the token in the database and are moved on first load. Test runs with `LUCE_LIBRARY_DIR` use the service "Luce Media Server (test)".
 
 ## UI language
 
@@ -124,7 +124,6 @@ The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/win
   - Subtitle files stored separately on the server are not loaded. Embedded subtitles work.
   - Only the default version of a multi-version item plays.
   - There is no Quick Connect.
-  - The access token is stored unencrypted in the library database.
 - **Network:**
   - Embedded subtitles are not back-filled after a seek.
-  - The address history is stored in plain text, including any password in the URL.
+  - The address history and resume positions keep network addresses without their passwords, so a password-protected address from the history needs the password typed again.

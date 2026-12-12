@@ -243,9 +243,12 @@ final class LibraryStore {
     // MARK: 文件夹
 
     func folders() -> [LibraryFolder] {
-        sync {
+        let list: [LibraryFolder] = sync {
             try db.query("SELECT \(Self.folderColumns) FROM folders ORDER BY path", map: Self.folder)
         } ?? []
+        // Libraries from before 0.1.5 kept server tokens in the database: move them to the keychain
+        for f in list where f.server?.legacyToken == true { _ = addServer(f.server!) }
+        return list
     }
 
     @discardableResult
@@ -263,6 +266,8 @@ final class LibraryStore {
     @discardableResult
     func addServer(_ a: ServerAccount) -> LibraryFolder? {
         let path = "server:\(a.serverID)/\(a.userID)"
+        // The token goes to the keychain; if that fails, nothing is stored and the user is asked to log in again
+        guard Keychain.set(a.token, for: a.keychainAccount) else { return nil }
         guard let json = try? String(data: JSONEncoder().encode(a), encoding: .utf8) else { return nil }
         let r: LibraryFolder? = sync {
             try db.run("INSERT OR IGNORE INTO folders(path, added_at) VALUES(?, ?)", path, Date().timeIntervalSince1970)

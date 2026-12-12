@@ -499,6 +499,9 @@ do {
     check(typed("http://nas/share") == nil, "smb: http refused")
     check(typed("") == nil && typed("smb://") == nil, "smb: empty or no host refused")
     check(NetSource.smbURL(typed: "smb://192.168.1.10/影视") != nil, "smb: non-ASCII share name")
+    check(NetSource.withoutPassword("http://me:secret@nas:8080/a.mkv") == "http://me@nas:8080/a.mkv", "saved address: password dropped",
+          NetSource.withoutPassword("http://me:secret@nas:8080/a.mkv"))
+    check(NetSource.withoutPassword("https://nas/a.mkv?x=1") == "https://nas/a.mkv?x=1", "saved address: no password, unchanged")
     let b = NetSource.smbURL(bonjourName: "My NAS")
     check(b?.absoluteString == "smb://My%20NAS._smb._tcp.local" && b?.host == "My NAS._smb._tcp.local",
           "smb: Bonjour name as host", b?.absoluteString ?? "nil")

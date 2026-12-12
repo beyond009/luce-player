@@ -7,7 +7,7 @@ enum ResumeStore {
     private static let maxEntries = 200
 
     private static func id(_ url: URL) -> String {
-        guard url.isFileURL else { return url.absoluteString }   // 网络地址: 按完整地址区分
+        guard url.isFileURL else { return NetSource.withoutPassword(url.absoluteString) }   // 网络地址: 按地址区分 (不含密码)
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         return "\(url.path)|\(size)"
     }

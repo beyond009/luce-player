@@ -240,6 +240,13 @@ enum NetSource {
         if r != 0 { completion(r, []) }
     }
 
+    /// The address with any password removed (the user name stays), for anything that is saved to disk
+    static func withoutPassword(_ s: String) -> String {
+        guard var c = URLComponents(string: s), c.password != nil else { return s }
+        c.password = nil
+        return c.string ?? s
+    }
+
     /// smb://<name>._smb._tcp.local for a server found by Bonjour: the form Finder uses; NetFS resolves it itself
     static func smbURL(bonjourName name: String) -> URL? {
         guard let host = name.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) else { return nil }

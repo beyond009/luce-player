@@ -271,6 +271,12 @@ open App/build/Build/Products/Release/Luce.app
 </details>
 
 <details>
+<summary><b>更新后 macOS 为什么问是否允许 Luce 使用钥匙串？</b></summary>
+
+Luce 把 Jellyfin、Emby 的登录令牌存在系统钥匙串里，而不是片库数据库里。发布版还没有用开发者证书签名，macOS 会把每个新版本当作不同的 app，因此第一次读取时会询问一次。选择 **始终允许** 即可，直到下次更新都不会再问。密码不会被保存：历史记录里的网络地址都去掉了密码。
+</details>
+
+<details>
 <summary><b>为什么只支持 Apple 芯片？</b></summary>
 
 Luce 依赖系统的硬件解码器和 EDR 管线，开发和测试都只在 Apple 芯片上进行，没有 Intel 版本。

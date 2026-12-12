@@ -271,6 +271,12 @@ Only to what you point it at: the files and servers you open, Jellyfin/Emby serv
 </details>
 
 <details>
+<summary><b>Why does macOS ask to let Luce use the keychain after an update?</b></summary>
+
+Luce keeps Jellyfin and Emby access tokens in your login keychain, not in its library database. Releases are not yet signed with a Developer ID, so macOS treats each new version as a different app and asks once whether it may read the item. Choose **Always Allow**; it will not ask again until the next update. Passwords are never stored: network addresses in the history are saved without them.
+</details>
+
+<details>
 <summary><b>Why Apple silicon only?</b></summary>
 
 Luce relies on the system's hardware decoders and EDR pipeline, and it is developed and tested on Apple silicon only. There is no Intel build.
