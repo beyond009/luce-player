@@ -1,0 +1,14 @@
+Luce @VERSION@ 没有经过苹果签名和公证，第一次打开时 macOS 会拦截。
+Luce @VERSION@ is not signed or notarized by Apple, so macOS blocks the first launch.
+
+方法一 / Option 1
+  1. 把 Luce 拖到「应用程序」/ Drag Luce into Applications.
+  2. 双击打开，提示无法验证时点「完成」/ Open it; when macOS refuses, click Done.
+  3. 系统设置 → 隐私与安全性 → 往下找到 Luce → 「仍要打开」
+     System Settings → Privacy & Security → scroll down → "Open Anyway".
+
+方法二（终端）/ Option 2 (Terminal)
+  xattr -dr com.apple.quarantine /Applications/Luce.app
+
+要求 / Requirements: Apple silicon (M1+), macOS 14+.
+源码 / Source: https://github.com/beyond009/luce-player

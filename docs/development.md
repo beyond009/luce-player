@@ -114,6 +114,15 @@ The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/win
 
 `scripts/make_icon.swift` draws the app icon into `App/Luce/Support/Assets.xcassets`.
 
+## Releasing
+
+```sh
+scripts/release.sh 0.1.5 notes.md --dry-run   # build, check and package only; changes nothing
+PROXY=http://host:port scripts/release.sh 0.1.5 notes.md
+```
+
+The script checks that `main` is clean and pushed, bumps the version in `App/project.yml` (a "Luce 0.1.5" commit), builds in a clean clone under `/tmp/luce-release-<version>` with the git-ignored TMDB key copied in, checks the version and that every linked library is embedded, makes the DMG (with `scripts/release/cant-open.txt`), plays a Dolby Vision 8.1 clip from the mounted DMG, and publishes a GitHub pre-release with the DMG and the unchanged FFmpeg and FriBidi sources. Write the notes in both languages, in neutral technical wording, like the earlier releases.
+
 ## Known limitations
 
 - The software path ignores HDR10+ dynamic metadata and Dolby Vision. It uses HDR10 static metadata only.
