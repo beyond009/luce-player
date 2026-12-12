@@ -22,6 +22,7 @@ Luce uses FFmpeg to open the file, then hands the video to Apple's own display p
 - **Dolby Vision in MKV:** Profiles 5, 8.1 and 8.4, plus Profile 7 converted to 8.1 on the fly.
 - **System-quality HDR:** HDR10, HLG and HDR10+ use the display's full EDR headroom.
 - **Light on power:** 6–7 % of one core for 4K60 Dolby Vision, the same whole-system power as QuickTime.
+- **Small:** about 25 MB installed, a download of about 13 MB. IINA, VLC and Infuse take 150–320 MB.
 - **A real library:** local and NAS folders, Jellyfin and Emby, TMDB posters, Continue Watching.
 - **Tested in the real app:** a 36-format sweep, 38 damaged files, Thread Sanitizer runs and power benchmarks. See [Testing](#testing).
 
@@ -39,9 +40,10 @@ On a Mac with an XDR display, today's free players get Dolby Vision in MKV wrong
 | Dolby Vision Profile 5 colours | ✅ | ✅ MP4 only | ✅ | ❌ teal | ❌ teal | ❌ teal |
 | Opens MKV | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Player CPU, 4K60 DV P5 | **~7 %** | ~7 % | ~13 % | ~40 % | ~26 % | ~119 % |
+| App size, installed | **25 MB** | built in | 322 MB | 202 MB | 154 MB | 224 MB |
 | Free and open source | ✅ | — | ❌ | ✅ | ✅ | ❌ |
 
-Profile 5 is common in streaming rips. A player that decodes it as ordinary video shows a teal cast instead of the real picture. CPU is the player's own process (100 % = one core); readings near 100 % mean software decoding. Method and full results: [docs/comparison.md](docs/comparison.md) and [docs/performance.md](docs/performance.md).
+Profile 5 is common in streaming rips. A player that decodes it as ordinary video shows a teal cast instead of the real picture. CPU is the player's own process (100 % = one core); readings near 100 % mean software decoding. App size is the installed `.app` bundle (Infuse 8.5.12, the other versions as above). Method and full results: [docs/comparison.md](docs/comparison.md) and [docs/performance.md](docs/performance.md).
 
 ## Design
 
@@ -53,7 +55,7 @@ A few decisions shape Luce. They explain what it does and what it leaves out.
 - HDR10 metadata that exists only in the bitstream is carried over.
 - Untagged files get sensible defaults.
 
-Leaving the work to fixed-function hardware is also why Luce draws about as much power as QuickTime.
+Leaving the work to fixed-function hardware is also why Luce draws about as much power as QuickTime, and why it stays small. It carries no rendering engine, and its FFmpeg is built for playback only, without encoders, muxers or filters beyond the deinterlacer.
 
 **The file is shown as it is.** There is no AI upscaling, SDR-to-HDR conversion, frame interpolation, sharpening or colour "enhancement". The few changes Luce makes restore the intended picture: deinterlacing, non-square pixels and rotation.
 
