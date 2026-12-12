@@ -27,6 +27,22 @@ mk v_wmv2.wmv        $SRC $TONE -c:v wmv2 -b:v 3M -c:a wmav2
 mk v_flv.flv         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
 mk v_mov.mov         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
 mk v_hevc.ts         $SRC $TONE -c:v libx265 -preset ultrafast -x265-params log-level=error -c:a ac3   # Annex-B HEVC, as in TS / M2TS rips
+# Parameter sets only in-band (hev1 style; some WEB-DL releases): the MKV's hvcC is cut to its 23-byte header with no arrays,
+# the rest of CodecPrivate becomes an EBML Void element so no element sizes change
+mk v_hevc_inband.mkv  $SRC -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=error:repeat-headers=1
+python3 - v_hevc_inband.mkv <<'PY' || echo "  !! failed: v_hevc_inband.mkv"
+import sys
+f = sys.argv[1]; b = bytearray(open(f, 'rb').read())
+i = b.find(b'\x63\xa2')                          # CodecPrivate
+n = b[i + 2]; assert n & 0x80 == 0 and n & 0x40   # 2-byte size
+size = ((n & 0x3f) << 8) | b[i + 3]; d = i + 4
+assert b[d] == 1 and size > 40                     # hvcC version 1
+b[i + 2:i + 4] = bytes([0x40, 23])                 # CodecPrivate: 23 bytes, keeping the 2-byte size field
+b[d + 22] = 0                                      # numOfArrays = 0
+v = size - 23 - 3                                  # Void: ID + 2-byte size + data fills the rest
+b[d + 23:d + 26] = bytes([0xec, 0x40 | (v >> 8), v & 0xff])
+open(f, 'wb').write(b)
+PY
 mk v_mpeg1.mpg       -f lavfi -i "testsrc2=s=640x360:r=25:d=4" $TONE -c:v mpeg1video -b:v 3M -c:a mp2
 
 echo "HDR signalling"

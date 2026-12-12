@@ -478,6 +478,28 @@ final class Demuxer {
                 break
             }
         }
+        // MKV/MP4 that keep the parameter sets in-band (hev1/avc3 style): the hvcC/avcC is only a header with no VPS/SPS/PPS,
+        // and a format description built from it makes the system decoder fail on every frame. Take them from the first video packet.
+        let inBandSets: Bool = {
+            guard native, isLengthPrefixed else { return false }
+            if codec == "hevc" { return extradata.count < 23 || extradata[22] == 0 }
+            if codec == "h264" { return extradata.count < 6 || extradata[5] & 0x1f == 0 }
+            return false
+        }()
+        var inBandAnnexB: Data?
+        if inBandSets {
+            let lengthSize = codec == "hevc" ? (extradata.count > 21 ? Int(extradata[21] & 3) + 1 : 4)
+                                             : (extradata.count > 4 ? Int(extradata[4] & 3) + 1 : 4)
+            var first = preread.first { $0.pointee.stream_index == idx }
+            while first == nil, preread.count < 500, let p = av_packet_alloc() {
+                if av_read_frame(ctx, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); break }
+                preread.append(p)
+                if p.pointee.stream_index == idx { first = p }
+            }
+            if let p = first, p.pointee.size > 0, let data = p.pointee.data {
+                inBandAnnexB = Self.lengthPrefixedToAnnexB(data, Int(p.pointee.size), lengthSize: lengthSize)
+            }
+        }
         replay = preread
         // A throw from here on happens before every property is set, so deinit does not run: close what is open
         func abandon(_ e: Error) -> Error {
@@ -490,20 +512,26 @@ final class Demuxer {
         var decoderLabel = String(localized: "系统硬件解码")
         if native {
             var fd: CMVideoFormatDescription?
-            if isAnnexB {
-                // Annex-B: the format description is built from the parameter sets (VPS/SPS/PPS) in the bitstream; packet data is then converted to 4-byte length prefixes
-                annexB = true
-                nalLenSize = 4
+            if isAnnexB || inBandSets {
+                // Annex-B: the format description is built from the parameter sets (VPS/SPS/PPS) in the bitstream; packet data is then converted to 4-byte length prefixes.
+                // In-band sets: the same, from the first packet; the packets stay length-prefixed
+                annexB = isAnnexB
+                nalLenSize = isAnnexB ? 4 : (codec == "hevc" ? Int(extradata[21] & 3) + 1 : Int(extradata[4] & 3) + 1)
                 // Dolby Vision in TS/M2TS: the configuration box and the dvh1 tag (Profile 5) must be carried over too,
                 // or the system plays it as plain HDR10 (P8, converted P7) or with wrong colours (P5)
                 var dvAtoms: [String: Any] = [:]
                 if let d = dovi, codec == "hevc" { dvAtoms[d.boxName] = d.boxPayload }
                 let code = tag.utf8.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
                 do {
-                    fd = try Self.formatFromParameterSets(extradata, hevc: codec == "hevc", extra: ext,
-                                                          atoms: dvAtoms, codecType: codec == "hevc" ? code : nil)
-                } catch { throw abandon(error) }
-            } else {
+                    fd = try Self.formatFromParameterSets(isAnnexB ? extradata : (inBandAnnexB ?? Data()), hevc: codec == "hevc",
+                                                          extra: ext, atoms: dvAtoms, codecType: codec == "hevc" ? code : nil,
+                                                          nalUnitHeaderLength: nalLenSize)
+                } catch {
+                    // In-band sets not in the first packet: fall through to the container's box; the engine's decode-failure path hands it to software
+                    if isAnnexB { throw abandon(error) }
+                }
+            }
+            if fd == nil {
                 if codec == "hevc" && extradata.count > 21 { nalLenSize = Int(extradata[21] & 3) + 1 }
                 if codec == "h264" && extradata.count > 4 { nalLenSize = Int(extradata[4] & 3) + 1 }
                 var atoms: [String: Any] = [atomName!: extradata]
@@ -910,11 +938,27 @@ final class Demuxer {
         return out
     }
 
+    /// Length-prefixed NAL units (as in MKV/MP4 packets) → Annex-B with 4-byte start codes; stops at a length that runs past the end
+    static func lengthPrefixedToAnnexB(_ p: UnsafePointer<UInt8>, _ n: Int, lengthSize: Int) -> Data {
+        var out = Data()
+        var o = 0
+        while o + lengthSize <= n {
+            var l = 0
+            for i in 0..<lengthSize { l = (l << 8) | Int(p[o + i]) }
+            o += lengthSize
+            guard l > 0, l <= n - o else { break }
+            out.append(contentsOf: [0, 0, 0, 1])
+            out.append(p + o, count: l)
+            o += l
+        }
+        return out
+    }
+
     /// Builds the format description from the parameter sets in Annex-B extradata, then merges the colour/HDR extensions
     /// atoms: extra sample description boxes (dvcC / dvvC) added next to the hvcC / avcC the system builds;
     /// codecType: replaces the system's default tag (hvc1), e.g. dvh1 for Dolby Vision Profile 5
     static func formatFromParameterSets(_ extradata: Data, hevc: Bool, extra: [String: Any], atoms: [String: Any] = [:],
-                                        codecType: CMVideoCodecType? = nil) throws -> CMVideoFormatDescription {
+                                        codecType: CMVideoCodecType? = nil, nalUnitHeaderLength: Int = 4) throws -> CMVideoFormatDescription {
         let bytes = [UInt8](extradata)
         var sets: [[UInt8]] = []
         bytes.withUnsafeBufferPointer { bp in
@@ -930,10 +974,10 @@ final class Demuxer {
         let status: OSStatus = withPointers(sets) { ptrs, sizes in
             hevc ? CMVideoFormatDescriptionCreateFromHEVCParameterSets(
                        allocator: kCFAllocatorDefault, parameterSetCount: sets.count, parameterSetPointers: ptrs,
-                       parameterSetSizes: sizes, nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &fd)
+                       parameterSetSizes: sizes, nalUnitHeaderLength: Int32(nalUnitHeaderLength), extensions: nil, formatDescriptionOut: &fd)
                  : CMVideoFormatDescriptionCreateFromH264ParameterSets(
                        allocator: kCFAllocatorDefault, parameterSetCount: sets.count, parameterSetPointers: ptrs,
-                       parameterSetSizes: sizes, nalUnitHeaderLength: 4, formatDescriptionOut: &fd)
+                       parameterSetSizes: sizes, nalUnitHeaderLength: Int32(nalUnitHeaderLength), formatDescriptionOut: &fd)
         }
         guard status == noErr, let base = fd else { throw DemuxError.unsupported(String(localized: "参数集无效 (\(status))")) }
         // Merge the colour/HDR extensions and rebuild once

@@ -6,6 +6,7 @@ import AVFoundation
 import CFNetwork
 import CoreMedia
 import CoreVideo
+import VideoToolbox
 import Foundation
 
 // NetSource looks up titles of server items through RemotePlayback (Library); tests have no server items
@@ -56,6 +57,28 @@ if let d = open("formats/v_h264_444.mkv") {
 }
 if let d = open("real/R-F4-DV5_jellyfin.mkv") {
     check(d.info.tag == "dvh1" && d.info.dovi?.profile == 5, "DV Profile 5 tagged dvh1", "\(d.info.tag) \(d.info.dovi?.label ?? "-")")
+}
+// hvcC without parameter sets (they are in-band): the format description must be built from the first packet's VPS/SPS/PPS,
+// or the system decoder cannot even create a session
+if let d = open("formats/v_hevc_inband.mkv") {
+    let fd = d.formatDescription
+    var count = 0
+    if let fd { CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fd, parameterSetIndex: 0, parameterSetPointerOut: nil,
+                                                                   parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil) }
+    check(d.usesSystemDecoder && count >= 3, "in-band HEVC parameter sets → hardware, sets taken from the bitstream", "\(count)")
+    var session: VTDecompressionSession?
+    if let fd { VTDecompressionSessionCreate(allocator: nil, formatDescription: fd, decoderSpecification: nil,
+                                             imageBufferAttributes: nil, outputCallback: nil, decompressionSessionOut: &session) }
+    var decoded = 0, frames = 0
+    while let s = session, let p = d.readPacket() {
+        guard case .video(let sb) = p else { continue }
+        frames += 1
+        VTDecompressionSessionDecodeFrame(s, sampleBuffer: sb, flags: [], infoFlagsOut: nil) { st, _, img, _, _ in
+            if st == noErr && img != nil { decoded += 1 }
+        }
+    }
+    if let s = session { VTDecompressionSessionWaitForAsynchronousFrames(s); VTDecompressionSessionInvalidate(s) }
+    check(frames == 100 && decoded == frames, "in-band HEVC parameter sets: every frame decodes", "\(decoded)/\(frames)")
 }
 if let d = open("formats/v_rotate90.mp4") {
     check(d.info.rotation % 180 != 0, "rotation metadata read", "\(d.info.rotation)")
