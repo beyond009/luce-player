@@ -68,6 +68,9 @@ Things macOS insists on:
 
 ## Testing
 
+- **CI:** `.github/workflows/tests.yml` runs the headless tests and a Release build on every push to `main` and on pull requests. Dependencies and generated media are cached. Cases that need real-world samples are skipped there.
+- **Before pushing:** `git config core.hooksPath scripts/hooks` (once per clone) makes `git push` run the headless tests first when the push touches `App/`. `git push --no-verify` skips it.
+
 Test media is generated, never committed (`testsuite/` is git-ignored):
 
 ```sh
@@ -98,7 +101,7 @@ The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary di
 
 | Script | What it checks |
 |---|---|
-| `App/Tests/run.sh` | File-name parser unit tests (no Xcode needed) |
+| `App/Tests/run.sh` | Headless tests, no window: file-name parser, and the engine against FFmpeg (decode path choice, seeking, audio, subtitles, Dolby Vision signalling, software fallback, volume gain, scroll rules, scrub previews, proxy settings) |
 | `scripts/regress.sh` | Runtime cases: codecs, Dolby Vision, subtitles, aspect ratio, PiP, auto-advance |
 | `scripts/format_sweep.sh` | Plays every format sample, saving a screenshot, the info panel and CPU |
 | `scripts/library_test.sh` | Library scanning end to end |

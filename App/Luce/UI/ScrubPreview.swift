@@ -31,6 +31,7 @@ final class ScrubPreview {
 
     /// Main thread. done is called on the main thread, at once on a cache hit; a request overtaken by a newer one is never answered
     func image(at t: Double, _ done: @escaping (CGImage?) -> Void) {
+        guard !closed else { return }
         let key = Int(t / step)
         if let img = cache[key] { pending = nil; done(img); return }
         pending = (key, done)

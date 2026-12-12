@@ -26,6 +26,7 @@ mk v_av1.mkv         $SRC $TONE -c:v libsvtav1 -preset 12 -c:a libopus
 mk v_wmv2.wmv        $SRC $TONE -c:v wmv2 -b:v 3M -c:a wmav2
 mk v_flv.flv         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
 mk v_mov.mov         $SRC $TONE -c:v libx264 -preset ultrafast -c:a aac
+mk v_hevc.ts         $SRC $TONE -c:v libx265 -preset ultrafast -x265-params log-level=error -c:a ac3   # Annex-B HEVC, as in TS / M2TS rips
 mk v_mpeg1.mpg       -f lavfi -i "testsrc2=s=640x360:r=25:d=4" $TONE -c:v mpeg1video -b:v 3M -c:a mp2
 
 echo "geometry"

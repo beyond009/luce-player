@@ -1,0 +1,21 @@
+#!/bin/zsh
+# Runs the headless tests before a push to main, so a broken engine does not reach the remote.
+# Enable once per clone:  git config core.hooksPath scripts/hooks
+# Skip for one push:      git push --no-verify
+# Pushes that do not touch the app or its tests (README, docs) are not held up.
+root=$(git rev-parse --show-toplevel)
+run=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ $remote_ref == refs/heads/main ]] || continue
+  [[ $local_sha == 0000000000000000000000000000000000000000 ]] && continue      # deleting a branch
+  if [[ $remote_sha == 0000000000000000000000000000000000000000 ]]; then run=1; continue; fi
+  git diff --quiet "$remote_sha" "$local_sha" -- App scripts/build_deps.sh 2>/dev/null || run=1
+done
+(( run )) || exit 0
+echo "pre-push: running App/Tests/run.sh (skip with --no-verify)"
+out=$("$root/App/Tests/run.sh" 2>&1); code=$?
+print -r -- "$out" | grep -E "^FAIL|error:|passed|通过|失败" | tail -20
+if (( code != 0 )); then
+  echo "pre-push: tests failed, push stopped"
+  exit 1
+fi

@@ -201,7 +201,7 @@ final class PlaybackEngine {
     }
 
     /// A copy of a float PCM buffer multiplied by gain. Peaks are rounded off above 0.8 instead of clipping hard. nil for compressed audio
-    private static func amplified(_ sb: CMSampleBuffer, by gain: Float) -> CMSampleBuffer? {
+    static func amplified(_ sb: CMSampleBuffer, by gain: Float) -> CMSampleBuffer? {
         guard let fd = CMSampleBufferGetFormatDescription(sb),
               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fd)?.pointee,
               asbd.mFormatID == kAudioFormatLinearPCM, asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0, asbd.mBitsPerChannel == 32,

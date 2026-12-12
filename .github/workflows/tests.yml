@@ -1,0 +1,60 @@
+# Headless tests and a Release build on every push and pull request.
+# The dependencies (FFmpeg etc., about 10 minutes to build) and the generated test media are cached.
+# Tests that need real-world samples (testsuite/real, not redistributable in CI) are skipped here; run them locally.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System
+        run: |
+          sw_vers
+          xcodebuild -version
+          uname -m
+
+      - name: Tools
+        run: brew install xcodegen meson ninja cargo-c pkg-config ffmpeg
+
+      - name: Cache dependencies
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: deps/prefix
+          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_deps.sh') }}
+
+      - name: Build dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: scripts/build_deps.sh
+
+      - name: Cache test media
+        id: media
+        uses: actions/cache@v4
+        with:
+          path: testsuite/formats
+          key: media-${{ hashFiles('scripts/make_formats.sh') }}
+
+      - name: Generate test media
+        if: steps.media.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p testsuite
+          scripts/make_formats.sh
+
+      - name: Headless tests
+        run: App/Tests/run.sh
+
+      - name: Release build
+        run: App/build.sh

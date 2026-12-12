@@ -114,7 +114,11 @@ enum NetSource {
     /// Not covered: automatic configuration (PAC) and SOCKS-only setups, which FFmpeg cannot use.
     static func systemProxy(for url: URL) -> String? {
         guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() else { return nil }
-        let list = CFNetworkCopyProxiesForURL(url as CFURL, settings).takeRetainedValue() as? [[String: Any]] ?? []
+        return proxy(from: CFNetworkCopyProxiesForURL(url as CFURL, settings).takeRetainedValue() as? [[String: Any]] ?? [])
+    }
+
+    /// The first usable entry of the system's proxy list for an address (in the order the system would try them)
+    static func proxy(from list: [[String: Any]]) -> String? {
         for p in list {
             guard let type = p[kCFProxyTypeKey as String] as? String else { continue }
             if type == kCFProxyTypeNone as String { return nil }

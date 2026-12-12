@@ -782,59 +782,22 @@ final class PlayerView: NSView {
     // Directions follow the fingers whatever the "natural scrolling" setting: up = louder, right = forward.
     // A trackpad gesture keeps the axis it started on; the inertia after the fingers lift is ignored.
 
-    private enum ScrollAxis { case undecided, volume, seek }
-    private var scrollAxis = ScrollAxis.undecided
-    private var scrollTravel = CGPoint.zero
-    private var seekOwed = 0.0                   // seconds scrolled but not yet sent
-    private var volumeOwed = 0.0                 // volume scrolled but not yet sent
-    private var lastScrollSeek: CFAbsoluteTime = 0
+    private var scrollGesture = ScrollGesture()   // the rules are in ScrollGesture.swift
 
     override func scrollWheel(with e: NSEvent) {
         guard hasMedia else { super.scrollWheel(with: e); return }
         guard e.momentumPhase.isEmpty else { return }
         let natural = e.isDirectionInvertedFromDevice
-        let up = Double(natural ? -e.scrollingDeltaY : e.scrollingDeltaY)
-        let right = Double(natural ? e.scrollingDeltaX : -e.scrollingDeltaX)
-        if e.hasPreciseScrollingDeltas && e.phase.isEmpty {
-            // Smooth-scrolling mouse: pixel deltas but no gesture phases, so each event stands alone
-            if abs(up) >= abs(right) { scrollVolume(up) } else { seekOwed += right * 0.1; flushScrollSeek(force: false) }
-        } else if e.hasPreciseScrollingDeltas {
-            if e.phase.contains(.began) || e.phase.contains(.mayBegin) { scrollAxis = .undecided; scrollTravel = .zero; seekOwed = 0; volumeOwed = 0 }
-            if scrollAxis == .undecided {
-                scrollTravel.x += CGFloat(right); scrollTravel.y += CGFloat(up)
-                guard max(abs(scrollTravel.x), abs(scrollTravel.y)) >= 4 else { return }
-                scrollAxis = abs(scrollTravel.y) >= abs(scrollTravel.x) ? .volume : .seek
-            }
-            if scrollAxis == .volume {
-                scrollVolume(up)
-            } else {
-                seekOwed += right * 0.1                                                  // 100 pt = 10 s
-                flushScrollSeek(force: e.phase.contains(.ended))
-            }
-            if e.phase.contains(.ended) || e.phase.contains(.cancelled) { scrollAxis = .undecided }
-        } else if abs(up) >= abs(right) {
-            if up != 0 { delegate?.playerViewAdjustVolume(by: up > 0 ? 0.05 : -0.05) }   // one wheel notch
-        } else {
-            delegate?.playerViewSkip(right > 0 ? 5 : -5)
+        let phase: ScrollGesture.Phase = e.phase.isEmpty ? .none
+            : e.phase.contains(.began) || e.phase.contains(.mayBegin) ? .began
+            : e.phase.contains(.ended) || e.phase.contains(.cancelled) ? .ended : .changed
+        switch scrollGesture.handle(up: Double(natural ? -e.scrollingDeltaY : e.scrollingDeltaY),
+                                    right: Double(natural ? e.scrollingDeltaX : -e.scrollingDeltaX),
+                                    precise: e.hasPreciseScrollingDeltas, phase: phase, now: CFAbsoluteTimeGetCurrent()) {
+        case .volume(let d): delegate?.playerViewAdjustVolume(by: d)
+        case .seek(let s): delegate?.playerViewSkip(s)
+        case nil: break
         }
-    }
-
-    /// 250 pt of scrolling for the 0…100 % range; the volume moves in whole percent
-    private func scrollVolume(_ points: Double) {
-        volumeOwed += points * 0.004
-        guard abs(volumeOwed) >= 0.01 else { return }
-        let d = (volumeOwed * 100).rounded(.towardZero) / 100
-        volumeOwed -= d
-        delegate?.playerViewAdjustVolume(by: Float(d))
-    }
-
-    /// Seeks are sent a few times a second at most, each for the distance scrolled since the last one
-    private func flushScrollSeek(force: Bool) {
-        let now = CFAbsoluteTimeGetCurrent()
-        guard abs(seekOwed) >= 1, force || now - lastScrollSeek >= 0.15 else { return }
-        lastScrollSeek = now
-        delegate?.playerViewSkip(seekOwed)
-        seekOwed = 0
     }
 
     /// Scripted tests (--do testScroll… / testHoverPreview): the same code paths as real input, without moving the user's pointer
