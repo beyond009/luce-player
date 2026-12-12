@@ -8,6 +8,8 @@ import VideoToolbox
 
 /// Force software decoding for every format (testing, command line --sw)
 var forceSoftwareDecode = false
+/// Settings → Playback → hardware decoding; off sends every video to FFmpeg (for checking or working around the system decoder)
+var hardwareDecodeEnabled = true
 
 let AV_NOPTS: Int64 = Int64.min
 
@@ -328,7 +330,7 @@ final class Demuxer {
         let maybeInterlaced = fo == AV_FIELD_UNKNOWN
             && [AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_VC1].contains(par.codec_id)
         if deinterlaceEnabled && interlaced { native = false }
-        if forceSoftwareDecode || softwareVideo { native = false }
+        if forceSoftwareDecode || softwareVideo || !hardwareDecodeEnabled { native = false }
         // Software decoding keeps the Dolby Vision configuration only for P5 (converted on the GPU); other profiles play their HDR10 base layer
         let softwareP5 = !native && codec == "hevc" && dovi?.profile == 5
         if !native { if !softwareP5 { dovi = nil }; p7Convert = false }

@@ -13,9 +13,17 @@ enum Prefs {
             "preferredAudioLanguage": "",
             "preferredSubtitleLanguage": "",
             "deinterlace": true,
+            "hardwareDecode": true,
+            "hdrOutput": true,
         ])
         deinterlaceEnabled = deinterlace
+        hardwareDecodeEnabled = hardwareDecode
     }
+
+    /// Use the system's hardware decoder when it can take the video; off: FFmpeg decodes everything
+    static var hardwareDecode: Bool { d.bool(forKey: "hardwareDecode") }
+    /// Show HDR video as HDR; off: the system tone-maps it to SDR
+    static var hdrOutput: Bool { d.bool(forKey: "hdrOutput") }
 
     /// Deinterlace interlaced video (DVD, TV recordings): sends it to the software path with bwdif. From the next file opened
     static var deinterlace: Bool { d.bool(forKey: "deinterlace") }

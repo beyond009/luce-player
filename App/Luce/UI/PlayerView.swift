@@ -208,13 +208,41 @@ final class PlayerView: NSView {
         l.videoGravity = .resize
         // Defaults to false on macOS (AVPlayer asserts this itself); without it the display dims and sleeps during playback
         l.preventsDisplaySleepDuringVideoPlayback = true
+        applyDynamicRange(l)
         placeVideoLayer(l)
         l.backgroundColor = NSColor.black.cgColor
+    }
+
+    /// Settings → HDR off: the system tone-maps the video to SDR. preferredDynamicRange only affects the layer it is set
+    /// on, and the display layer draws video in sublayers it creates itself once frames arrive, so it is applied to the
+    /// whole tree (again whenever the tree changes, see refreshDynamicRangeIfNeeded). On: each layer gets back the value
+    /// it had (the display layer sets its own). macOS 26 and later; earlier systems have no equivalent, so the setting is hidden there.
+    func applyDynamicRange(_ root: AVSampleBufferDisplayLayer? = nil) {
+        guard #available(macOS 26.0, *) else { return }
+        let hdr = Prefs.hdrOutput
+        func apply(_ l: CALayer) {
+            let id = ObjectIdentifier(l)
+            if originalRange[id] == nil { originalRange[id] = l.preferredDynamicRange.rawValue }
+            l.preferredDynamicRange = hdr ? CALayer.DynamicRange(rawValue: originalRange[id]!) : .standard
+            for s in l.sublayers ?? [] { apply(s) }
+        }
+        apply(root ?? videoLayer)
+    }
+    private var originalRange: [ObjectIdentifier: String] = [:]
+
+    private var layerCount = 0
+    /// Called from the player's tick: reapplies the HDR setting when the display layer has added sublayers
+    func refreshDynamicRangeIfNeeded() {
+        func count(_ l: CALayer) -> Int { 1 + (l.sublayers ?? []).reduce(0) { $0 + count($1) } }
+        let n = count(videoLayer)
+        if n != layerCount { layerCount = n; applyDynamicRange() }
     }
 
     /// A new video layer for each opened file (a renderer can belong to only one synchronizer)
     func resetVideoLayer() -> AVSampleBufferDisplayLayer {
         let l = AVSampleBufferDisplayLayer()
+        originalRange.removeAll()   // before configureVideoLayer, which records the new layer's own value
+        layerCount = 0
         configureVideoLayer(l)
         layer?.replaceSublayer(videoLayer, with: l)
         videoLayer = l

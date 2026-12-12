@@ -203,6 +203,16 @@ private final class PlaybackSettings: SettingsPage {
             player?.extras.applyFloat()
         })
         spacer()
+        row(String(localized: "解码"), checkbox(String(localized: "使用硬件解码"), "hardwareDecode") {
+            hardwareDecodeEnabled = Prefs.hardwareDecode
+            player?.reopenCurrent()
+        })
+        note(String(localized: "关闭后所有视频都由 FFmpeg 软件解码, 更耗电, 一般只用来排查问题。正在播放的视频会在当前位置重新打开。"))
+        if #available(macOS 26.0, *) {   // the system offers this per layer from macOS 26 on
+            row("HDR", checkbox(String(localized: "以 HDR 显示 HDR 视频"), "hdrOutput") { player?.playerView.applyDynamicRange() })
+            note(String(localized: "关闭后 HDR 视频由系统转为 SDR 显示。立即生效。"))
+        }
+        spacer()
         row(String(localized: "隔行视频"), checkbox(String(localized: "去隔行"), "deinterlace") { deinterlaceEnabled = Prefs.deinterlace })
         note(String(localized: "DVD、电视录像等隔行扫描的视频改用软件解码并去隔行 (bwdif, 输出双倍帧率), 消除运动时的梳齿纹。从下一个打开的文件开始生效。"))
         spacer()

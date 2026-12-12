@@ -94,6 +94,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // MARK: Open / close
 
+    /// Reopens the current file at the current position, e.g. after the hardware decoding setting changed
+    func reopenCurrent() {
+        guard let u = url, let pos = engine?.currentTime else { return }
+        open(u, startAt: pos)
+    }
+
     /// softwareVideo: decode video with FFmpeg even if the system could (used after the system decoder failed on this file)
     func open(_ url: URL, startAt: Double? = nil, softwareVideo: Bool = false) {
         // A subtitle file was dropped/opened: add it to the current video
@@ -695,6 +701,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         // The buffered range is shown only for network playback (local files read fast; showing it would only be noise)
         let buffered = d.isNetwork ? t + engine.stats.aheadSeconds : nil
         playerView.updateTime(current: t, duration: engine.duration, playing: engine.playing, bufferedUntil: buffered)
+        playerView.refreshDynamicRangeIfNeeded()
         extras.tick()
         nowPlaying.tick()
         if engine.playing && engine.isAtEnd && t >= engine.duration - 0.1 {
@@ -781,6 +788,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         let hdrOutput: String
         if !hdrContent {
             hdrOutput = String(localized: "SDR 内容")
+        } else if #available(macOS 26.0, *), !Prefs.hdrOutput {
+            hdrOutput = String(localized: "已关闭 (设置), 按 SDR 显示")
         } else if edrMax <= 1.01 {
             hdrOutput = String(localized: "未生效：这块屏幕不支持 HDR，已转为 SDR 显示")
         } else if edrNow > 1.01 {

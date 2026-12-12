@@ -8317,6 +8317,138 @@
         }
       }
     },
+    "已关闭 (设置), 按 SDR 显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "off (Settings); shown as SDR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已关闭 (设置), 按 SDR 显示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已關閉 (設定), 按 SDR 顯示"
+          }
+        }
+      }
+    },
+    "解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoding"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解碼"
+          }
+        }
+      }
+    },
+    "使用硬件解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use hardware decoding"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用硬件解码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用硬體解碼"
+          }
+        }
+      }
+    },
+    "关闭后所有视频都由 FFmpeg 软件解码, 更耗电, 一般只用来排查问题。正在播放的视频会在当前位置重新打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, FFmpeg decodes all video in software, which uses more power; mainly for troubleshooting. A video that is playing reopens at the current position."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后所有视频都由 FFmpeg 软件解码, 更耗电, 一般只用来排查问题。正在播放的视频会在当前位置重新打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉後所有影片都由 FFmpeg 軟體解碼, 更耗電, 一般只用來排查問題。正在播放的影片會在目前位置重新開啟。"
+          }
+        }
+      }
+    },
+    "以 HDR 显示 HDR 视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show HDR video as HDR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 HDR 显示 HDR 视频"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 HDR 顯示 HDR 影片"
+          }
+        }
+      }
+    },
+    "关闭后 HDR 视频由系统转为 SDR 显示。立即生效。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, the system converts HDR video to SDR. Takes effect immediately."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后 HDR 视频由系统转为 SDR 显示。立即生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉後 HDR 影片由系統轉為 SDR 顯示。立即生效。"
+          }
+        }
+      }
+    },
     "去隔行 (bwdif)" : {
       "localizations" : {
         "en" : {
