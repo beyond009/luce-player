@@ -6,12 +6,15 @@ name: Tests
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
 
+# A newer push replaces an older run of the same pull request; every push to main is tested to the end
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -30,9 +33,10 @@ jobs:
         # rust: the runner image has no cargo, which libdovi needs. ffmpeg: only to generate test media
         run: brew install xcodegen meson ninja rust cargo-c pkg-config ffmpeg
 
-      - name: Cache dependencies
+      # Caches are saved as soon as they are built, so a later failure or cancellation does not throw the work away
+      - name: Restore dependencies
         id: deps
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: deps/prefix
           key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_deps.sh') }}
@@ -41,9 +45,16 @@ jobs:
         if: steps.deps.outputs.cache-hit != 'true'
         run: scripts/build_deps.sh
 
-      - name: Cache test media
+      - name: Save dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deps/prefix
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Restore test media
         id: media
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: testsuite/formats
           key: media-${{ hashFiles('scripts/make_formats.sh') }}
@@ -53,6 +64,13 @@ jobs:
         run: |
           mkdir -p testsuite
           scripts/make_formats.sh
+
+      - name: Save test media
+        if: steps.media.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: testsuite/formats
+          key: ${{ steps.media.outputs.cache-primary-key }}
 
       - name: Headless tests
         run: App/Tests/run.sh
