@@ -1,5 +1,5 @@
-// 片库窗口的界面 (SwiftUI): 左边栏 (首页 / 电影 / 剧集 / 全部 / 各文件夹), 右边海报墙或剧集列表。
-// 双击播放; 右键: 播放、从头播放、标记已看/未看、在 Finder 中显示。
+// Library window UI (SwiftUI): sidebar (Home / Movies / TV Shows / All Videos / each folder), poster grid or episode list on the right.
+// Double-click plays; right-click: Play, Play from Start, Mark as Watched/Unwatched, Show in Finder.
 
 import AppKit
 import SwiftUI
@@ -69,7 +69,7 @@ struct LibraryRootView: View {
         .sheet(isPresented: $model.showingLogin) { ServerLoginView(model: model) }
         .sheet(isPresented: $model.showingShares) { NetworkShareView(model: model) }
         .sheet(item: $model.rematchTarget) { t in RematchView(model: model, target: t) }
-        .onChange(of: model.section) { model.navPath = NavigationPath() }   // 换栏目时回到栏目首页
+        .onChange(of: model.section) { model.navPath = NavigationPath() }   // Switching sections returns to the section's top page
         .toolbar {
             ToolbarItem(placement: .status) {
                 if let s = model.status {
@@ -108,7 +108,7 @@ struct LibraryRootView: View {
     }
 }
 
-// MARK: 空片库
+// MARK: Empty library
 
 struct EmptyLibraryView: View {
     @ObservedObject var model: LibraryModel
@@ -130,7 +130,7 @@ struct EmptyLibraryView: View {
     }
 }
 
-// MARK: 首页
+// MARK: Home
 
 struct HomeView: View {
     @ObservedObject var model: LibraryModel
@@ -156,7 +156,7 @@ struct HomeView: View {
     }
 }
 
-// MARK: 筛选和排序
+// MARK: Filtering and sorting
 
 struct FilterBar: View {
     @ObservedObject var model: LibraryModel
@@ -182,7 +182,7 @@ struct FilterBar: View {
         .font(.callout)
     }
 
-    /// 没筛选时显示“观看”, 筛选了显示选中的值 (高亮)
+    /// Shows "Watched" when unfiltered, the selected value (highlighted) when filtered
     private func menu<C: View>(_ name: String, _ value: String, active: Bool, @ViewBuilder _ content: () -> C) -> some View {
         Menu { content() } label: { Text(active ? value : name) }
             .menuStyle(.borderlessButton).fixedSize()
@@ -201,7 +201,7 @@ struct EmptyResult: View {
     }
 }
 
-// MARK: 服务器页: 继续观看 + 电影 + 剧集
+// MARK: Server page: Continue Watching + Movies + TV Shows
 
 struct ServerHomeView: View {
     @ObservedObject var model: LibraryModel
@@ -240,7 +240,7 @@ struct ServerHomeView: View {
     }
 }
 
-// MARK: 网格
+// MARK: Grid
 
 struct EntryGrid: View {
     @ObservedObject var model: LibraryModel
@@ -281,7 +281,7 @@ struct EntryGridContent: View {
     }
 }
 
-/// 电影 / 单集卡片: 封面 + 进度条 + 标题 + 规格
+/// Film / episode card: cover + progress bar + title + specs
 struct ItemCard: View {
     @ObservedObject var model: LibraryModel
     let item: MediaItem
@@ -312,7 +312,7 @@ struct ItemCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.play(item) }
-        .onTapGesture(count: 1) { model.open(item) }   // 单击看详情, 双击直接播放
+        .onTapGesture(count: 1) { model.open(item) }   // Click for details, double-click to play
         .contextMenu { ItemMenu(model: model, items: [item]) }
         .help(item.isRemote ? (item.episodeName ?? item.fileName) : item.path)
     }
@@ -363,7 +363,7 @@ struct ShowCard: View {
     }
 }
 
-/// 规格标记: 4K、DV/HDR10/HLG
+/// Spec badges: 4K, DV/HDR10/HLG
 struct Badges: View {
     let item: MediaItem
     var body: some View {
@@ -409,7 +409,7 @@ struct ItemMenu: View {
     }
 }
 
-// MARK: 剧集页
+// MARK: Show page
 
 struct EpisodeRow: View {
     @ObservedObject var model: LibraryModel
@@ -447,7 +447,7 @@ struct EpisodeRow: View {
     }
 }
 
-// MARK: 文件列表 (全部 / 某个文件夹)
+// MARK: File list (all / one folder)
 
 struct ItemList: View {
     @ObservedObject var model: LibraryModel
@@ -480,15 +480,15 @@ struct ItemList: View {
     }
 }
 
-// MARK: 封面图
+// MARK: Cover images
 
-/// 封面 (16:9): 本地截图文件, 或服务器图片 (下载后存进 thumbs/ 缓存), 后台加载
+/// Cover (16:9): local thumbnail file, or server image (downloaded and cached in thumbs/), loaded in the background
 struct ThumbView: View {
     let source: (file: String?, remote: URL?)
     let store: LibraryStore
     var aspect: CGFloat = 16 / 9
     @State private var image: NSImage?
-    private var key: String { (source.file ?? "") + "|" + (source.remote?.absoluteString ?? "") }   // 匹配到 TMDB 后换图
+    private var key: String { (source.file ?? "") + "|" + (source.remote?.absoluteString ?? "") }   // Image changes after a TMDB match
 
     var body: some View {
         Rectangle().fill(Color.gray.opacity(0.18))
@@ -508,7 +508,7 @@ struct ThumbView: View {
 enum ThumbCache {
     private static let cache = NSCache<NSString, NSImage>()
     static func load(_ source: (file: String?, remote: URL?), store: LibraryStore) async -> NSImage? {
-        // 有网络图片先用它; 下载不了 (例如连不上 TMDB 图片服务器) 时退回本地截图
+        // A network image is used first; if it cannot be downloaded (e.g. the TMDB image server is unreachable), fall back to the local thumbnail
         if let r = source.remote, let i = await loadRemote(r, store: store) { return i }
         guard let file = source.file else { return nil }
         if let i = cache.object(forKey: file as NSString) { return i }
@@ -520,16 +520,16 @@ enum ThumbCache {
 }
 
 extension ThumbCache {
-    /// 服务器图片: 地址里有图片版本 (tag), 同一地址内容不变, 下载一次存到 thumbs/ 下
+    /// Server images: the URL carries the image version (tag) so its content never changes; downloaded once into thumbs/
     static func loadRemote(_ url: URL, store: LibraryStore) async -> NSImage? {
         var c = URLComponents(url: url, resolvingAgainstBaseURL: false)
         c?.scheme = nil; c?.host = nil; c?.port = nil
         let name = "srv_" + String((c?.string ?? url.path).map { $0.isLetter || $0.isNumber ? $0 : "_" }.suffix(150)) + ".jpg"
         if let i = await load((name, nil), store: store) { return i }
-        // 国内连 image.tmdb.org 时不时 TLS 失败 (每次失败的不一样): 隔一会儿重试, 并限制同时下载的数量
+        // From mainland China, TLS to image.tmdb.org fails now and then (differently each time): retry after a while and limit concurrent downloads
         await downloadSlots.acquire()
         defer { Task { await downloadSlots.release() } }
-        // TMDB 图片: 两个图片地址轮流试
+        // TMDB images: the two image hosts are tried in turn
         var candidates = [url]
         if let h = url.host, TMDB.imageHosts.contains(h), var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             candidates = TMDB.imageHosts.compactMap { c.host = $0; return c.url }
@@ -552,12 +552,12 @@ extension ThumbCache {
     private static let downloadSlots = AsyncSlots(6)
     private static let imageSession: URLSession = {
         let c = URLSessionConfiguration.default
-        c.timeoutIntervalForRequest = 12   // 连接被干扰时别等 60 秒
+        c.timeoutIntervalForRequest = 12   // Don't wait 60 seconds when the connection is being interfered with
         return URLSession(configuration: c)
     }()
 }
 
-/// 最多 n 个同时进行
+/// At most n at the same time
 actor AsyncSlots {
     private var free: Int
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -576,7 +576,7 @@ func formatMinutes(_ s: Double) -> String {
     return m >= 60 ? String(localized: "\(m / 60) 小时 \(m % 60) 分") : String(localized: "\(max(m, 1)) 分钟")
 }
 
-// MARK: 连接服务器
+// MARK: Connecting to a server
 
 struct ServerLoginView: View {
     @ObservedObject var model: LibraryModel

@@ -1,14 +1,14 @@
-// 片库数据: SQLite 存在 ~/Library/Application Support/Luce/library.sqlite, 封面截图在同目录 thumbs/ 下。
-// 所有数据库操作在一个串行队列上同步执行, 任何线程都可以调用。
+// Library data: SQLite at ~/Library/Application Support/Luce/library.sqlite, cover frames in thumbs/ in the same folder.
+// All database work runs synchronously on one serial queue and may be called from any thread.
 
 import Foundation
 
 struct LibraryFolder: Identifiable, Equatable {
     let id: Int
-    var path: String               // 服务器: server:<服务器 ID>/<用户 ID>
-    var remountURL: String?        // 网络共享: 用来在未挂载时重新挂载 (smb://服务器/共享)
+    var path: String               // Servers: server:<server ID>/<user ID>
+    var remountURL: String?        // Network shares: for remounting when not mounted (smb://server/share)
     var lastScan: Double?
-    var server: ServerAccount?     // Jellyfin / Emby 服务器账号
+    var server: ServerAccount?     // Jellyfin / Emby server account
     var name: String { server.map { $0.serverName } ?? (path as NSString).lastPathComponent }
     var isServer: Bool { server != nil }
 }
@@ -29,35 +29,35 @@ struct MediaItem: Identifiable, Equatable {
     var height: Int?
     var codec: String?
     var hdr: String?               // DV / HDR10 / HLG / SDR
-    var dvProfile: String?         // P8.1 等
-    var audio: String?             // 第一条音轨, 例如 "truehd 8ch"
-    var thumb: String?             // thumbs/ 下的文件名
+    var dvProfile: String?         // P8.1 etc.
+    var audio: String?             // First audio track, e.g. "truehd 8ch"
+    var thumb: String?             // File name under thumbs/
     var probed: Bool
     var probeError: String?
     var addedAt: Double
     var missing: Bool
-    var position: Double           // 看到哪里 (秒), 0 = 没看或看完
+    var position: Double           // Where viewing stopped (seconds), 0 = not started or finished
     var watched: Bool
     var playedAt: Double?
-    // 服务器上的视频
+    // Item on a server
     var remoteID: String?
     var episodeName: String?
-    var image: String?             // 服务器图片路径 (相对服务器地址)
+    var image: String?             // Server image path (relative to the server address)
     var seriesImage: String?
     var remoteFileName: String?
     // TMDB
     var tmdbID: Int?
     var overview: String?
-    var parsedTitle: String?       // 匹配前从文件名识别出的片名 (title 换成了 TMDB 的中文名)
+    var parsedTitle: String?       // Title parsed from the file name before matching (title is replaced by TMDB's)
     var episodeOverview: String?
-    var poster: String?            // 竖版海报 (TMDB 完整地址, 或服务器图片路径)
+    var poster: String?            // Portrait poster (full TMDB URL, or server image path)
     var searchTitle: String { parsedTitle ?? title }
 
     var isRemote: Bool { remoteID != nil }
-    var url: URL { URL(fileURLWithPath: path) }   // 只对本地文件有意义
+    var url: URL { URL(fileURLWithPath: path) }   // Meaningful for local files only
     var fileName: String { remoteFileName ?? (path as NSString).lastPathComponent }
-    /// 剧集按剧名分组的键
-    /// 服务器上的剧按服务器分开 (不和本地同名剧混在一起)
+    /// Key grouping episodes by show
+    /// Shows on a server are kept apart per server (not mixed with local shows of the same name)
     var showKey: String {
         if isRemote { return "\(folderID)|\(title.lowercased())" }
         if let tmdbID { return "tmdb\(tmdbID)" }
@@ -115,7 +115,7 @@ final class LibraryStore {
     /// Set when the library database could not be opened at launch and a fresh one was started (the old file is kept as library.sqlite.broken-*)
     private(set) var recoveredFromError: String?
 
-    /// 测试时用环境变量 LUCE_LIBRARY_DIR 指到别的目录, 不碰真正的片库
+    /// Tests point LUCE_LIBRARY_DIR at another folder so the real library is untouched
     static var defaultDirectory: URL {
         if let d = ProcessInfo.processInfo.environment["LUCE_LIBRARY_DIR"] { return URL(fileURLWithPath: d, isDirectory: true) }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Luce", isDirectory: true)
@@ -125,7 +125,7 @@ final class LibraryStore {
     let thumbsDirectory: URL
     private let db: SQLiteDB
     private let queue = DispatchQueue(label: "library.db")
-    /// 数据变化时 (主线程) 通知
+    /// Posted (on the main thread) when data changes
     static let didChange = Notification.Name("LibraryStoreDidChange")
 
     init(directory: URL) throws {
@@ -166,7 +166,7 @@ final class LibraryStore {
             CREATE INDEX IF NOT EXISTS items_folder ON items(folder_id);
             CREATE INDEX IF NOT EXISTS items_title ON items(kind, title);
             """)
-        // 第 2 版: Jellyfin / Emby 服务器
+        // Version 2: Jellyfin / Emby servers
         let version = try db.query("PRAGMA user_version") { $0.int(0) ?? 0 }.first ?? 0
         if version < 2 {
             try db.transaction {
@@ -181,7 +181,7 @@ final class LibraryStore {
                     """)
             }
         }
-        // 第 3 版: TMDB
+        // Version 3: TMDB
         if version < 3 {
             try db.transaction {
                 try db.exec("""
@@ -193,7 +193,7 @@ final class LibraryStore {
                     """)
             }
         }
-        // 第 4 版: 每集简介, 竖版海报
+        // Version 4: episode overviews, portrait posters
         if version < 4 {
             try db.transaction {
                 try db.exec("""
@@ -203,7 +203,7 @@ final class LibraryStore {
                     """)
             }
         }
-        // 第 5 版: 记下 TMDB 资料的语言 (以前都是 zh-CN), 界面语言变了按它重新取
+        // Version 5: the language of the TMDB data is recorded (previously always zh-CN); refetched in it when the UI language changes
         if version < 5 {
             try db.transaction {
                 try db.exec("""
@@ -240,7 +240,7 @@ final class LibraryStore {
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.didChange, object: self) }
     }
 
-    // MARK: 文件夹
+    // MARK: Folders
 
     func folders() -> [LibraryFolder] {
         let list: [LibraryFolder] = sync {
@@ -262,7 +262,7 @@ final class LibraryStore {
         return r
     }
 
-    /// 加入服务器账号 (同一服务器同一用户再登录一次就更新令牌)
+    /// Adds a server account (logging in again as the same user on the same server updates the token)
     @discardableResult
     func addServer(_ a: ServerAccount) -> LibraryFolder? {
         let path = "server:\(a.serverID)/\(a.userID)"
@@ -278,7 +278,7 @@ final class LibraryStore {
         return r
     }
 
-    /// 服务器同步结果: 新的加入, 已有的更新资料和观看记录 (以服务器为准), 服务器上没有了的标记缺失
+    /// Server sync result: new items added, existing ones get updated details and watch state (the server's win), items gone from the server marked missing
     func applyRemote(folderID: Int, items: [RemoteItem]) -> ScanResult {
         var res = ScanResult()
         let old = stamps(folderID: folderID)
@@ -324,7 +324,7 @@ final class LibraryStore {
         notify()
     }
 
-    /// 网络共享重新挂载到了别的挂载点 (例如 /Volumes/Movies-1): 文件夹和条目路径一起改
+    /// A network share was remounted at another mount point (e.g. /Volumes/Movies-1): folder and item paths change together
     func relocateFolder(_ id: Int, to newPath: String) {
         sync {
             guard let old = try db.query("SELECT path FROM folders WHERE id = ?", id, map: { $0.text(0)! }).first, old != newPath else { return }
@@ -342,7 +342,7 @@ final class LibraryStore {
         sync { try db.run("UPDATE folders SET last_scan = ? WHERE id = ?", Date().timeIntervalSince1970, folderID) }
     }
 
-    // MARK: 扫描用
+    // MARK: For scanning
 
     struct FileStamp { let id: Int; let size: Int; let mtime: Double; let missing: Bool }
 
@@ -357,7 +357,7 @@ final class LibraryStore {
 
     struct ScanResult { var added = 0; var changed = 0; var missing = 0; var restored = 0 }
 
-    /// 一个文件夹扫描完: 新文件加入, 变了的文件重新识别并标记为待探测, 不见了的标记为缺失 (保留观看记录)
+    /// One folder scanned: new files added, changed files parsed again and queued for probing, vanished ones marked missing (watch history kept)
     func applyScan(folderID: Int, files: [(path: String, size: Int, mtime: Double)]) -> ScanResult {
         var res = ScanResult()
         let now = Date().timeIntervalSince1970
@@ -414,7 +414,7 @@ final class LibraryStore {
         }
     }
 
-    // MARK: 浏览
+    // MARK: Browsing
 
     private static let columns = """
         id, folder_id, path, size, kind, title, year, season, episode, end_episode, duration, width, height, codec, hdr, dv, audio,
@@ -435,7 +435,7 @@ final class LibraryStore {
                   episodeOverview: r.text(33), poster: r.text(34))
     }
 
-    /// 所有在场的条目 (缺失的不显示)
+    /// All items present (missing ones are not shown)
     func allItems() -> [MediaItem] {
         sync { try db.query("SELECT \(Self.columns) FROM items WHERE missing = 0", map: Self.item) } ?? []
     }
@@ -446,13 +446,13 @@ final class LibraryStore {
 
     // MARK: TMDB
 
-    /// 还没匹配过的本地视频 (服务器上的不管, 手动改过的不管)
+    /// Local items not yet matched (server items and manually edited ones are left alone)
     func unmatchedItems() -> [MediaItem] {
         sync { try db.query("SELECT \(Self.columns) FROM items WHERE remote_id IS NULL AND tmdb_checked IS NULL AND missing = 0 AND user_edited = 0",
                             map: Self.item) } ?? []
     }
 
-    /// 匹配到了: 片名换成 TMDB 的 (原来的留在 parsed_title), 电影用背景图, 剧集用剧的背景图 + 每集标题和截图
+    /// Matched: the title becomes TMDB's (the old one stays in parsed_title); films get the backdrop, episodes the show's backdrop + each episode's title and still
     func saveMatch(_ ids: [Int], _ m: TMDB.Match, episodes: [Int: TMDB.EpisodeInfo]) {
         let now = Date().timeIntervalSince1970
         let lang = TMDB.language
@@ -482,7 +482,7 @@ final class LibraryStore {
         notify()
     }
 
-    /// 取消匹配: 片名恢复成从文件名识别的, TMDB 的图和资料清掉, 以后也不再自动匹配
+    /// Unmatched: the title goes back to the one parsed from the file name, TMDB images and details are cleared, and it is not matched automatically again
     func clearMatch(_ ids: [Int]) {
         let now = Date().timeIntervalSince1970
         sync {
@@ -500,7 +500,7 @@ final class LibraryStore {
         notify()
     }
 
-    /// 匹配过但要重新取资料: 还没有海报 (旧版本匹配的), 或资料语言不是 language
+    /// Matched but needing details refetched: no poster yet (matched by an older version), or details not in `language`
     func itemsNeedingBackfill(language: String) -> [MediaItem] {
         sync { try db.query("""
             SELECT \(Self.columns) FROM items WHERE remote_id IS NULL AND tmdb_id IS NOT NULL AND missing = 0
@@ -508,20 +508,20 @@ final class LibraryStore {
             """, language, map: Self.item) } ?? []
     }
 
-    /// 没匹配上的重新排队 (换了令牌, 或之前连不上 TMDB)
+    /// Unmatched items queued again (new token, or TMDB was unreachable before)
     func resetUnmatched() {
         sync { try db.run("UPDATE items SET tmdb_checked = NULL WHERE tmdb_id IS NULL AND remote_id IS NULL") }
     }
 
-    /// 搜过但没找到: 不再自动搜 (以后手动重新匹配)
+    /// Searched but not found: no more automatic searches (manual rematch later)
     func markChecked(_ ids: [Int]) {
         let now = Date().timeIntervalSince1970
         sync { try db.transaction { for id in ids { try db.run("UPDATE items SET tmdb_checked = ? WHERE id = ?", now, id) } } }
     }
 
-    // MARK: 观看记录
+    // MARK: Watch history
 
-    /// 播放器定时调用: 记录看到哪里; 看到最后 30 秒 (或 95%) 算看完
+    /// Called by the player on a timer: records the position; the last 30 seconds (or 95%) count as watched
     func recordProgress(path: String, position t: Double, duration: Double) {
         let now = Date().timeIntervalSince1970
         let done = duration > 0 && (t > duration - 30 || t / duration > 0.95)
@@ -545,7 +545,7 @@ final class LibraryStore {
         notify()
     }
 
-    /// 手动修改识别结果 (之后重新扫描不覆盖)
+    /// Manual edit of the parsed result (later rescans do not overwrite it)
     func setIdentity(_ id: Int, kind: ParsedName.Kind, title: String, year: Int?, season: Int?, episode: Int?) {
         sync {
             try db.run("UPDATE items SET kind = ?, title = ?, year = ?, season = ?, episode = ?, user_edited = 1 WHERE id = ?",

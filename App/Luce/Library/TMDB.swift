@@ -1,9 +1,9 @@
-// TMDB (themoviedb.org): 给本地片库的电影和剧集找片名 (语言跟随界面)、背景图、简介、每集标题和截图。
-// 请求从这台 Mac 直接发到 TMDB (没有我们自己的后端)。用 api.tmdb.org: 它在国内通常能直连,
-// api.themoviedb.org 常常连不上 (2026-12 实测)。图片用 images.tmdb.org: 国内能直连,
-// 而 image.tmdb.org 不开代理时 TLS 连接会被打断 (下载时两个地址轮流试)。
-// 令牌: 设置里用户填的优先, 否则用 app 内置的 (TMDBKey.swift)。
-// 服务器 (Jellyfin / Emby) 上的视频不在这里匹配: 服务器自己会刮削。
+// TMDB (themoviedb.org): finds titles (in the UI language), backdrops, overviews, episode titles and stills for films and shows in the local library.
+// Requests go straight from this Mac to TMDB (there is no backend of ours). api.tmdb.org is used: it is usually reachable from mainland China,
+// while api.themoviedb.org often is not (measured 2026-12). Images come from images.tmdb.org, reachable from mainland China,
+// while TLS to image.tmdb.org is cut off without a proxy (downloads try both hosts in turn).
+// Token: the one the user entered in settings wins, otherwise the one built into the app (TMDBKey.swift).
+// Items on servers (Jellyfin / Emby) are not matched here: the servers scrape them themselves.
 
 import Foundation
 
@@ -23,19 +23,19 @@ enum TMDB {
     static let apiHosts = ["https://api.tmdb.org/3", "https://api.themoviedb.org/3"]
     static let imageBase = "https://images.tmdb.org/t/p/"
     static let imageHosts = ["images.tmdb.org", "image.tmdb.org"]
-    /// 资料语言跟随界面语言: 中文界面 (简/繁) 用 zh-CN, 其余 en-US。
-    /// 每个视频记下取资料时的语言 (items.tmdb_lang), 界面语言变了会按已有的 TMDB 编号重新取 (不重新匹配)
+    /// Detail language follows the UI language: Chinese UI (Simplified/Traditional) uses zh-CN, everything else en-US.
+    /// Each item records the language of its details (items.tmdb_lang); when the UI language changes, details are refetched by the existing TMDB ID (no rematching)
     static var language: String {
         (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("zh") ? "zh-CN" : "en-US"
     }
 
-    /// 设置里用户自己的令牌 (v4 读访问令牌, 或 v3 API key)
+    /// The user's own token from settings (v4 read access token, or v3 API key)
     static var userToken: String? {
         get { UserDefaults.standard.string(forKey: "tmdbUserToken").flatMap { $0.isEmpty ? nil : $0 } }
         set { UserDefaults.standard.set(newValue, forKey: "tmdbUserToken") }
     }
     static var token: String? { userToken ?? (tmdbBuiltInToken.isEmpty ? nil : tmdbBuiltInToken) }
-    /// 编译时有没有自带令牌 (开源仓库里没有, 自己编译的版本要用户填)
+    /// Whether a token was built in (the open-source repository has none; self-built copies need the user's own)
     static var hasBuiltInToken: Bool { !tmdbBuiltInToken.isEmpty }
     static let apiSettingsURL = URL(string: "https://www.themoviedb.org/settings/api")!
 
@@ -45,7 +45,7 @@ enum TMDB {
         c.httpMaximumConnectionsPerHost = 4
         return URLSession(configuration: c)
     }()
-    private static var workingHost = 0   // 上次能用的地址
+    private static var workingHost = 0   // Last host that worked
 
     static func get(_ path: String, _ query: [String: String] = [:]) async throws -> [String: Any] {
         guard let token else { throw TMDBError.noToken }
@@ -55,7 +55,7 @@ enum TMDB {
             var c = URLComponents(string: apiHosts[hi] + path)!
             var q = query
             q["language"] = q["language"] ?? language
-            let isV3Key = !token.contains(".")   // v3 key 是 32 位十六进制, v4 令牌是 JWT
+            let isV3Key = !token.contains(".")   // A v3 key is 32 hex digits, a v4 token is a JWT
             if isV3Key { q["api_key"] = token }
             c.queryItems = q.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
             var r = URLRequest(url: c.url!)
@@ -65,7 +65,7 @@ enum TMDB {
                 let (d, resp) = try await session.data(for: r)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 if code == 401 { throw TMDBError.badToken }
-                if code == 429 {   // 太快了: 等一下再试同一个地址
+                if code == 429 {   // Too fast: wait and retry the same host
                     try await Task.sleep(nanoseconds: 1_000_000_000)
                     let (d2, r2) = try await session.data(for: r)
                     guard (r2 as? HTTPURLResponse)?.statusCode == 200 else { throw TMDBError.http(429) }
@@ -80,7 +80,7 @@ enum TMDB {
                 if case .badToken = e { throw e }
                 lastError = e
             } catch {
-                lastError = TMDBError.network(error.localizedDescription)   // 连不上: 换下一个地址
+                lastError = TMDBError.network(error.localizedDescription)   // Unreachable: try the next host
             }
         }
         throw lastError
@@ -93,7 +93,7 @@ enum TMDB {
 
     private static func year(_ s: Any?) -> Int? { (s as? String).flatMap { Int($0.prefix(4)) } }
 
-    // MARK: 搜索
+    // MARK: Search
 
     struct Match: Identifiable {
         var id: Int
@@ -114,30 +114,30 @@ enum TMDB {
                      backdrop: image(r["backdrop_path"]), poster: image(r["poster_path"], size: "w342"))
     }
 
-    /// 按编号取资料 (补海报等; 不改用户选的匹配)
+    /// Fetches details by ID (to fill in posters etc.; the user's chosen match is not changed)
     static func details(id: Int, tv: Bool) async throws -> Match? {
         let d = try await get(tv ? "/tv/\(id)" : "/movie/\(id)")
         return d.isEmpty ? nil : match(d, tv: tv)
     }
 
-    /// 手动重新匹配用: 把搜索结果都列出来让用户挑
+    /// For manual rematching: lists all search results for the user to pick from
     static func search(_ query: String, tv: Bool, year: Int?) async throws -> [Match] {
         var q = ["query": query, "include_adult": "false"]
         if let year { q[tv ? "first_air_date_year" : "year"] = String(year) }
         var r = (try await get(tv ? "/search/tv" : "/search/movie", q))["results"] as? [[String: Any]] ?? []
-        if r.isEmpty, year != nil {   // 年份可能不准: 不带年份再搜一次
+        if r.isEmpty, year != nil {   // The year may be wrong: search again without it
             q.removeValue(forKey: tv ? "first_air_date_year" : "year")
             r = (try await get(tv ? "/search/tv" : "/search/movie", q))["results"] as? [[String: Any]] ?? []
         }
         return r.compactMap { match($0, tv: tv) }
     }
 
-    /// 片名里中英文混写 (例如 "流浪地球2 The Wandering Earth II"): 先整个搜, 再分别用中文部分和英文部分搜
+    /// Titles mixing Chinese and English (e.g. "流浪地球2 The Wandering Earth II"): search the whole title first, then the Chinese and English parts separately
     static func queries(for title: String) -> [String] {
         var out = [title]
         let isCJK: (Character) -> Bool = { $0.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) || (0x3040...0x30FF).contains($0.value) || (0xAC00...0xD7AF).contains($0.value) } }
         if title.contains(where: isCJK), title.contains(where: { $0.isASCII && $0.isLetter }) {
-            // 按字符种类切开: 中文连同后面紧跟的数字算一段
+            // Split by script: Chinese together with digits right after it counts as one part
             var cjk = "", latin = ""
             for ch in title {
                 if isCJK(ch) || (ch.isNumber && latin.trimmingCharacters(in: .whitespaces).isEmpty) { cjk.append(ch) }
@@ -172,7 +172,7 @@ enum TMDB {
         return nil
     }
 
-    /// 结果按 TMDB 的相关度排好了; 片名完全一样的优先, 有年份时年份差一年以内的优先
+    /// Results come in TMDB's relevance order; exact title matches go first, and with a year, those within a year of it
     private static func pick(_ results: [[String: Any]], year: Int?, title: String, titleKeys: [String], dateKey: String) -> [String: Any]? {
         guard !results.isEmpty else { return nil }
         func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
@@ -183,15 +183,15 @@ enum TMDB {
             if let year, let y = self.year(r[dateKey]) { s += abs(y - year) <= 1 ? 3 : -3 }
             return s
         }
-        // 只看前 5 个, 同分时保持 TMDB 原来的顺序。
-        // 有年份但差得远、片名也不一样的 (分数 < 0) 不要: 宁可不配, 也不配错
+        // Only the first 5 are considered; ties keep TMDB's order.
+        // With a year, results far off it and with a different title (score < 0) are rejected: better no match than a wrong one
         let best = results.prefix(5).enumerated().max { (score($0.element), -$0.offset) < (score($1.element), -$1.offset) }?.element
         return best.flatMap { score($0) >= 0 ? $0 : nil }
     }
 
     struct EpisodeInfo { var name: String?; var still: String?; var overview: String? }
 
-    /// 几季的每集, 键: 季 * 10000 + 集
+    /// Episodes of several seasons, key: season * 10000 + episode
     static func episodes(tv id: Int, seasons: Set<Int>) async -> [Int: EpisodeInfo] {
         var eps: [Int: EpisodeInfo] = [:]
         for s in seasons {
@@ -200,7 +200,7 @@ enum TMDB {
         return eps
     }
 
-    /// 一季的每集: 集号 → 标题、截图、简介
+    /// Episodes of one season: episode number → title, still, overview
     static func season(tv id: Int, season: Int) async throws -> [Int: EpisodeInfo] {
         let d = try await get("/tv/\(id)/season/\(season)")
         var out: [Int: EpisodeInfo] = [:]
@@ -214,14 +214,14 @@ enum TMDB {
     }
 }
 
-/// 扫描完后在后台给没匹配过的本地视频找 TMDB 资料 (每部片/每部剧只搜一次)
+/// After a scan, looks up TMDB details in the background for local items not yet matched (one search per film / show)
 final class TMDBMatcher {
     static let shared = TMDBMatcher(store: .shared)
     let store: LibraryStore
     private let lock = NSLock()
     private var running = false
     private var again = false
-    /// 最近一次的错误 (令牌无效、连不上), 界面上提示
+    /// The last error (invalid token, unreachable), shown in the UI
     private(set) var lastError: String?
 
     init(store: LibraryStore) { self.store = store }
@@ -245,7 +245,7 @@ final class TMDBMatcher {
         }
     }
 
-    /// 按已有的 TMDB 编号重新取资料: 旧版本匹配的 (没有竖版海报和每集简介), 或取资料时的语言和现在的界面语言不同
+    /// Refetches details by the existing TMDB ID: items matched by older versions (no portrait poster or episode overviews), or whose detail language differs from the current UI language
     private func backfill(status: @escaping (String?) -> Void) async {
         let items = store.itemsNeedingBackfill(language: TMDB.language)
         guard !items.isEmpty else { return }
@@ -268,7 +268,7 @@ final class TMDBMatcher {
         guard !pending.isEmpty else { return }
         lastError = nil
         var matched = 0
-        // 电影按 (片名, 年份) 分组, 剧集按剧名分组
+        // Films grouped by (title, year), episodes by show
         let movies = Dictionary(grouping: pending.filter { $0.kind == .movie }) { "\($0.searchTitle.lowercased())|\($0.year ?? 0)" }
         let shows = Dictionary(grouping: pending.filter { $0.kind == .episode }) { $0.searchTitle.lowercased() }
         let total = movies.count + shows.count

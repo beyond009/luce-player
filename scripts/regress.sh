@@ -1,11 +1,11 @@
 #!/bin/zsh
-# 运行回归: 每项启动 Luce (Release), 在指定秒数截取播放窗口, 记录 CPU, 然后退出。
-# 用法: scripts/regress.sh [项目名前缀...]   输出: testsuite/regress/<名>.png 和 log
+# Regression run: for each entry, launch Luce (Release), capture the player window at the given second, record CPU, then quit.
+# Usage: scripts/regress.sh [entry-name prefix...]   Output: testsuite/regress/<name>.png and log
 cd "${0:A:h}/.."
 APP=App/build/Build/Products/Release/Luce.app/Contents/MacOS/Luce
 OUT=testsuite/regress; mkdir -p $OUT
 T=testsuite
-# 名称 | 截图秒数 | 窗口标题片段 | 参数...
+# name | capture second | window-title fragment | arguments...
 CASES=(
 "h264_mp4|4|h264_sdr|$T/codecs/h264_sdr.mp4"
 "hevc_m2ts|4|hevc_hdr10|$T/codecs/hevc_hdr10.m2ts"

@@ -1,5 +1,5 @@
-// 文件名解析的测试。运行: App/Tests/run.sh
-// 路径用 "/" 分隔, 只看最后几级 (文件名 + 上一两级文件夹)。
+// File-name parsing tests. Run: App/Tests/run.sh
+// Paths are "/"-separated; only the last levels count (file name + one or two folders up).
 
 import Foundation
 
@@ -16,44 +16,44 @@ func episode(_ show: String, _ s: Int, _ e: Int, year: Int? = nil, endEpisode: I
 }
 
 let cases: [Case] = [
-    // 电影: 点分隔的 scene 命名
+    // Films: dot-separated scene naming
     Case(path: "/Movies/The.Matrix.1999.2160p.UHD.BluRay.x265.10bit.DV.HDR-GROUP.mkv", expect: movie("The Matrix", 1999)),
     Case(path: "/Movies/Blade.Runner.2049.2017.1080p.BluRay.x264.mkv", expect: movie("Blade Runner 2049", 2017)),
     Case(path: "/Movies/2001.A.Space.Odyssey.1968.REMASTERED.mkv", expect: movie("2001 A Space Odyssey", 1968)),
     Case(path: "/Movies/Dune Part Two (2024) [2160p] [DV].mkv", expect: movie("Dune Part Two", 2024)),
     Case(path: "/Movies/1917.2019.1080p.mkv", expect: movie("1917", 2019)),
     Case(path: "/Movies/Inception_2010_BluRay.mp4", expect: movie("Inception", 2010)),
-    // 电影: 文件夹带年份, 文件名不规整
+    // Films: year in the folder, messy file name
     Case(path: "/Movies/Interstellar (2014)/movie.mkv", expect: movie("Interstellar", 2014)),
     Case(path: "/Movies/Oppenheimer (2023)/Oppenheimer.2023.2160p.mkv", expect: movie("Oppenheimer", 2023)),
-    // 中文
+    // Chinese
     Case(path: "/电影/流浪地球2.The.Wandering.Earth.II.2023.2160p.WEB-DL.H265.DV.mkv", expect: movie("流浪地球2 The Wandering Earth II", 2023)),
     Case(path: "/电影/[霸王别姬].Farewell.My.Concubine.1993.BluRay.mkv", expect: movie("霸王别姬 Farewell My Concubine", 1993)),
     Case(path: "/电影/让子弹飞 (2010).mkv", expect: movie("让子弹飞", 2010)),
     Case(path: "/电影/无名之辈.mkv", expect: movie("无名之辈", nil)),
-    // 剧集: SxxEyy
+    // Episodes: SxxEyy
     Case(path: "/TV/Breaking.Bad.S01E02.Cats.in.the.Bag.1080p.mkv", expect: episode("Breaking Bad", 1, 2)),
     Case(path: "/TV/The.Last.of.Us.S01E09.2160p.DV.mkv", expect: episode("The Last of Us", 1, 9)),
     Case(path: "/TV/Doctor.Who.2005.S03E10.mkv", expect: episode("Doctor Who", 3, 10, year: 2005)),
     Case(path: "/TV/Show.Name.S02E01E02.mkv", expect: episode("Show Name", 2, 1, endEpisode: 2)),
     Case(path: "/TV/show name s1e5.mp4", expect: episode("show name", 1, 5)),
     Case(path: "/TV/Friends - 1x03 - The One with the Thumb.avi", expect: episode("Friends", 1, 3)),
-    // 剧集: 名字只在文件夹里
+    // Episodes: name only in the folder
     Case(path: "/TV/Severance/Season 2/S02E03.mkv", expect: episode("Severance", 2, 3)),
     Case(path: "/TV/Severance/Season 01/Episode 4.mkv", expect: episode("Severance", 1, 4)),
     Case(path: "/TV/Fargo/S01/E05.mkv", expect: episode("Fargo", 1, 5)),
     Case(path: "/TV/Dark (2017)/Season 1/Dark.S01E01.mkv", expect: episode("Dark", 1, 1, year: 2017)),
-    // 中文剧集
+    // Chinese episodes
     Case(path: "/剧集/漫长的季节/漫长的季节.第03集.4K.mp4", expect: episode("漫长的季节", 1, 3)),
     Case(path: "/剧集/权力的游戏 第一季/权力的游戏 第一季 第5集.mkv", expect: episode("权力的游戏", 1, 5)),
     Case(path: "/剧集/三体/三体.S01E12.2023.2160p.mkv", expect: episode("三体", 1, 12)),
     Case(path: "/剧集/繁花/第二季/EP07.mkv", expect: episode("繁花", 2, 7)),
-    // 动画 (字幕组)
+    // Anime (fansub groups)
     Case(path: "/Anime/[SubsPlease] Frieren - 03 (1080p) [ABCD1234].mkv", expect: episode("Frieren", 1, 3)),
     Case(path: "/Anime/[Nekomoe kissaten][Bocchi the Rock!][05][1080p][CHS].mp4", expect: episode("Bocchi the Rock!", 1, 5)),
 ]
 
-// 应该被跳过的 (样片、花絮)
+// To be skipped (samples, extras)
 let skipped = [
     "/Movies/The.Matrix.1999/Sample/sample-the.matrix.mkv",
     "/Movies/Inception (2010)/Extras/Making Of.mkv",

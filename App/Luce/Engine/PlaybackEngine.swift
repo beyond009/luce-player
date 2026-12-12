@@ -1,14 +1,14 @@
-// 播放引擎:
-// 视频 -> AVSampleBufferVideoRenderer (系统硬件解码 + 原生 HDR / 杜比视界处理)
-// 音频 -> AVSampleBufferAudioRenderer
-// 两者挂在同一个 AVSampleBufferRenderSynchronizer 上, 以音频时钟为准。
+// Playback engine:
+// Video -> AVSampleBufferVideoRenderer (system hardware decoding + native HDR / Dolby Vision handling)
+// Audio -> AVSampleBufferAudioRenderer
+// Both hang off one AVSampleBufferRenderSynchronizer, timed by the audio clock.
 //
-// 两个线程:
-// - 读取线程: 调 demuxer.readPacket() (可能因为网络阻塞), 读到的包放进预读缓冲。
-//   跳转、换音轨等对 demuxer 的操作都以命令的形式交给它执行。
-// - 送数据队列 (queue): 从预读缓冲取包送给渲染器, 不会被网络卡住;
-//   数据跟不上时暂停时钟 (缓冲中), 攒够了再继续。
-// 公开方法可以在主线程调用。
+// Two threads:
+// - Read thread: calls demuxer.readPacket() (which can block on the network) and puts packets in the read-ahead buffer.
+//   Seeking, switching tracks and other demuxer operations are handed to it as commands.
+// - Feed queue (queue): takes packets from the read-ahead buffer to the renderers and is never held up by the network;
+//   when data falls behind it pauses the clock (buffering) and resumes once enough has arrived.
+// Public methods may be called on the main thread.
 
 import AVFoundation
 import CoreMedia
@@ -20,44 +20,44 @@ final class PlaybackEngine {
     let synchronizer = AVSampleBufferRenderSynchronizer()
     private let queue = DispatchQueue(label: "playback.feed", qos: .userInitiated)
 
-    /// 预读上限: 网络来源多读一些, 抵消网速波动
+    /// Read-ahead limits: network sources read further ahead to absorb bandwidth swings
     struct Limits {
-        var maxAhead: Double          // 最多预读多少秒
-        var maxBytes: Int             // 预读缓冲最多占多少内存
-        var startAhead: Double        // 开始/跳转后, 攒够多少秒再开始播放
-        var resumeAhead: Double       // 卡顿后, 攒够多少秒再继续
+        var maxAhead: Double          // Most seconds to read ahead
+        var maxBytes: Int             // Most memory for the read-ahead buffer
+        var startAhead: Double        // Seconds to collect before playing after a start / seek
+        var resumeAhead: Double       // Seconds to collect before resuming after a stall
         static let local = Limits(maxAhead: 10, maxBytes: 256 << 20, startAhead: 0, resumeAhead: 0.5)
         static let network = Limits(maxAhead: 60, maxBytes: 400 << 20, startAhead: 1.5, resumeAhead: 5)
     }
     let limits: Limits
 
-    // MARK: 读取线程和送数据队列共享的状态 (cond 保护)
+    // MARK: State shared by the read thread and the feed queue (guarded by cond)
     private let cond = NSCondition()
     private var buffer: [Packet?] = []
     private var bufferHead = 0
     private var bufferBytes = 0
-    private var readGen = 0                 // 每次跳转加 1, 旧的读取结果作废
+    private var readGen = 0                 // Incremented on every seek; older read results are discarded
     private var commands: [() -> Void] = []
-    private var commandsIssued = 0          // 发出的命令批次 / 读取线程已取走的批次: 用来判断读取是否卡住
+    private var commandsIssued = 0          // Command batches issued / taken by the read thread: tells whether reading is stuck
     private var commandsTaken = 0
     private var readerEOF = false
-    private var readerHalted = false        // 网络放弃了: 不再读, 但也不当作播完 (时钟停在缓冲状态)
+    private var readerHalted = false        // The network gave up: no more reading, but not treated as finished either (the clock stays in buffering)
     private var readerQuit = false
-    private var readAheadUntil = -Double.infinity   // 已读到的最远视频时间 (纯音频时为音频时间, 秒)
-    private var playheadOverride: Double? = 0      // 时钟启动前, 当作当前播放位置 (时钟还停在跳转前的位置)
+    private var readAheadUntil = -Double.infinity   // Furthest video time read so far (audio time for audio-only, seconds)
+    private var playheadOverride: Double? = 0      // Taken as the current position before the clock starts (the clock is still at the pre-seek position)
     private var retries = 0
     private var shared = Stats()
 
-    /// 给界面显示的状态
+    /// Status for the UI
     struct Stats {
-        var buffering = true          // 正在等数据 (开始、跳转或卡顿后)
-        var stalls = 0                // 播放中卡顿次数
-        var aheadSeconds = 0.0        // 预读了多少秒
-        var targetAhead = 0.0         // 等数据时, 攒够多少秒开始播放
+        var buffering = true          // Waiting for data (after a start, seek or stall)
+        var stalls = 0                // Number of stalls during playback
+        var aheadSeconds = 0.0        // Seconds read ahead
+        var targetAhead = 0.0         // While waiting for data: seconds to collect before playing
         var bufferedBytes = 0
-        var bytesRead: Int64 = 0      // 累计读到的字节 (算下载速度)
-        var reconnecting = 0          // > 0: 正在第 N 次重连
-        var error: String?            // 重连也失败, 放弃了
+        var bytesRead: Int64 = 0      // Total bytes read (for the download speed)
+        var reconnecting = 0          // > 0: reconnect attempt N in progress
+        var error: String?            // Reconnecting failed too; gave up
     }
     var stats: Stats {
         cond.lock(); defer { cond.unlock() }
@@ -67,31 +67,31 @@ final class PlaybackEngine {
         return s
     }
 
-    // MARK: 以下只在 queue 上访问
+    // MARK: Accessed only on queue
     private var pendingVideo: [CMSampleBuffer] = []
     private var pendingAudio: [CMSampleBuffer] = []
     private var eof = false
-    private var generation = 0          // 每次跳转/停止加 1, 作废旧的回调
-    private var waiting = true          // 等数据: 时钟停着, 攒够了再启动
+    private var generation = 0          // Incremented on every seek/stop; invalidates older callbacks
+    private var waiting = true          // Waiting for data: the clock is stopped and starts once enough has arrived
     private var resumeAhead: Double
     private var startTime: CMTime = .zero
     private var audioBufferedUntil: CMTime = .invalid
     private var videoBufferedUntil: CMTime = .invalid
-    private var audioExpected: Bool     // 当前选了音轨 (避免在这个线程读 demuxer.audio)
+    private var audioExpected: Bool     // An audio track is selected (avoids reading demuxer.audio on this thread)
     private var stallStarted: CFAbsoluteTime = 0
-    private var clockStartedAt: CFAbsoluteTime = 0   // 最近一次启动时钟的时刻
+    private var clockStartedAt: CFAbsoluteTime = 0   // When the clock was last started
     private var wantPlaying = true
     private var wantRate: Float = 1
-    private var audioShift = CMTime.zero   // 音频延迟: 正值 = 声音晚于画面
+    private var audioShift = CMTime.zero   // Audio delay: positive = sound later than picture
     private var stopped = false
-    private var starved = false         // 暂时没有数据可给: 已停止渲染器的"要数据"回调 (否则它会不停回调, 空转占满 CPU)
+    private var starved = false         // Nothing to give for now: the renderers' "request data" callbacks are stopped (otherwise they keep firing and spin the CPU)
     // Counted on the engine queue, read by the info panel on the main thread: behind a lock
     private let countLock = NSLock()
     private var _videoEnqueued = 0, _audioEnqueued = 0
     var videoEnqueued: Int { countLock.withLock { _videoEnqueued } }
     var audioEnqueued: Int { countLock.withLock { _audioEnqueued } }
 
-    // 主线程状态
+    // Main-thread state
     private(set) var playing = true
     private(set) var rate: Float = 1
     private(set) var audioDelay: Double = 0
@@ -108,25 +108,25 @@ final class PlaybackEngine {
     var onSystemDecoderFailed: ((_ reason: String) -> Void)?
     private var probe: FrameProbe?   // diagnostics: LUCE_FRAME_PROBE=1
 
-    /// 字幕回调 (主线程)
+    /// Subtitle callback (main thread)
     var onSubtitle: ((SubEvent) -> Void)?
     var onSubtitleReset: (() -> Void)?
 
     var duration: Double { demuxer.info.duration }
-    /// 时长未知 (直播) 时不能拖动
+    /// No seeking when the duration is unknown (live)
     var canSeek: Bool { duration > 0 }
-    /// 当前播放位置。跳转后时钟还没在新位置走起来时, 返回跳转目标 (连续快速跳转要以它为准)
+    /// Current position. Right after a seek, before the clock runs at the new position, returns the seek target (rapid repeated seeks must build on it)
     var currentTime: Double {
         cond.lock(); defer { cond.unlock() }
         return playhead
     }
-    /// 时钟的原始读数 (setRate(_:time:) 后有一小段时间还是旧值)
+    /// The clock's raw reading (still the old value for a short while after setRate(_:time:))
     private var clockTime: Double {
         let t = synchronizer.currentTime().seconds
         return t.isFinite ? t : 0
     }
     var isAtEnd: Bool { queue.sync { eof && pendingVideo.isEmpty && (hasVideo || pendingAudio.isEmpty) } }
-    /// false: 纯音频文件, 只用音频渲染器, 时钟不等视频帧
+    /// false: audio-only file; only the audio renderer is used and the clock does not wait for video frames
     let hasVideo: Bool
 
     // MARK: Volume
@@ -245,7 +245,7 @@ final class PlaybackEngine {
         installObservers()
     }
 
-    /// 开始播放; at > 0 时从该位置开始 (续播)
+    /// Starts playback; when at > 0, from that position (resume)
     func start(at t: Double = 0) {
         if t > 0 {
             command { $0.seek(to: t) }
@@ -259,7 +259,7 @@ final class PlaybackEngine {
         th.start()
         if FrameProbe.enabled && hasVideo { probe = FrameProbe(renderer: videoRenderer) }
         queue.async { self.beginFeeding() }
-        // 安全网: 渲染器"就绪但暂时没给数据"时不一定会再回调, 定时补一次; 同时检查卡顿
+        // Safety net: a renderer that is "ready but has no data for now" may not call back again, so top up on a timer; also checks for stalls
         pumpTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.queue.async { self.pump() }
@@ -268,7 +268,7 @@ final class PlaybackEngine {
         updateActivity()
     }
 
-    /// 停止并释放渲染器上的数据, 之后这个引擎不能再用
+    /// Stops and releases the renderers' data; the engine cannot be used afterwards
     func stop() {
         closed = true
         observers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -280,7 +280,7 @@ final class PlaybackEngine {
         synchronizer.rate = 0
         cond.lock()
         readerQuit = true
-        demuxer.interrupt.abort = true   // 打断正在进行的网络读取
+        demuxer.interrupt.abort = true   // Interrupt a network read in progress
         buffer.removeAll(); bufferHead = 0; bufferBytes = 0
         cond.broadcast()
         cond.unlock()
@@ -299,18 +299,18 @@ final class PlaybackEngine {
         }
     }
 
-    // MARK: 读取线程
+    // MARK: Read thread
 
-    /// 交给读取线程执行的 demuxer 操作 (按顺序)。
+    /// Demuxer operations for the read thread to run (in order).
     private func command(_ c: @escaping (Demuxer) -> Void) {
         cond.lock()
         enqueueCommandLocked { [demuxer] in c(demuxer) }
         cond.unlock()
     }
 
-    /// 调用时持有 cond。正在进行的读取一般很快结束, 让它正常读完;
-    /// 0.5 秒后命令还没被取走, 说明读取卡在网络上, 才打断它。
-    /// (立刻打断会让 Matroska 解封装器在一个簇读到一半时出错, 进入重新同步, 之后状态不可靠)
+    /// Called with cond held. A read in progress usually ends quickly and is allowed to finish;
+    /// only if the command has not been taken after 0.5 s is the read stuck on the network and interrupted.
+    /// (Interrupting at once makes the Matroska demuxer fail halfway through a cluster and resync, after which its state is unreliable)
     private func enqueueCommandLocked(_ c: @escaping () -> Void) {
         commands.append(c)
         commandsIssued += 1
@@ -325,10 +325,10 @@ final class PlaybackEngine {
     }
 
     private var bufferedCount: Int { buffer.count - bufferHead }
-    /// 调用时持有 cond
+    /// Called with cond held
     private var playhead: Double { playheadOverride ?? clockTime }
 
-    /// 调用时持有 cond
+    /// Called with cond held
     private var bufferFull: Bool {
         guard bufferedCount > 0 else { return false }
         return bufferBytes >= limits.maxBytes || readAheadUntil - playhead >= limits.maxAhead
@@ -338,7 +338,7 @@ final class PlaybackEngine {
         while true {
             cond.lock()
             while !readerQuit && commands.isEmpty && (readerEOF || readerHalted || bufferFull) {
-                // 播放进度在走, 预读量会变少: 定时醒来重新判断
+                // Playback is moving and the read-ahead shrinks: wake on a timer and decide again
                 cond.wait(until: Date(timeIntervalSinceNow: 0.25))
             }
             if readerQuit { cond.unlock(); return }
@@ -349,7 +349,7 @@ final class PlaybackEngine {
 
             if !cmds.isEmpty {
                 for c in cmds { c() }
-                continue   // 期间可能来了新命令, 先重新判断
+                continue   // A new command may have arrived meanwhile; decide again first
             }
 
             cond.lock()
@@ -361,7 +361,7 @@ final class PlaybackEngine {
 
             cond.lock()
             shared.bytesRead = total
-            guard gen == readGen, !readerQuit else { cond.unlock(); continue }   // 期间跳转过, 这个结果作废
+            guard gen == readGen, !readerQuit else { cond.unlock(); continue }   // There was a seek meanwhile; this result is discarded
             if let p {
                 retries = 0
                 shared.reconnecting = 0
@@ -369,14 +369,14 @@ final class PlaybackEngine {
                 cond.unlock()
                 continue
             }
-            if err == AVERROR_EXIT_ { cond.unlock(); continue }   // 被命令打断, 下一轮执行命令
+            if err == AVERROR_EXIT_ { cond.unlock(); continue }   // Interrupted by a command; run the commands next round
             let premature = demuxer.isNetwork && err == AVERROR_EOF_ && demuxer.endedEarly
             if err == AVERROR_EOF_ && !premature {
                 readerEOF = true
                 cond.unlock()
                 continue
             }
-            // 网络错误, 或者网络来源在结尾之前就"读完了" (连接被断开): 等一下, 从读到的位置重新跳转
+            // Network error, or a network source "finished" before its end (connection dropped): wait, then seek again to the position reached
             guard demuxer.isNetwork, retries < 5 else {
                 if demuxer.isNetwork {
                     readerHalted = true
@@ -392,14 +392,14 @@ final class PlaybackEngine {
             shared.reconnecting = retries
             let resumeAt = readAheadUntil.isFinite ? readAheadUntil : playhead
             log("[net] 读取出错 (\(err == AVERROR_EOF_ ? "提前结束" : ffErrorString(err))), \(retries)/5 次重连, 从 \(String(format: "%.2f", resumeAt)) 秒继续")
-            cond.wait(until: Date(timeIntervalSinceNow: Double(retries)))   // 1, 2, 3… 秒后重试; 跳转/关闭会提前叫醒
+            cond.wait(until: Date(timeIntervalSinceNow: Double(retries)))   // Retry after 1, 2, 3… seconds; a seek or close wakes it early
             let stillSame = gen == readGen && !readerQuit && commands.isEmpty
             cond.unlock()
             if stillSame { demuxer.reconnect(at: resumeAt) }
         }
     }
 
-    /// 调用时持有 cond
+    /// Called with cond held
     private func append(_ p: Packet) {
         let wasEmpty = bufferedCount == 0
         if bufferHead > 256 && bufferHead * 2 > buffer.count { buffer.removeFirst(bufferHead); bufferHead = 0 }
@@ -409,7 +409,7 @@ final class PlaybackEngine {
         case .video(let sb):
             let t = CMSampleBufferGetPresentationTimeStamp(sb).seconds
             if t.isFinite && t > readAheadUntil { readAheadUntil = t }
-        case .audio(let bufs) where !hasVideo:   // 纯音频: 预读进度按音频算, 否则永远等不到开播
+        case .audio(let bufs) where !hasVideo:   // Audio-only: read-ahead is measured in audio, otherwise playback would never start
             if let sb = bufs.last {
                 let t = (CMSampleBufferGetPresentationTimeStamp(sb) + CMSampleBufferGetDuration(sb)).seconds
                 if t.isFinite && t > readAheadUntil { readAheadUntil = t }
@@ -419,11 +419,11 @@ final class PlaybackEngine {
         if wasEmpty { queue.async { self.pump() } }
     }
 
-    /// 送数据队列取包 (不阻塞)
+    /// Takes a packet for the feed queue (non-blocking)
     private func takePacket() -> (Packet?, eof: Bool) {
         cond.lock(); defer { cond.unlock() }
         guard bufferedCount > 0, let p = buffer[bufferHead] else { return (nil, readerEOF) }
-        buffer[bufferHead] = nil   // 释放引用
+        buffer[bufferHead] = nil   // Release references
         bufferHead += 1
         bufferBytes -= Self.cost(p)
         if bufferedCount == 0 { buffer.removeAll(keepingCapacity: true); bufferHead = 0 }
@@ -441,7 +441,7 @@ final class PlaybackEngine {
     }
 
     private static func sampleBytes(_ sb: CMSampleBuffer) -> Int {
-        if let ib = CMSampleBufferGetImageBuffer(sb) {   // 软件解码出来的画面
+        if let ib = CMSampleBufferGetImageBuffer(sb) {   // Pictures from the software decoder
             let n = CVPixelBufferGetPlaneCount(ib)
             if n == 0 { return CVPixelBufferGetDataSize(ib) }
             return (0..<n).reduce(0) { $0 + CVPixelBufferGetBytesPerRowOfPlane(ib, $1) * CVPixelBufferGetHeightOfPlane(ib, $1) }
@@ -454,11 +454,11 @@ final class PlaybackEngine {
         fflush(stdout)
     }
 
-    // MARK: 送数据
+    // MARK: Feeding
 
     private func beginFeeding() {
         let gen = generation
-        // 纯音频不向视频渲染器要数据 (它一直"就绪", 回调会空转)
+        // Audio-only does not ask the video renderer for data (it is always "ready" and the callback would spin)
         if hasVideo {
             videoRenderer.requestMediaDataWhenReady(on: queue) { [weak self] in
                 guard let self, self.generation == gen else { return }
@@ -471,7 +471,7 @@ final class PlaybackEngine {
         }
     }
 
-    /// 从预读缓冲取包分发给两个渲染器: 哪边缺数据就继续取; 任一边积压超过上限就先停。
+    /// Hands packets from the read-ahead buffer to the two renderers: keeps taking while either needs data; stops when either backs up past its limit.
     private func pump() {
         guard !stopped else { return }
         if starved {
@@ -506,7 +506,7 @@ final class PlaybackEngine {
             let (p, readerDone) = takePacket()
             guard let p else {
                 if readerDone { eof = true }
-                // 有新数据时 append() 会再调 pump 重新开始; 渲染器里剩下的由定时器补送
+                // When new data arrives append() calls pump again; what the renderers lack is topped up by the timer
                 if !starved {
                     starved = true
                     videoRenderer.stopRequestingMediaData()
@@ -523,7 +523,7 @@ final class PlaybackEngine {
         updateClock()
     }
 
-    /// 启动/暂停时钟: 等数据时攒够了再启动; 播放中数据断了就暂停 (缓冲中)
+    /// Starts/pauses the clock: while waiting for data, starts once enough is collected; during playback, pauses when data runs out (buffering)
     private func updateClock() {
         let ahead: Double = { cond.lock(); defer { cond.unlock() }; return readAheadUntil }() - startTime.seconds
         let full: Bool = { cond.lock(); defer { cond.unlock() }; return bufferFull }()
@@ -544,17 +544,17 @@ final class PlaybackEngine {
             clockStartedAt = CFAbsoluteTimeGetCurrent()
             return
         }
-        // 时钟已经在新位置走起来了: 不再用跳转目标代替当前位置
+        // The clock is running at the new position: stop substituting the seek target for the current position
         cond.lock()
         if playheadOverride != nil {
             let c = clockTime, st = startTime.seconds
             if c >= st - 0.05 && c < st + 1.5 { playheadOverride = nil }
         }
         cond.unlock()
-        // 播放中: 渲染器里的数据快播完了, 后面又没有新数据 -> 暂停等缓冲
+        // Playing: the renderers are nearly out of data and nothing new is coming -> pause and buffer
         guard !eof, wantPlaying else { return }
-        // setRate(_:time:) 之后 currentTime() 有一小段时间还是旧值 (例如往回跳转后仍是跳转前的时间):
-        // 启动后 1 秒内不判断, 早于起点的读数也不算
+        // After setRate(_:time:) currentTime() keeps the old value for a short while (e.g. the pre-seek time after seeking back):
+        // no check in the first second after starting, and readings before the start point do not count
         guard CFAbsoluteTimeGetCurrent() - clockStartedAt > 1 else { return }
         let now = synchronizer.currentTime()
         guard now >= startTime else { return }
@@ -692,13 +692,13 @@ final class PlaybackEngine {
         return out
     }
 
-    /// 网络一直没有进展: 放弃读取并报错 (之后跳转会重新连接)
+    /// The network has made no progress for a long time: stop reading and report an error (a later seek reconnects)
     func giveUp(_ reason: String) {
         cond.lock()
         guard shared.error == nil, !readerQuit else { cond.unlock(); return }
         shared.error = reason
         shared.reconnecting = 0
-        readGen += 1           // 正在进行的读取结果作废
+        readGen += 1           // The result of the read in progress is discarded
         readerHalted = true
         demuxer.interrupt.abort = true
         cond.broadcast()
@@ -706,9 +706,9 @@ final class PlaybackEngine {
         log("[net] 放弃: \(reason)")
     }
 
-    // MARK: 控制
+    // MARK: Controls
 
-    /// 播放速度。非 1 倍速时 AC3/EAC3 改为解码成 PCM (压缩音频不能变速), 并保持音调不变
+    /// Playback speed. At speeds other than 1× AC3/EAC3 are decoded to PCM instead (compressed audio cannot change speed), with pitch kept
     func setRate(_ r: Float) {
         let needPCM = r != 1 && demuxer.audio?.passthrough == true
         rate = r
@@ -727,7 +727,7 @@ final class PlaybackEngine {
         if needPCM { seek(to: t) }
     }
 
-    /// 音频延迟 (秒, 正值 = 声音更晚)。重新填充缓冲后生效
+    /// Audio delay (seconds, positive = sound later). Takes effect when the buffer is refilled
     func setAudioDelay(_ d: Double) {
         audioDelay = d
         let t = currentTime
@@ -759,7 +759,7 @@ final class PlaybackEngine {
         }
     }
 
-    /// 切换音轨/字幕轨 (流序号, -1 关闭): 在读取线程上换解码器, 然后原地跳转一次重新填充缓冲
+    /// Switches audio/subtitle track (stream index, -1 turns off): swaps the decoder on the read thread, then seeks in place to refill the buffer
     func selectAudio(_ index: Int32) {
         let t = currentTime
         command { $0.selectAudio(index) }
@@ -776,7 +776,7 @@ final class PlaybackEngine {
     func seek(to target: Double) {
         guard canSeek else { return }
         let t = min(max(0, target), max(0, duration - 0.5))
-        cond.lock(); playheadOverride = t; cond.unlock()   // 立刻生效: 紧接着再跳转时以这里为基准
+        cond.lock(); playheadOverride = t; cond.unlock()   // Takes effect at once: an immediately following seek builds on this
         onSubtitleReset?()
         queue.async {
             guard !self.stopped else { return }
@@ -797,7 +797,7 @@ final class PlaybackEngine {
             self.cond.lock()
             self.readGen += 1
             self.playheadOverride = t
-            // 和 readGen 加 1 在同一把锁里, 保证读取线程不会在跳转命令之前用新的 gen 读到旧位置的包
+            // In the same lock as the readGen increment, so the read thread cannot read old-position packets with the new gen before the seek command
             self.enqueueCommandLocked { [demuxer = self.demuxer] in demuxer.seek(to: t) }
             self.buffer.removeAll(); self.bufferHead = 0; self.bufferBytes = 0
             self.readerEOF = false

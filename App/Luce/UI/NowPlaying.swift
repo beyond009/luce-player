@@ -1,6 +1,6 @@
-// 系统"正在播放"和媒体键: 控制中心 / 菜单栏里显示片名、封面、进度,
-// 键盘上的 播放/暂停、上一首、下一首 和 AirPods / 耳机按键都能控制播放器。
-// 播放窗口控制器里只有三个调用点: didOpen、closeMedia、定时刷新。
+// System Now Playing and media keys: title, artwork and progress in Control Center / the menu bar,
+// and the keyboard's play/pause, previous and next keys and AirPods / headphone buttons control the player.
+// The player window controller has only three call sites: didOpen, closeMedia, the periodic refresh.
 
 import AppKit
 import MediaPlayer
@@ -16,7 +16,7 @@ final class NowPlaying {
 
     init(_ owner: PlayerWindowController) { self.owner = owner }
 
-    // MARK: 打开 / 关闭
+    // MARK: Open / close
 
     func didOpen(url: URL, demuxer d: Demuxer) {
         registerCommands()
@@ -45,7 +45,7 @@ final class NowPlaying {
         c.playbackState = .stopped
     }
 
-    /// 定时刷新: 系统按播放速度自己推算进度, 这里只在 播放/暂停、速度变化 或 跳转 时更新
+    /// Periodic refresh: the system extrapolates progress from the playback rate, so this updates only on play/pause, rate change or seek
     func tick() {
         guard !info.isEmpty, let e = owner?.engine else { return }
         let t = e.currentTime
@@ -63,7 +63,7 @@ final class NowPlaying {
         c.playbackState = e.playing ? .playing : .paused
     }
 
-    // MARK: 媒体键 / 远程命令
+    // MARK: Media keys / remote commands
 
     private func registerCommands() {
         guard !registered else { return }
@@ -72,7 +72,7 @@ final class NowPlaying {
         func on(_ cmd: MPRemoteCommand, _ f: @escaping @MainActor (PlayerWindowController, MPRemoteCommandEvent) -> Void) {
             cmd.isEnabled = true
             cmd.addTarget { [weak self] ev in
-                // 回调不保证在主线程: 切到主线程执行, 立即回复系统
+                // Callbacks are not guaranteed on the main thread: hop to the main thread and reply to the system at once
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let o = self?.owner, o.engine != nil else { return }
@@ -88,7 +88,7 @@ final class NowPlaying {
         on(cc.stopCommand) { o, _ in o.engine?.setPlaying(false) }
         on(cc.nextTrackCommand) { o, _ in o.playNext(nil) }
         on(cc.previousTrackCommand) { o, _ in
-            // 和音乐播放器一样: 播了几秒后按"上一首"先回到开头
+            // As in music players: "previous" a few seconds into playback goes back to the start first
             if let t = o.engine?.currentTime, t > 5 { o.restartFromBeginning(nil) } else { o.playPrevious(nil) }
         }
         cc.skipForwardCommand.preferredIntervals = [NSNumber(value: Prefs.skipSeconds)]

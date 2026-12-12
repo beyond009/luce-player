@@ -1,4 +1,4 @@
-// 记住每个文件的播放进度 (UserDefaults, 按文件路径 + 大小区分; 网络地址按完整地址)
+// Remembers each file's playback position (UserDefaults, keyed by file path + size; network addresses by the full address)
 
 import Foundation
 
@@ -7,18 +7,18 @@ enum ResumeStore {
     private static let maxEntries = 200
 
     private static func id(_ url: URL) -> String {
-        guard url.isFileURL else { return NetSource.withoutPassword(url.absoluteString) }   // 网络地址: 按地址区分 (不含密码)
+        guard url.isFileURL else { return NetSource.withoutPassword(url.absoluteString) }   // Network addresses: keyed by address (without password)
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         return "\(url.path)|\(size)"
     }
 
     static func position(for url: URL) -> Double? {
-        if RemotePlayback.shared.isRemote(url) { return nil }   // 片库已经给了开始位置
+        if RemotePlayback.shared.isRemote(url) { return nil }   // The library already gave a start position
         let d = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]]
         return d?[id(url)]?["t"]
     }
 
-    /// 播放进度和总时长 (启动页"最近播放"用; 旧记录没有时长, duration 为 0)
+    /// Position and duration (for "Recently played" on the start page; old records have no duration, so 0)
     static func progress(for url: URL) -> (position: Double, duration: Double)? {
         let d = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]]
         guard let e = d?[id(url)], let t = e["t"] else { return nil }
@@ -31,11 +31,11 @@ enum ResumeStore {
         UserDefaults.standard.set(d, forKey: key)
     }
 
-    /// 播到快结束 (最后 30 秒) 或刚开始 (前 10 秒) 时不记录。片库里的文件同时更新片库的观看记录
+    /// Not recorded near the end (last 30 seconds) or at the start (first 10 seconds). Files in the library also update the library's watch history
     static func save(_ t: Double, duration: Double, for url: URL) {
         if isScriptedRun { return }
         if url.isFileURL { LibraryStore.shared.recordProgress(path: url.path, position: t, duration: duration) }
-        else if RemotePlayback.shared.save(url: url, position: t, duration: duration) { return }   // Jellyfin / Emby: 记在片库和服务器上
+        else if RemotePlayback.shared.save(url: url, position: t, duration: duration) { return }   // Jellyfin / Emby: recorded in the library and on the server
         var d = (UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]]) ?? [:]
         let k = id(url)
         if t < 10 || (duration > 0 && t > duration - 30) {
@@ -43,7 +43,7 @@ enum ResumeStore {
         } else {
             d[k] = ["t": t, "d": duration, "at": Date().timeIntervalSince1970]
         }
-        if d.count > maxEntries {   // 只保留最近的
+        if d.count > maxEntries {   // Keep only the most recent
             let old = d.sorted { ($0.value["at"] ?? 0) < ($1.value["at"] ?? 0) }.prefix(d.count - maxEntries)
             for (k, _) in old { d.removeValue(forKey: k) }
         }

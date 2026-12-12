@@ -1,4 +1,4 @@
-// 用户设置 (设置窗口里改的选项)。都存在 UserDefaults, 读的地方直接用 Prefs.xxx。
+// User settings (options changed in the Settings window). All kept in UserDefaults; read directly as Prefs.xxx.
 
 import Foundation
 
@@ -20,27 +20,27 @@ enum Prefs {
     /// Deinterlace interlaced video (DVD, TV recordings): sends it to the software path with bwdif. From the next file opened
     static var deinterlace: Bool { d.bool(forKey: "deinterlace") }
 
-    /// 从上次的位置继续播放
+    /// Resume from the last position
     static var resumePlayback: Bool { d.bool(forKey: "resumePlayback") }
-    /// 播完自动播放同文件夹 / 片库里的下一个
+    /// When finished, play the next item in the folder / library automatically
     static var autoPlayNext: Bool { d.bool(forKey: "autoPlayNext") }
-    /// ← → 和控制栏按钮跳转的秒数
+    /// Seconds skipped by ← → and the control buttons
     static var skipSeconds: Double {
         let v = d.double(forKey: "skipSeconds")
         return [5, 10, 15, 30].contains(v) ? v : 10
     }
-    /// 首选音轨语言 (TrackLanguage 的 id), "" = 按文件的默认轨
+    /// Preferred audio language (a TrackLanguage id), "" = the file's default track
     static var preferredAudioLanguage: String { d.string(forKey: "preferredAudioLanguage") ?? "" }
-    /// 首选字幕语言, "" = 按文件的默认轨, "off" = 默认不显示字幕
+    /// Preferred subtitle language, "" = the file's default track, "off" = no subtitles by default
     static var preferredSubtitleLanguage: String { d.string(forKey: "preferredSubtitleLanguage") ?? "" }
 }
 
-/// 设置里可选的语言, 以及怎么认出一条音轨 / 字幕轨是这种语言
+/// Languages offered in settings, and how an audio / subtitle track is recognized as one
 struct TrackLanguage {
     let id: String
     let title: String
-    let codes: Set<String>          // 轨道 language 标签 (ISO 639-2 / 639-1)
-    let titleHints: [String]        // 轨道标题里的关键字 (小写), 用来区分简体 / 繁体
+    let codes: Set<String>          // Track language tags (ISO 639-2 / 639-1)
+    let titleHints: [String]        // Keywords in track titles (lower case), to tell Simplified from Traditional
     let excludeHints: [String]
 
     static var all: [TrackLanguage] {
@@ -63,10 +63,10 @@ struct TrackLanguage {
 
     static func find(_ id: String) -> TrackLanguage? { all.first { $0.id == id } }
 
-    /// 0 = 不是这种语言; 越大越合适 (标题关键字也对上 > 只有语言标签对上)
+    /// 0 = not this language; higher fits better (title keyword matches too > only the language tag matches)
     func score(language: String, title: String) -> Int {
         let lang = language.lowercased(), t = title.lowercased()
-        // 粤语轨常被标成 chi, 只能靠标题认
+        // Cantonese tracks are often tagged chi and can only be recognized by title
         if id.hasPrefix("zh") && (t.contains("粤") || t.contains("粵") || t.contains("cantonese")) { return 0 }
         let codeOK = codes.contains(lang)
         let hintOK = titleHints.contains { t.contains($0) }
@@ -77,20 +77,20 @@ struct TrackLanguage {
         return 0
     }
 
-    /// 外挂字幕文件名里的语言标记: "ep01.chs.srt" → ["chs"], "Movie.2019.en.forced.srt" → [..., "en", "forced"]
+    /// Language markers in an external subtitle's file name: "ep01.chs.srt" → ["chs"], "Movie.2019.en.forced.srt" → [..., "en", "forced"]
     static func fileTags(_ url: URL) -> [String] {
         Array(url.deletingPathExtension().lastPathComponent.lowercased().split(separator: ".").dropFirst().map(String.init))
     }
 
-    /// 文件名标记出来的语言是不是这种 (0 = 不是或没标)
+    /// Whether the language marked in the file name is this one (0 = no, or unmarked)
     func fileScore(_ url: URL) -> Int { Self.fileTags(url).map { score(language: $0, title: $0) }.max() ?? 0 }
 
-    /// 文件名里有没有任何认得出的语言标记
+    /// Whether the file name has any recognizable language marker
     static func fileIsTagged(_ url: URL) -> Bool { all.contains { $0.fileScore(url) > 0 } }
 
-    /// 打开时自动用哪个外挂字幕 (nil = 不用外挂, 用内封轨):
-    /// 设了首选语言时, 先找文件名标记对上的外挂; 外挂都标的是别的语言、而内封轨里有首选语言, 就用内封的;
-    /// 其他情况 (没设首选语言、外挂没标语言) 用外挂, 放在旁边通常就是想用它
+    /// Which external subtitle to use on open (nil = none, use the embedded track):
+    /// with a preferred language, first an external file whose marker matches; if all external files are marked as other languages and an embedded track has the preferred language, the embedded one;
+    /// otherwise (no preferred language, external files unmarked) the external one, since putting it there usually means wanting it
     static func pickExternal(_ subs: [URL], embedded: [Track]) -> Int? {
         guard !subs.isEmpty, Prefs.preferredSubtitleLanguage != "off" else { return nil }
         guard let lang = find(Prefs.preferredSubtitleLanguage) else { return 0 }

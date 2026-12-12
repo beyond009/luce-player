@@ -1,4 +1,4 @@
-// “打开网络地址…”对话框和最近打开过的网络地址
+// "Open URL…" dialog and recently opened network addresses
 
 import AppKit
 
@@ -9,7 +9,7 @@ enum URLHistory {
     static var items: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
 
     static func add(_ url: URL) {
-        if RemotePlayback.shared.isRemote(url) { return }   // 服务器播放地址带令牌, 不记
+        if RemotePlayback.shared.isRemote(url) { return }   // Server playback URLs carry a token and are not recorded
         let s = NetSource.withoutPassword(url.absoluteString)   // passwords are not kept; type them again
         var list = items.filter { $0 != s }
         list.insert(s, at: 0)
@@ -32,7 +32,7 @@ enum OpenURLPanel {
         box.numberOfVisibleItems = 12
         box.completes = true
         box.usesDataSource = false
-        // 剪贴板里是网址就先填上, 否则填最近一次的
+        // Prefill with a URL from the clipboard, otherwise the most recent one
         if let s = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
            s.contains("://"), NetSource.parse(s) != nil {
             box.stringValue = s

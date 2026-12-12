@@ -9,7 +9,7 @@ FILES=(${@:-testsuite/formats/*.*(.)})
 TSV=$OUT/results.tsv
 print -r -- $'file\tcpu%\tvideo\tdecode\trender\taudio\tsubtitles\tenqueued\tlog_errors' > $TSV
 for f in $FILES; do
-  n=${f:t}; b=${n//./_}   # 带扩展名, o_music.flac 和 o_music.mp3 不会互相覆盖
+  n=${f:t}; b=${n//./_}   # With extensions, so o_music.flac and o_music.mp3 do not overwrite each other
   pkill -x Luce; sleep 0.4
   $APP $f --info --seconds 3.6 > $OUT/$b.log 2>&1 &
   p=$!

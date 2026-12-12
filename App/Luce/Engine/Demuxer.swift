@@ -1,12 +1,12 @@
-// FFmpeg 解封装 + 构造系统能识别的视频格式描述 (CMVideoFormatDescription)。
-// 只解封装, 不解码: 压缩数据原样交给系统, 由 VideoToolbox 硬件解码并处理 HDR / 杜比视界。
+// FFmpeg demuxing + building a video format description the system understands (CMVideoFormatDescription).
+// Demux only, no decoding: compressed data goes to the system as it is; VideoToolbox decodes it in hardware and handles HDR / Dolby Vision.
 
 import AVFoundation
 import CoreMedia
 import Foundation
 import VideoToolbox
 
-/// 强制所有格式走软件解码 (测试用, 命令行 --sw)
+/// Force software decoding for every format (testing, command line --sw)
 var forceSoftwareDecode = false
 
 let AV_NOPTS: Int64 = Int64.min
@@ -20,7 +20,7 @@ struct DoViConfig {
     var compat: Int
     var mdCompression: Int
 
-    /// dvcC / dvvC 盒子内容 (24 字节, 见 Dolby Vision Streams Within the ISO Base Media File Format)
+    /// dvcC / dvvC box contents (24 bytes, see Dolby Vision Streams Within the ISO Base Media File Format)
     var boxPayload: Data {
         var b = [UInt8](repeating: 0, count: 24)
         b[0] = 1  // dv_version_major
@@ -38,7 +38,7 @@ struct DoViConfig {
 
 struct StreamInfo {
     var codec: String          // hevc / av1
-    var tag: String            // 交给系统的标签: hvc1 / dvh1 / av01
+    var tag: String            // Tag given to the system: hvc1 / dvh1 / av01
     var width: Int
     var height: Int
     var fps: Double
@@ -50,12 +50,12 @@ struct StreamInfo {
     /// MDCV / CLL came from the bitstream (SEI or AV1 metadata), not the container
     var hdrInBitstream = false
     var doviNote: String = ""
-    var decoder: String = ""   // 系统硬件解码 / FFmpeg 软件解码  // 例如 "P7 → 实时转为 8.1"
-    /// 像素宽高比 (非方形像素: DVD 变形宽银幕 32:27、HDV 1440×1080 4:3…), 1 = 方形
+    var decoder: String = ""   // System hardware decoding / FFmpeg software decoding  // e.g. "P7 → 8.1 in real time"
+    /// Pixel aspect ratio (non-square pixels: DVD anamorphic 32:27, HDV 1440×1080 4:3…), 1 = square
     var sar: Double = 1
-    /// 显示时逆时针旋转的角度 (手机竖拍视频: -90 = 顺时针转 90°), 只取 0 / ±90 / 180
+    /// Counter-clockwise rotation for display (portrait phone video: -90 = 90° clockwise); only 0 / ±90 / 180
     var rotation: Int = 0
-    /// 按像素宽高比和旋转修正后的显示尺寸
+    /// Display size after pixel aspect ratio and rotation
     var displaySize: CGSize {
         let w = Double(width) * sar, h = Double(height)
         return rotation % 180 != 0 ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
@@ -110,31 +110,31 @@ final class Demuxer {
     private(set) var audioTracks: [Track] = []
     private(set) var subtitleTracks: [Track] = []
     private(set) var chapters: [Chapter] = []
-    /// MKV 附件里的字体 (ASS 字幕用)
+    /// Fonts attached to the MKV (for ASS subtitles)
     private(set) var fonts: [(name: String, data: Data)] = []
-    /// 关闭后 AC3/EAC3 也解码成 PCM (倍速播放时需要, 压缩音频不能变速)
+    /// When off, AC3/EAC3 are decoded to PCM too (needed for playback speed changes; compressed audio cannot change speed)
     var preferPassthrough = true
-    /// 交给 FFmpeg 的地址: 本地文件是路径, 网络是 URL 字符串
+    /// Address given to FFmpeg: a path for local files, the URL string for network sources
     private let path: String
-    /// 网络来源 (http/https/rtsp…, 或者挂载在本机的网络磁盘): 读取会阻塞、会失败, 需要更大的缓冲
+    /// Network source (http/https/rtsp…, or a network disk mounted on this Mac): reads block and can fail, so a larger buffer is needed
     let isNetwork: Bool
-    /// 远程地址 (不是挂载的网络磁盘)
+    /// Remote address (not a mounted network disk)
     let isRemoteURL: Bool
     let interrupt: IOInterrupt
-    /// 上次 av_read_frame 的返回值 (< 0 时 readPacket 返回 nil): 用来区分读完、被中断和网络错误
+    /// Last av_read_frame result (readPacket returns nil when < 0): tells end of file, interruption and network errors apart
     private(set) var readError: Int32 = 0
-    /// 读到"结尾"时还没读到文件大小那么多字节: 网络连接中途断了, 不是真的播完
+    /// Reached the "end" with fewer bytes read than the file size: the connection dropped; playback did not really finish
     var endedEarly: Bool {
         guard let pb = fmt?.pointee.pb else { return false }
         let size = avio_size(pb)
         return size > 0 && avio_tell(pb) < size - (1 << 20)
     }
-    /// 已从输入读到的字节数 (用来算下载速度)
+    /// Bytes read from the input so far (for the download speed)
     var bytesRead: Int64 { fmt?.pointee.pb?.pointee.bytes_read ?? 0 }
     private var pendingSubs: [SubEvent] = []
-    /// 跳转后, 早于这个时间的视频帧只解码不显示, 音频直接丢弃
+    /// After a seek, video frames before this time are decoded but not shown, and audio is dropped
     var skipUntil: CMTime = .invalid
-    /// P7 → 8.1 实时转换
+    /// P7 → 8.1 conversion in real time
     private var p7Convert = false
     private var nalLenSize = 4
     private(set) var rpuConverted = 0
@@ -143,21 +143,21 @@ final class Demuxer {
     let rpuLog = RPULog()
     private var keepRPUs = false
     let timeBase: AVRational
-    /// 硬件路径: 交给系统的格式描述; 软件路径为 nil
+    /// Hardware path: the format description given to the system; nil on the software path
     let formatDescription: CMVideoFormatDescription?
-    /// 码流是 Annex-B (起始码分隔, 例如 TS/M2TS), 送给系统前要转成长度前缀
+    /// The bitstream is Annex-B (start-code delimited, e.g. TS/M2TS) and must be converted to length prefixes for the system
     private var annexB = false
     private var swDecoder: SoftwareVideoDecoder?
     private var pendingVideo: [CMSampleBuffer] = []
     private var swDrained = false
     private(set) var info: StreamInfo
-    /// 纯音频文件 (mp3 / flac…, 或只有专辑封面图的音频): 没有视频轨, streamIndex = -1
+    /// Audio-only file (mp3 / flac…, or audio with only cover art): no video track, streamIndex = -1
     private(set) var audioOnly = false
-    /// 专辑封面 (音频文件里附带的图片, JPEG/PNG 原始数据)
+    /// Cover art (a picture inside an audio file, raw JPEG/PNG data)
     private(set) var coverArt: Data?
-    /// 视频流第一帧的时间 (秒, 不知道时为 0)。TS / M2TS 常不从 0 开始, 逐帧时用来对齐帧网格
+    /// Time of the first video frame (seconds, 0 when unknown). TS / M2TS often do not start at 0; used to align the frame grid when stepping frames
     private(set) var videoStart: Double = 0
-    /// 文件的元数据 (title / artist / album 等, 键名小写), 给系统"正在播放"用
+    /// File metadata (title / artist / album …, lower-case keys) for the system's Now Playing
     private(set) var tags: [String: String] = [:]
 
     /// True when the video goes to the system decoder (compressed samples); false for FFmpeg software decoding or audio-only
@@ -167,9 +167,9 @@ final class Demuxer {
         try self.init(url: URL(fileURLWithPath: path), tagOverride: tagOverride)
     }
 
-    /// url: 本地文件或网络地址 (http/https/rtsp/rtmp/ftp…)。网络打开可能要几秒, 应在后台线程调用;
-    /// 打开过程中把 interrupt.abort 设为 true 可以立刻取消。
-    /// tagOverride: 强制使用某个标签 (hvc1 / dvh1), 用来做对比实验
+    /// url: a local file or a network address (http/https/rtsp/rtmp/ftp…). Opening over the network can take seconds; call on a background thread.
+    /// Setting interrupt.abort to true while opening cancels at once.
+    /// tagOverride: force a tag (hvc1 / dvh1), for comparison experiments
     /// softwareVideo: decode video with FFmpeg even when the system could take it (fallback after the system decoder failed on this file)
     init(url: URL, interrupt: IOInterrupt = IOInterrupt(), tagOverride: String? = nil, softwareVideo: Bool = false) throws {
         self.interrupt = interrupt
@@ -182,10 +182,10 @@ final class Demuxer {
         var opts: OpaquePointer?
         if isRemoteURL { NetSource.ffmpegOptions(for: url).forEach { av_dict_set(&opts, $0.key, $0.value, 0) } }
         defer { av_dict_free(&opts) }
-        // 打开和探测阶段最多 20 秒 (服务器不回应时不至于一直等)
+        // Opening and probing take at most 20 seconds (so an unresponsive server does not wait forever)
         interrupt.setDeadline(isRemoteURL ? 20 : nil)
         defer { interrupt.setDeadline(nil) }
-        // http: 先不带自动重连试连一次。带了重连, 地址错误/拒绝连接也要重试十几秒才报错
+        // http: try once without auto-reconnect first. With reconnect, a wrong address or a refused connection is retried for over ten seconds before failing
         if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
             var probeOpts: OpaquePointer?
             av_dict_set(&probeOpts, "rw_timeout", "15000000", 0)
@@ -204,7 +204,7 @@ final class Demuxer {
             }
         }
         let r = avformat_open_input(&ctx, path, nil, &opts)
-        guard r == 0, let ctx else {   // 失败时 FFmpeg 已经释放 ctx
+        guard r == 0, let ctx else {   // On failure FFmpeg has already freed ctx
             if interrupt.abort { throw DemuxError.cancelled }
             throw DemuxError.open("\(name)\n\(interrupt.timedOut ? String(localized: "连接超时") : ffErrorString(r))")
         }
@@ -215,7 +215,7 @@ final class Demuxer {
             if interrupt.abort { throw DemuxError.cancelled }
             throw DemuxError.open(String(localized: "\(name)\n读取流信息失败: \(interrupt.timedOut ? String(localized: "超时") : ffErrorString(r2))"))
         }
-        // 专辑封面: 附带的图片 "视频流" 不当作视频播放
+        // Cover art: an attached-picture "video stream" is not played as video
         for k in 0..<Int(ctx.pointee.nb_streams) {
             let s = ctx.pointee.streams[k]!.pointee
             if s.disposition & AV_DISPOSITION_ATTACHED_PIC != 0, s.attached_pic.size > 0, coverArt == nil {
@@ -225,7 +225,7 @@ final class Demuxer {
         var idx = av_find_best_stream(ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nil, 0)
         if idx >= 0, ctx.pointee.streams[Int(idx)]!.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0 { idx = -1 }
         guard idx >= 0, let st = ctx.pointee.streams[Int(idx)] else {
-            // 没有视频: 有音轨就按纯音频播放
+            // No video: play as audio-only if there is an audio track
             let aidx = av_find_best_stream(ctx, AVMEDIA_TYPE_AUDIO, -1, -1, nil, 0)
             guard aidx >= 0 else {
                 var c: UnsafeMutablePointer<AVFormatContext>? = ctx; avformat_close_input(&c)
@@ -251,7 +251,7 @@ final class Demuxer {
         let par = st.pointee.codecpar.pointee
         pkt = av_packet_alloc()
 
-        // 杜比视界配置记录
+        // Dolby Vision configuration record
         var dovi: DoViConfig?
         if let sd = av_packet_side_data_get(par.coded_side_data, par.nb_coded_side_data, AV_PKT_DATA_DOVI_CONF) {
             let r = UnsafeRawPointer(sd.pointee.data).assumingMemoryBound(to: AVDOVIDecoderConfigurationRecord.self).pointee
@@ -264,7 +264,7 @@ final class Demuxer {
         let isAnnexB = extradata.starts(with: [0, 0, 1]) || extradata.starts(with: [0, 0, 0, 1])
         let isLengthPrefixed = extradata.first == 1
 
-        // 选择路径: 系统能硬件解码的走硬件, 其余走 FFmpeg 软件解码
+        // Choosing the path: what the system can decode in hardware goes there; the rest is decoded in software by FFmpeg
         var codec = String(cString: avcodec_get_name(par.codec_id))
         var tag = "-"
         var atomName: String?
@@ -275,23 +275,23 @@ final class Demuxer {
             native = isLengthPrefixed || isAnnexB
             atomName = isLengthPrefixed ? "hvcC" : nil
             if let d = dovi, d.profile == 7 {
-                // P7 (UHD 蓝光双层): 丢掉增强层, 每帧 RPU 用 libdovi 转成 8.1, 系统按 8.1 处理
+                // P7 (UHD Blu-ray dual layer): the enhancement layer is dropped, each frame's RPU is converted to 8.1 with libdovi, and the system handles it as 8.1
                 p7Convert = true
                 dovi = DoViConfig(profile: 8, level: d.level, rpu: true, el: false, bl: true, compat: 1, mdCompression: 0)
             }
-            // P5 没有兼容的基础层, 必须用 dvh1, 否则系统会当普通 SDR 解码 (见 docs/comparison.md)
+            // P5 has no compatible base layer and needs dvh1, otherwise the system decodes it as plain SDR (see docs/comparison.md)
             tag = (dovi?.profile == 5) ? "dvh1" : "hvc1"
         case AV_CODEC_ID_H264:
             codec = "h264"
-            // High 10 / 4:2:2 / 4:4:4 (profile >= 110) 系统不能硬件解码。
-            // profile 里带标志位 (Constrained = 1<<9, Intra = 1<<11), 例如 Constrained Baseline = 66|512 = 578, 先去掉再比
+            // High 10 / 4:2:2 / 4:4:4 (profile >= 110) cannot be decoded in hardware by the system.
+            // The profile carries flag bits (Constrained = 1<<9, Intra = 1<<11), e.g. Constrained Baseline = 66|512 = 578; strip them before comparing
             let baseProfile = par.profile & ~Int32((1 << 9) | (1 << 11))
             native = (isLengthPrefixed || isAnnexB) && baseProfile < 110
             atomName = isLengthPrefixed ? "avcC" : nil
             tag = "avc1"
         case AV_CODEC_ID_AV1:
             codec = "av1"
-            // M3 及以后有 AV1 硬件解码; M1/M2 走软件 (dav1d)
+            // M3 and later decode AV1 in hardware; M1/M2 use software (dav1d)
             native = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) && !extradata.isEmpty
             atomName = "av1C"
             tag = "av01"
@@ -313,7 +313,7 @@ final class Demuxer {
 
         var ext: [String: Any] = [:]
 
-        // 色彩信息 (P5 的基础层是 IPTPQc2, 不写, 交给系统按 DV 处理)
+        // Colour information (P5's base layer is IPTPQc2: not written, left to the system to handle as DV)
         var transfer = "-"
         if dovi?.profile != 5 {
             switch par.color_primaries {
@@ -343,8 +343,8 @@ final class Demuxer {
                 ext[kCMFormatDescriptionExtension_YCbCrMatrix as String] = kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4
             default: break
             }
-            // 没写色彩信息的视频按 SDR 处理: 高清 BT.709, 标清 BT.601 (NTSC/PAL 原色)
-            // 否则系统会按屏幕的广色域显示, 颜色偏艳
+            // Video with no colour information is treated as SDR: BT.709 for HD, BT.601 (NTSC/PAL primaries) for SD
+            // Otherwise the system shows it in the display's wide gamut and colours look oversaturated
             // HDR (PQ / HLG) with the primaries or matrix left out is BT.2020 in practice; BT.709 would wash it out
             let sd = par.height < 720
             let hdr = transfer == "PQ" || transfer == "HLG"
@@ -405,7 +405,7 @@ final class Demuxer {
             kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing as String: psar.num > 0 && psar.den > 0 ? Int(psar.den) : 1,
         ]
 
-        // 静态 HDR 元数据 (ST 2086 / CLL), 格式同 mdcv / clli 盒子, 大端
+        // Static HDR metadata (ST 2086 / CLL), in the mdcv / clli box layout, big-endian
         var hasMDCV = false, hasCLL = false
         if let sd = av_packet_side_data_get(par.coded_side_data, par.nb_coded_side_data, AV_PKT_DATA_MASTERING_DISPLAY_METADATA) {
             let m = UnsafeRawPointer(sd.pointee.data).assumingMemoryBound(to: AVMasteringDisplayMetadata.self).pointee
@@ -414,7 +414,7 @@ final class Demuxer {
                 func u16(_ v: Int) { d.append(UInt8((v >> 8) & 0xff)); d.append(UInt8(v & 0xff)) }
                 func u32(_ v: Int) { for s in [24, 16, 8, 0] { d.append(UInt8((v >> s) & 0xff)) } }
                 func q(_ r: AVRational, _ scale: Double) -> Int { Int((av_q2d(r) * scale).rounded()) }
-                let p = m.display_primaries  // FFmpeg 顺序 R,G,B; 盒子顺序 G,B,R
+                let p = m.display_primaries  // FFmpeg order R,G,B; box order G,B,R
                 for c in [p.1, p.2, p.0] { u16(q(c.0, 50000)); u16(q(c.1, 50000)) }
                 u16(q(m.white_point.0, 50000)); u16(q(m.white_point.1, 50000))
                 u32(q(m.max_luminance, 10000)); u32(q(m.min_luminance, 10000))
@@ -465,7 +465,7 @@ final class Demuxer {
         if native {
             var fd: CMVideoFormatDescription?
             if isAnnexB {
-                // Annex-B: 从码流里的参数集 (VPS/SPS/PPS) 建格式描述, 包数据之后逐个转成 4 字节长度前缀
+                // Annex-B: the format description is built from the parameter sets (VPS/SPS/PPS) in the bitstream; packet data is then converted to 4-byte length prefixes
                 annexB = true
                 nalLenSize = 4
                 // Dolby Vision in TS/M2TS: the configuration box and the dvh1 tag (Profile 5) must be carried over too,
@@ -489,7 +489,7 @@ final class Demuxer {
             }
             formatDescription = fd
         } else {
-            // 软件解码: 色彩/HDR 信息作为每帧画面的附加属性
+            // Software decoding: colour/HDR information is attached to each frame
             let keys: [CFString] = [kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey,
                                     kCVImageBufferYCbCrMatrixKey, kCVImageBufferMasteringDisplayColorVolumeKey,
                                     kCVImageBufferContentLightLevelInfoKey]
@@ -532,8 +532,8 @@ final class Demuxer {
         finishSetup(ctx)
     }
 
-    /// 音轨 / 字幕轨 / 字体 / 章节列表, 并选默认音轨和字幕 (视频和纯音频共用)
-    /// 首选语言里最合适的一条 (同样合适时优先默认轨, 再按顺序)
+    /// Audio tracks / subtitle tracks / fonts / chapters, and the default audio and subtitle choice (shared by video and audio-only)
+    /// The best match for the preferred languages (on a tie the default track wins, then track order)
     private static func preferred(_ tracks: [Track], _ langID: String) -> Track? {
         guard let lang = TrackLanguage.find(langID) else { return nil }
         let scored = tracks.map { ($0, lang.score(language: $0.language, title: $0.title)) }.filter { $0.1 > 0 }
@@ -541,8 +541,8 @@ final class Demuxer {
     }
 
     private func finishSetup(_ ctx: UnsafeMutablePointer<AVFormatContext>) {
-        // 元数据: 先读容器 (MP3 的 ID3), 纯音频缺的再从音频流补 (MKV / MP4 / FLAC 有时只写在流上)。
-        // 视频文件不读流上的: 那里的 title 是音轨名 (例如 "DTS-HD MA 5.1"), 不是片名
+        // Metadata: the container first (MP3 ID3); for audio-only files, what is missing is filled from the audio stream (MKV / MP4 / FLAC sometimes write it only there).
+        // Video files do not read the stream's: its title is the track name (e.g. "DTS-HD MA 5.1"), not the film's
         func readTags(_ dict: OpaquePointer?) {
             var e: UnsafePointer<AVDictionaryEntry>? = nil
             while let t = av_dict_iterate(dict, e) {
@@ -556,7 +556,7 @@ final class Demuxer {
         for k in 0..<Int(ctx.pointee.nb_streams) where audioOnly && ctx.pointee.streams[k]!.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO {
             readTags(ctx.pointee.streams[k]!.pointee.metadata)
         }
-        // 音轨和字幕轨列表
+        // Audio and subtitle track lists
         for k in 0..<Int(ctx.pointee.nb_streams) {
             let s = ctx.pointee.streams[k]!.pointee
             let p = s.codecpar.pointee
@@ -579,17 +579,17 @@ final class Demuxer {
             }
         }
 
-        // 章节
+        // Chapters
         for k in 0..<Int(ctx.pointee.nb_chapters) {
             guard let c = ctx.pointee.chapters[k]?.pointee else { continue }
             let title = av_dict_get(c.metadata, "title", nil, 0).map { String(cString: $0.pointee.value) } ?? String(localized: "第 \(k + 1) 章")
             chapters.append(Chapter(title: title, start: Double(c.start) * av_q2d(c.time_base)))
         }
 
-        // 音轨: 设置里的首选语言, 否则标记为默认的, 否则第一条
+        // Audio: the preferred language from settings, otherwise the track marked default, otherwise the first
         if let t = Self.preferred(audioTracks, Prefs.preferredAudioLanguage)
             ?? audioTracks.first(where: { $0.isDefault }) ?? audioTracks.first { selectAudio(t.index) }
-        // 字幕: 设置里选了"不显示"就关掉; 否则首选语言, 默认轨, 第一条
+        // Subtitles: off if settings say "Off"; otherwise the preferred language, the default track, the first
         if Prefs.preferredSubtitleLanguage == "off" {
             selectSubtitle(-1)
         } else if let t = Self.preferred(subtitleTracks, Prefs.preferredSubtitleLanguage)
@@ -597,7 +597,7 @@ final class Demuxer {
         updateDiscard()
     }
 
-    /// 切换音轨 (index 为流序号, -1 关闭)。调用方之后应重新跳转到当前时间。
+    /// Switches audio track (index is the stream index, -1 turns it off). The caller should then seek to the current time.
     func selectAudio(_ index: Int32) {
         audio = nil
         if index >= 0, let st = fmt?.pointee.streams[Int(index)] {
@@ -607,7 +607,7 @@ final class Demuxer {
         publishSelection()
     }
 
-    /// 切换字幕轨 (-1 关闭)
+    /// Switches subtitle track (-1 turns it off)
     func selectSubtitle(_ index: Int32) {
         subtitle = nil
         if index >= 0, let st = fmt?.pointee.streams[Int(index)] {
@@ -642,7 +642,7 @@ final class Demuxer {
         selectionLock.lock(); _selection = s; selectionLock.unlock()
     }
 
-    /// 只读需要的流
+    /// Read only the streams in use
     private func updateDiscard() {
         guard let ctx = fmt else { return }
         for k in 0..<Int(ctx.pointee.nb_streams) {
@@ -662,7 +662,7 @@ final class Demuxer {
         v == AV_NOPTS ? .invalid : CMTime(value: v * Int64(timeBase.num), timescale: timeBase.den)
     }
 
-    /// 跳转到 t 秒 (落在 t 之前最近的关键帧, 之后用 skipUntil 精确到 t)
+    /// Seeks to t seconds (lands on the nearest keyframe before t; skipUntil then makes it exact)
     func seek(to t: Double) {
         if streamIndex >= 0 {
             seekToKeyframe(t)
@@ -678,9 +678,9 @@ final class Demuxer {
         pendingSubs = prerollSubtitles(at: t)
     }
 
-    // MARK: 跳到关键帧
+    // MARK: Seeking to keyframes
 
-    /// 跳转后先读出来、还没交出去的包 (readPacket 先用这些)
+    /// Packets read ahead after a seek but not yet handed out (readPacket uses these first)
     private var replay: [UnsafeMutablePointer<AVPacket>] = []
 
     private func clearReplay() {
@@ -688,10 +688,10 @@ final class Demuxer {
         replay.removeAll()
     }
 
-    /// 没有关键帧索引的格式 (TS / M2TS / MPEG-PS) 按时间戳跳转会落在任意帧上, 从非关键帧开始解码画面是坏的。
-    /// 跳过去之后往下读到第一个视频关键帧: 关键帧不晚于 t 就从它开始; 晚于 t 或一直没有 (中间那段没有关键帧)
-    /// 就往前多退一些再跳 (2、4、8… 32 秒, 最后退到文件开头)。读到的音频 / 字幕包留着, 早于 t 的之后照常被 skipUntil 丢掉。
-    /// MKV / MP4 本来就落在关键帧上, 第一个视频包就是关键帧, 只多读一两个包。
+    /// Formats without a keyframe index (TS / M2TS / MPEG-PS) land on arbitrary frames when seeking by timestamp, and decoding from a non-keyframe gives a broken picture.
+    /// After the seek, read on to the first video keyframe: if it is no later than t, start there; if it is later than t or never comes (no keyframe in that stretch),
+    /// back off further and seek again (2, 4, 8… 32 seconds, finally the start of the file). Audio / subtitle packets read on the way are kept; those before t are dropped by skipUntil as usual.
+    /// MKV / MP4 already land on keyframes: the first video packet is a keyframe, so only a packet or two extra is read.
     private func seekToKeyframe(_ t: Double) {
         let st = fmt!.pointee.streams[Int(streamIndex)]!
         let tb = st.pointee.time_base
@@ -735,8 +735,8 @@ final class Demuxer {
         }
     }
 
-    /// 网络读取出错后接着读: 跳到已读到的位置 t (http 会重新发起带 Range 的请求)。
-    /// t 之前 (含 t) 的帧已经送出去了, 只解码不显示; 字幕不补读。
+    /// Continues after a network read error: seeks to the position already reached, t (http makes a new request with a Range).
+    /// Frames up to and including t were already sent; they are decoded but not shown. Subtitles are not back-filled.
     func reconnect(at t: Double) {
         let ts = Int64(t * Double(AV_TIME_BASE))
         clearReplay()
@@ -752,10 +752,10 @@ final class Demuxer {
         skipUntil = CMTime(seconds: t + 0.001, preferredTimescale: 90000)
     }
 
-    /// 跳转落在目标之前最近的关键帧, 早于它开始但仍在显示的字幕会漏掉。
-    /// 用第二个文件句柄只读字幕轨, 从目标前 10 秒读到目标, 找回这些字幕。
+    /// A seek lands on the nearest keyframe before the target, so subtitles that started earlier but are still on screen are missed.
+    /// A second file handle reads only the subtitle track, from 10 seconds before the target up to it, to recover them.
     private func prerollSubtitles(at t: Double, lookback: Double = 10) -> [SubEvent] {
-        // 网络来源不做: 要再开一个连接并下载目标前 10 秒的全部数据, 代价太大
+        // Not for network sources: it would need a second connection and all the data of the 10 seconds before the target, which costs too much
         guard let sd = subtitle, !isNetwork else { return [] }
         var c: UnsafeMutablePointer<AVFormatContext>?
         guard avformat_open_input(&c, path, nil, nil) == 0, let c else { return [] }
@@ -778,13 +778,13 @@ final class Demuxer {
         return events
     }
 
-    /// 读取下一个包: 视频包封装成 CMSampleBuffer, 音频包解码成 PCM。读完返回 nil。
+    /// Reads the next packet: video packets wrapped as CMSampleBuffer, audio packets decoded to PCM. nil when done.
     func readPacket() -> Packet? {
         if !pendingSubs.isEmpty { return .subtitle(pendingSubs.removeFirst()) }
         if !pendingVideo.isEmpty { return .video(pendingVideo.removeFirst()) }
         while true {
             let r: Int32
-            if !replay.isEmpty {   // 跳转时先读出来的包
+            if !replay.isEmpty {   // Packets read ahead during a seek
                 var q: UnsafeMutablePointer<AVPacket>? = replay.removeFirst()
                 av_packet_move_ref(pkt, q)
                 av_packet_free(&q)
@@ -794,9 +794,9 @@ final class Demuxer {
             }
             readError = r
             if r < 0 {
-                // 被中断或网络错误: 不冲解码器, 之后还会接着读 (或跳转)
+                // Interrupted or network error: do not flush the decoder; reading will continue later (or seek)
                 if r != AVERROR_EOF_ { return nil }
-                // 文件结束: 冲出软件解码器里缓存的帧
+                // End of file: flush the frames held in the software decoder
                 if let sw = swDecoder, !swDrained {
                     swDrained = true
                     pendingVideo = sw.decode(nil, skipUntil: skipUntil)
@@ -827,9 +827,9 @@ final class Demuxer {
 
     // MARK: Annex-B
 
-    /// 找出 Annex-B 码流里每个 NAL 的 (起点, 长度), 不含起始码
+    /// Finds (start, length) of each NAL in an Annex-B bitstream, start codes excluded
     static func annexBNALs(_ p: UnsafePointer<UInt8>, _ n: Int) -> [(Int, Int)] {
-        var starts: [(Int, Int)] = []   // (NAL 起点, 起始码起点)
+        var starts: [(Int, Int)] = []   // (NAL start, start-code start)
         var i = 0
         while i + 3 <= n {
             if p[i] == 0 && p[i + 1] == 0 && p[i + 2] == 1 {
@@ -843,7 +843,7 @@ final class Demuxer {
         var out: [(Int, Int)] = []
         for (k, s) in starts.enumerated() {
             var end = k + 1 < starts.count ? starts[k + 1].1 : n
-            while end > s.0 && p[end - 1] == 0 { end -= 1 }   // 去掉尾随的 0
+            while end > s.0 && p[end - 1] == 0 { end -= 1 }   // Drop trailing zeros
             if end > s.0 { out.append((s.0, end - s.0)) }
         }
         return out
@@ -859,7 +859,7 @@ final class Demuxer {
         return out
     }
 
-    /// 用 Annex-B extradata 里的参数集建格式描述, 再合并色彩/HDR 扩展
+    /// Builds the format description from the parameter sets in Annex-B extradata, then merges the colour/HDR extensions
     /// atoms: extra sample description boxes (dvcC / dvvC) added next to the hvcC / avcC the system builds;
     /// codecType: replaces the system's default tag (hvc1), e.g. dvh1 for Dolby Vision Profile 5
     static func formatFromParameterSets(_ extradata: Data, hevc: Bool, extra: [String: Any], atoms: [String: Any] = [:],
@@ -873,7 +873,7 @@ final class Demuxer {
                 if wanted.contains(t) { sets.append(Array(bp[o..<(o + l)])) }
             }
         }
-        // HEVC 需要 VPS/SPS/PPS 各至少一个, H.264 需要 SPS/PPS
+        // HEVC needs at least one each of VPS/SPS/PPS, H.264 needs SPS/PPS
         guard sets.count >= (hevc ? 3 : 2) else { throw DemuxError.unsupported(String(localized: "码流里找不到完整的参数集")) }
         var fd: CMVideoFormatDescription?
         let status: OSStatus = withPointers(sets) { ptrs, sizes in
@@ -885,7 +885,7 @@ final class Demuxer {
                        parameterSetSizes: sizes, nalUnitHeaderLength: 4, formatDescriptionOut: &fd)
         }
         guard status == noErr, let base = fd else { throw DemuxError.unsupported(String(localized: "参数集无效 (\(status))")) }
-        // 合并色彩/HDR 扩展, 重建一次
+        // Merge the colour/HDR extensions and rebuild once
         var ext = (CMFormatDescriptionGetExtensions(base) as? [String: Any]) ?? [:]
         for (k, v) in extra { ext[k] = v }
         if !atoms.isEmpty {
@@ -914,7 +914,7 @@ final class Demuxer {
         return ptrs.withUnsafeBufferPointer { p in sizes.withUnsafeBufferPointer { s in body(p.baseAddress!, s.baseAddress!) } }
     }
 
-    /// P7 → 8.1: 丢掉增强层 (包在 NAL 63 里), RPU (NAL 62) 用 libdovi 转换, 基础层原样保留
+    /// P7 → 8.1: drops the enhancement layer (wrapped in NAL 63), converts the RPU (NAL 62) with libdovi, keeps the base layer as it is
     private func convertP7(_ src: UnsafePointer<UInt8>, _ size: Int) -> [UInt8] {
         var out: [UInt8] = []
         out.reserveCapacity(size)
@@ -929,7 +929,7 @@ final class Demuxer {
             p += n
             let type = (nal[0] >> 1) & 0x3f
             let layer = ((nal[0] & 1) << 5) | (nal[1] >> 3)
-            if type == 63 || layer != 0 { continue }          // 增强层
+            if type == 63 || layer != 0 { continue }          // Enhancement layer
             if type == 62 {                                   // RPU
                 guard let rpu = dovi_parse_unspec62_nalu(nal, n) else { rpuFailed += 1; continue }
                 defer { dovi_rpu_free(rpu) }

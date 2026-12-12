@@ -1,14 +1,14 @@
-// 网络来源: 识别网络地址、FFmpeg 的网络选项、可中断的阻塞读取、SMB 共享挂载。
+// Network sources: recognizing network addresses, FFmpeg network options, interruptible blocking reads, mounting SMB shares.
 //
-// http/https/ftp/rtsp/rtmp 直接交给 FFmpeg 读。
-// smb:// 先用系统 (NetFS, 和 Finder“连接服务器”相同) 挂载共享, 再按本地文件打开:
-// 这样同文件夹连续播放、外挂字幕都照常可用, 只是按网络来源加大缓冲。
+// http/https/ftp/rtsp/rtmp are read by FFmpeg directly.
+// smb:// shares are first mounted by the system (NetFS, as Finder's "Connect to Server") and then opened as local files:
+// that way playing on through the folder and external subtitles work as usual; only the buffer is enlarged as for network sources.
 
 import CFNetwork
 import Foundation
 import NetFS
 
-// FFmpeg 的错误码宏 (FFERRTAG) Swift 里用不了, 手工算
+// FFmpeg's error-code macro (FFERRTAG) is not usable from Swift; computed by hand
 private func fferrtag(_ a: Character, _ b: Character, _ c: Character, _ d: Character) -> Int32 {
     let v = UInt32(a.asciiValue!) | UInt32(b.asciiValue!) << 8 | UInt32(c.asciiValue!) << 16 | UInt32(d.asciiValue!) << 24
     return -Int32(bitPattern: v)
@@ -22,8 +22,8 @@ func ffErrorString(_ code: Int32) -> String {
     return String(cString: buf)
 }
 
-/// FFmpeg 阻塞 I/O 的中断开关。FFmpeg 在等待网络时会反复调用回调, 回调返回 1 就放弃当前操作。
-/// abort: 关闭/跳转时让正在进行的读取立刻返回; deadline: 打开阶段的总超时。
+/// Interrupt switch for FFmpeg's blocking I/O. FFmpeg calls the callback repeatedly while waiting on the network; returning 1 abandons the current operation.
+/// abort: makes a read in progress return at once on close/seek; deadline: overall timeout while opening.
 final class IOInterrupt {
     private let lock = NSLock()
     private var _abort = false
@@ -34,7 +34,7 @@ final class IOInterrupt {
         get { lock.lock(); defer { lock.unlock() }; return _abort }
         set { lock.lock(); _abort = newValue; lock.unlock() }
     }
-    /// 最近一次中断是不是因为超时
+    /// Whether the last interruption was a timeout
     var timedOut: Bool { lock.lock(); defer { lock.unlock() }; return _timedOut }
 
     func setDeadline(_ seconds: Double?) {
@@ -51,7 +51,7 @@ final class IOInterrupt {
         return 0
     }
 
-    /// 交给 AVFormatContext.interrupt_callback。opaque 不持有引用: 由 Demuxer 持有本对象, 保证比 FFmpeg 上下文活得久
+    /// For AVFormatContext.interrupt_callback. opaque holds no reference: the Demuxer owns this object, so it outlives the FFmpeg context
     var callback: AVIOInterruptCB {
         AVIOInterruptCB(callback: { opaque in
             guard let opaque else { return 0 }
@@ -61,9 +61,9 @@ final class IOInterrupt {
 }
 
 enum NetSource {
-    /// FFmpeg 直接读取的协议
+    /// Protocols FFmpeg reads directly
     static let streamSchemes: Set<String> = ["http", "https", "ftp", "rtsp", "rtsps", "rtmp", "rtmps", "rtmpt", "mms", "mmsh", "udp", "rtp", "srt"]
-    /// 先挂载再按本地文件打开的协议
+    /// Protocols mounted first and then opened as local files
     static let mountSchemes: Set<String> = ["smb", "cifs", "afp", "nfs"]
 
     static func isSupported(_ url: URL) -> Bool {
@@ -73,28 +73,28 @@ enum NetSource {
 
     static func needsMount(_ url: URL) -> Bool { mountSchemes.contains(url.scheme?.lowercased() ?? "") }
 
-    /// 把用户输入变成 URL: 去掉空白, 没写协议的当 http
+    /// Turns user input into a URL: whitespace trimmed, no scheme means http
     static func parse(_ text: String) -> URL? {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         if t.hasPrefix("/") || t.hasPrefix("~") { return URL(fileURLWithPath: (t as NSString).expandingTildeInPath) }
         if !t.contains("://") { t = "http://" + t }
-        // 允许粘贴带空格/中文的地址
+        // Allow pasted addresses with spaces / Chinese characters
         let u = URL(string: t) ?? t.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap { URL(string: $0) }
         guard let u, u.host != nil || u.isFileURL, isSupported(u) else { return nil }
         return u
     }
 
-    /// 显示用: 去掉密码
+    /// For display: password removed
     static func displayString(_ url: URL) -> String {
         guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
         if c.password != nil { c.password = "•••" }
-        // 服务器令牌不显示
+        // Server tokens are not shown
         c.queryItems = c.queryItems?.map { ["api_key", "apikey", "token", "x-emby-token"].contains($0.name.lowercased()) ? URLQueryItem(name: $0.name, value: "•••") : $0 }
         return c.string ?? url.absoluteString
     }
 
-    /// 窗口标题用的名字: 文件名 (解码 %xx), 没有文件名时用主机名
+    /// Name for the window title: the file name (%xx decoded), or the host name when there is none
     static func title(_ url: URL) -> String {
         if let t = RemotePlayback.shared.title(for: url) { return t }
         let n = url.lastPathComponent
@@ -102,7 +102,7 @@ enum NetSource {
         return n.removingPercentEncoding ?? n
     }
 
-    /// 文件在网络磁盘上 (例如 Finder 挂载的 SMB/NFS 共享)
+    /// The file is on a network disk (e.g. an SMB/NFS share mounted by Finder)
     static func isOnNetworkVolume(_ url: URL) -> Bool {
         guard url.isFileURL, let v = try? url.resourceValues(forKeys: [.volumeIsLocalKey]) else { return false }
         return v.volumeIsLocal == false
@@ -133,10 +133,10 @@ enum NetSource {
     static func ffmpegOptions(for url: URL) -> [String: String] {
         let scheme = url.scheme?.lowercased() ?? ""
         var o: [String: String] = [
-            "rw_timeout": "15000000",   // 单次读写 15 秒没有进展就报错 (微秒)
+            "rw_timeout": "15000000",   // Fail when a single read or write makes no progress for 15 seconds (microseconds)
         ]
         if scheme == "http" || scheme == "https" {
-            o["reconnect"] = "1"                    // 连接断开后从断点重新请求
+            o["reconnect"] = "1"                    // After a dropped connection, request again from where it stopped
             o["reconnect_streamed"] = "1"
             o["reconnect_on_network_error"] = "1"
             o["reconnect_delay_max"] = "8"
@@ -148,7 +148,7 @@ enum NetSource {
         return o
     }
 
-    // MARK: SMB 挂载
+    // MARK: SMB mounting
 
     enum MountError: Error, CustomStringConvertible {
         case badURL, failed(Int32), cancelled
@@ -163,8 +163,8 @@ enum NetSource {
         }
     }
 
-    /// 挂载 smb://服务器/共享 (已挂载就直接用), 返回共享内路径对应的本地文件 URL。
-    /// 需要密码时系统会弹出登录框 (可以存进钥匙串)。completion 在主线程调用。
+    /// Mounts smb://server/share (or uses it if already mounted) and returns the local file URL for the path inside the share.
+    /// When a password is needed the system shows a login dialog (which can save it in the keychain). completion is called on the main thread.
     static func mount(_ url: URL, completion: @escaping (Result<URL, MountError>) -> Void) {
         guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = c.host else {
             completion(.failure(.badURL)); return
@@ -182,7 +182,7 @@ enum NetSource {
         func resolved(_ mountPoint: URL) -> URL {
             rest.reduce(mountPoint) { $0.appendingPathComponent($1) }
         }
-        // 已经挂载 (例如在 Finder 里连接过): 直接用
+        // Already mounted (e.g. connected in Finder): use it
         if let mp = existingMount(host: host, share: share.removingPercentEncoding ?? share) {
             completion(.success(resolved(mp))); return
         }
@@ -265,7 +265,7 @@ enum NetSource {
         return u
     }
 
-    /// 在已挂载的卷里找 服务器/共享
+    /// Finds server/share among the mounted volumes
     private static func existingMount(host: String, share: String) -> URL? {
         let keys: [URLResourceKey] = [.volumeURLForRemountingKey]
         for v in FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? [] {

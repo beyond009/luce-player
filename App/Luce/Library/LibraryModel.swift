@@ -1,20 +1,20 @@
-// 片库界面的数据: 从 LibraryStore 读出, 整理成 继续观看 / 最近添加 / 电影 / 剧集。
+// Library UI data: read from LibraryStore and arranged as Continue Watching / Recently Added / Movies / TV Shows.
 
 import AppKit
 import Combine
 import SwiftUI
 
 struct Show: Identifiable, Equatable {
-    let id: String                 // 剧名小写
+    let id: String                 // Show name, lower case
     var title: String
     var year: Int?
-    var episodes: [MediaItem]      // 按季、集排序
+    var episodes: [MediaItem]      // Sorted by season, episode
     var seasons: [Int] { Array(Set(episodes.compactMap(\.season))).sorted() }
     var unwatched: Int { episodes.filter { !$0.watched }.count }
     var cover: MediaItem? { episodes.first { $0.seriesImage != nil } ?? episodes.first { $0.thumb != nil || $0.image != nil } }
     var addedAt: Double { episodes.map(\.addedAt).max() ?? 0 }
     var badgeSource: MediaItem? { episodes.first { $0.probed } }
-    /// 接着看: 最近看过的那集没看完就是它, 否则是它之后第一集没看的
+    /// Up next: the most recently watched episode if unfinished, otherwise the first unwatched episode after it
     var nextUp: MediaItem? {
         if let last = episodes.filter({ $0.playedAt != nil }).max(by: { ($0.playedAt ?? 0) < ($1.playedAt ?? 0) }) {
             if !last.watched { return last }
@@ -24,7 +24,7 @@ struct Show: Identifiable, Equatable {
     }
 }
 
-// MARK: 筛选和排序 (电影、剧集、服务器页)
+// MARK: Filtering and sorting (films, shows, server pages)
 
 enum LibrarySort: String, CaseIterable, Identifiable {
     case added, title, year, played
@@ -68,16 +68,16 @@ enum ResolutionFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// 电影详情页 (按条目 ID)
+/// Film detail page (by item ID)
 struct MovieRoute: Hashable { let id: Int }
 
-/// 重新匹配的对象: 一部电影, 或一部剧的所有集
+/// What to rematch: one film, or all episodes of one show
 struct RematchTarget: Identifiable {
     let id = UUID()
     var items: [MediaItem]
     var isShow: Bool { items.first?.kind == .episode }
     var query: String { items.first?.searchTitle ?? "" }
-    var year: Int? { items.first.flatMap { $0.tmdbID == nil ? $0.year : nil } }   // 匹配过的年份是 TMDB 的, 不一定对
+    var year: Int? { items.first.flatMap { $0.tmdbID == nil ? $0.year : nil } }   // A matched year comes from TMDB and may be wrong
 }
 
 enum LibrarySection: Hashable {
@@ -94,7 +94,7 @@ final class LibraryModel: ObservableObject {
     @Published var showingLogin = false
     @Published var showingShares = false
     @Published var navPath = NavigationPath()
-    // 筛选和排序 (记在偏好设置里)
+    // Filtering and sorting (kept in preferences)
     @Published var sort = LibrarySort(rawValue: UserDefaults.standard.string(forKey: "librarySort") ?? "") ?? .added {
         didSet { UserDefaults.standard.set(sort.rawValue, forKey: "librarySort") }
     }
@@ -115,7 +115,7 @@ final class LibraryModel: ObservableObject {
 
     let store: LibraryStore
     let scanner: LibraryScanner
-    /// 播放: (文件, 从哪里开始; nil = 续播)
+    /// Play: (file, where to start; nil = resume)
     var onPlay: ((URL, Double?) -> Void)?
     private var observers: [NSObjectProtocol] = []
     private var reloadPending = false
@@ -136,7 +136,7 @@ final class LibraryModel: ObservableObject {
         })
     }
 
-    /// 扫描时数据变化很频繁, 合并成最多每 0.5 秒刷新一次
+    /// Data changes often during a scan; refreshes are merged to at most one every 0.5 seconds
     private func scheduleReload() {
         guard !reloadPending else { return }
         reloadPending = true
@@ -156,18 +156,18 @@ final class LibraryModel: ObservableObject {
     var servers: [LibraryFolder] { folders.filter(\.isServer) }
     func account(_ folderID: Int) -> ServerAccount? { folders.first { $0.id == folderID }?.server }
 
-    /// 封面: 本地是截图文件; 服务器视频用服务器上的图片 (剧集卡片用剧的图)
+    /// Cover: a thumbnail file for local items; for server items the server's image (episode cards use the show's)
     func cover(_ item: MediaItem?, series: Bool = false) -> (file: String?, remote: URL?) {
         guard let item else { return (nil, nil) }
         if item.isRemote, let a = account(item.folderID), let p = series ? (item.seriesImage ?? item.image) : item.image {
             return (nil, MediaServer.imageURL(a, path: p))
         }
-        // 本地视频匹配到 TMDB 后用 TMDB 的图 (完整地址), 否则用截图
+        // Local videos matched on TMDB use the TMDB image (full URL), otherwise the thumbnail
         if let p = series ? (item.seriesImage ?? item.image) : item.image, p.hasPrefix("http"), let u = URL(string: p) { return (item.thumb, u) }
         return (item.thumb, nil)
     }
 
-    /// 竖版海报; 没有时退回截图 (裁成竖的)
+    /// Portrait poster; falls back to the thumbnail (cropped to portrait) when there is none
     func posterSource(_ item: MediaItem?) -> (file: String?, remote: URL?) {
         guard let item else { return (nil, nil) }
         if let p = item.poster {
@@ -177,7 +177,7 @@ final class LibraryModel: ObservableObject {
         return cover(item, series: true)
     }
 
-    // MARK: 整理
+    // MARK: Arranging
 
     private func matches(_ s: String) -> Bool {
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -187,7 +187,7 @@ final class LibraryModel: ObservableObject {
     var movies: [MediaItem] { movies(in: nil) }
     var shows: [Show] { shows(in: nil) }
 
-    /// folder = nil: 全部; 否则只要这个文件夹 / 服务器的
+    /// folder = nil: everything; otherwise only this folder's / server's
     func movies(in folder: Int?) -> [MediaItem] {
         items.filter { $0.kind == .movie && (folder == nil || $0.folderID == folder) && (matches($0.title) || matches($0.fileName)) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -207,7 +207,7 @@ final class LibraryModel: ObservableObject {
 
     func show(_ id: String) -> Show? { shows.first { $0.id == id } }
 
-    /// 继续观看: 看了一半的电影 + 每部剧的下一集, 按最近观看排序
+    /// Continue Watching: half-watched films + the next episode of each show, most recently watched first
     var continueWatching: [MediaItem] { continueWatching(in: nil) }
 
     func continueWatching(in folder: Int?) -> [MediaItem] {
@@ -221,7 +221,7 @@ final class LibraryModel: ObservableObject {
         return i.playedAt ?? 0
     }
 
-    /// 最近添加: 电影, 以及剧 (按最新一集的添加时间)
+    /// Recently Added: films, and shows (by when their newest episode was added)
     var recentlyAdded: [LibraryEntry] {
         let m = items.filter { $0.kind == .movie }.map { LibraryEntry.movie($0) }
         let s = shows.map { LibraryEntry.show($0) }
@@ -236,7 +236,7 @@ final class LibraryModel: ObservableObject {
         items.filter { matches($0.title) || matches($0.fileName) }.sorted(by: Self.listOrder)
     }
 
-    /// 本地按路径; 服务器视频没有路径, 按片名、季、集
+    /// Local items by path; server items have no path, so by title, season, episode
     private static func listOrder(_ a: MediaItem, _ b: MediaItem) -> Bool {
         if a.isRemote != b.isRemote { return !a.isRemote }
         if !a.isRemote { return a.path.localizedStandardCompare(b.path) == .orderedAscending }
@@ -244,7 +244,7 @@ final class LibraryModel: ObservableObject {
         return (a.season ?? 0, a.episode ?? 0) < (b.season ?? 0, b.episode ?? 0)
     }
 
-    // MARK: 筛选后的电影和剧集
+    // MARK: Filtered films and shows
 
     func filteredMovies(in folder: Int?) -> [MediaItem] {
         let list = movies(in: folder).filter { m in
@@ -258,7 +258,7 @@ final class LibraryModel: ObservableObject {
             }()
         }
         switch sort {
-        case .title: return list   // movies(in:) 已按片名排好
+        case .title: return list   // movies(in:) is already sorted by title
         case .added: return list.sorted { $0.addedAt > $1.addedAt }
         case .year: return list.sorted { ($0.year ?? 0, $1.title) > ($1.year ?? 0, $0.title) }
         case .played: return list.sorted { ($0.playedAt ?? 0) > ($1.playedAt ?? 0) }
@@ -284,11 +284,11 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    // MARK: 操作
+    // MARK: Actions
 
     func item(_ id: Int) -> MediaItem? { items.first { $0.id == id } }
 
-    /// 播放器问上一集 / 下一集: 按片库里这部剧的季、集顺序 (跨季、跨文件夹; 服务器剧集也行)
+    /// The player asks for the previous / next episode: by this show's season and episode order in the library (across seasons and folders; server episodes too)
     func neighbor(of url: URL, offset: Int) -> URL? {
         let path = url.isFileURL ? url.path : RemotePlayback.shared.libraryPath(for: url)
         guard let path, let cur = items.first(where: { $0.path == path }), cur.kind == .episode,
@@ -298,7 +298,7 @@ final class LibraryModel: ObservableObject {
         return n.isRemote ? playURL(n) : n.url
     }
 
-    /// 服务器视频的播放地址 (登记到 RemotePlayback, 播放进度才会报告给服务器)
+    /// Playback URL of a server item (registered with RemotePlayback so progress is reported to the server)
     private func playURL(_ item: MediaItem) -> URL? {
         let source = versionChoice[item.id]
         guard let rid = item.remoteID, let a = account(item.folderID),
@@ -317,19 +317,19 @@ final class LibraryModel: ObservableObject {
         return (try? await MediaServer.versions(a, itemID: rid)) ?? []
     }
 
-    /// 单击: 电影进详情页, 单集进它那部剧的页面
+    /// Click: films open their detail page, episodes open their show's page
     func open(_ item: MediaItem) {
         if item.kind == .episode { navPath.append(item.showKey) } else { navPath.append(MovieRoute(id: item.id)) }
     }
 
-    /// 重新匹配后剧的 ID 变了: 正在看的剧集页换成新的
+    /// The show's ID changed after a rematch: replace the show page being viewed with the new one
     func replaceCurrentShow(with id: String) {
         guard !navPath.isEmpty else { return }
         navPath.removeLast()
         navPath.append(id)
     }
 
-    /// 重新匹配到用户选的 TMDB 条目。剧集: 整部剧一起, 并取每集标题和截图。返回新的剧 ID (剧集页要跳过去)
+    /// Rematches to the TMDB entry the user picked. Shows: the whole show together, with each episode's title and still. Returns the new show ID (the show page must move to it)
     @discardableResult
     func rematch(_ target: RematchTarget, to m: TMDB.Match) async -> String? {
         let ids = target.items.map(\.id)
@@ -340,7 +340,7 @@ final class LibraryModel: ObservableObject {
         return target.isShow ? "tmdb\(m.id)" : nil
     }
 
-    /// 取消匹配: 恢复文件名里的片名; 返回新的剧 ID
+    /// Unmatch: back to the title from the file name; returns the new show ID
     @discardableResult
     func unmatch(_ target: RematchTarget) -> String? {
         store.clearMatch(target.items.map(\.id))
@@ -368,7 +368,7 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    /// 登录服务器并加入片库; 出错时抛出, 登录框显示
+    /// Logs in to a server and adds it to the library; throws on error, for the login sheet to show
     func addServer(address: String, user: String, password: String) async throws {
         let a = try await MediaServer.connect(address: address, user: user, password: password)
         guard let f = store.addServer(a) else { return }
@@ -417,7 +417,7 @@ final class LibraryModel: ObservableObject {
     func rescan(_ f: LibraryFolder) { scanner.scan(folders: [f]) }
 }
 
-/// 网格里的一项: 电影或一部剧
+/// One grid entry: a film or a show
 enum LibraryEntry: Identifiable {
     case movie(MediaItem)
     case show(Show)

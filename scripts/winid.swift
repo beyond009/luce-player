@@ -1,6 +1,6 @@
-// 打印指定程序最大的那个可见窗口的编号 (给 screencapture -l 用)
-// 编译: swiftc -O scripts/winid.swift -o scripts/winid
-// 用法: scripts/winid "QuickTime Player"
+// Prints the id of the named app's largest visible window (for screencapture -l)
+// Build: swiftc -O scripts/winid.swift -o scripts/winid
+// Usage: scripts/winid "QuickTime Player"
 import CoreGraphics
 import Foundation
 

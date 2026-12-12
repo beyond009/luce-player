@@ -1,9 +1,9 @@
-// 音频处理, 两种模式:
-// 1. 直通: AC3 / EAC3 (含 EAC3-JOC 全景声) 原样交给系统, 由系统解码和空间化。
-// 2. 解码: 其他格式 (AAC/TrueHD/DTS/FLAC/ALAC...) 由 FFmpeg 解码成 float32,
-//    保留原始声道 (最多 8 声道, 带声道布局), 封装成 LPCM 交给 AVSampleBufferAudioRenderer。
-//    系统再按输出设备 (扬声器 / 耳机 / 外接功放) 自动下混或做空间音频。
-// 限制: TrueHD / DTS 里的全景声 / DTS:X 对象信息会丢失, 只保留声道部分 (最多 7.1)。
+// Audio, two modes:
+// 1. Passthrough: AC3 / EAC3 (including EAC3-JOC Atmos) go to the system as they are; the system decodes and spatializes them.
+// 2. Decode: other formats (AAC/TrueHD/DTS/FLAC/ALAC...) are decoded by FFmpeg to float32,
+//    keeping the original channels (up to 8, with the channel layout), and wrapped as LPCM for AVSampleBufferAudioRenderer.
+//    The system then downmixes or applies spatial audio for the output device (speakers / headphones / external receiver).
+// Limitation: Atmos in TrueHD and DTS:X object data are lost; only the channel bed is kept (up to 7.1).
 
 import AVFoundation
 import CoreMedia
@@ -24,8 +24,8 @@ final class AudioDecoder {
     private var nextPts: CMTime = .invalid
     private var outChannels = 2
     private var outLayoutName = ""
-    // 合并小帧: TrueHD 每帧只有 40 个采样 (每秒约 1200 帧), 逐帧交给渲染器会让送数据回调每毫秒触发一次 (CPU 100%)。
-    // 攒够 minChunk 个采样再输出; 时间不连续、跳转、文件结束时先把攒着的送出去。
+    // Merging small frames: a TrueHD frame has only 40 samples (about 1200 frames a second); handing them over one by one makes the renderer's data callback fire every millisecond (100% CPU).
+    // Samples are collected up to minChunk before output; on a time gap, a seek or the end of the file, what has been collected is sent first.
     private static let minChunk = 1024
     private var acc: [UInt8] = []
     private var accPts: CMTime = .invalid
@@ -81,7 +81,7 @@ final class AudioDecoder {
         acc.removeAll(keepingCapacity: true); accFrames = 0; accPts = .invalid
     }
 
-    /// 处理一个包 (传 nil 表示文件结束)。结束时间早于 skipUntil 的音频直接丢弃。
+    /// Processes one packet (nil means end of file). Audio that ends before skipUntil is dropped.
     func decode(_ pkt: UnsafeMutablePointer<AVPacket>?, skipUntil: CMTime) -> [CMSampleBuffer] {
         if passthrough {
             guard let pkt, let sb = wrapCompressed(pkt, skipUntil: skipUntil) else { return [] }
@@ -102,11 +102,11 @@ final class AudioDecoder {
             accFrames += n
             if accFrames >= Self.minChunk, let sb = emitAccumulated() { out.append(sb) }
         }
-        if pkt == nil, let sb = emitAccumulated() { out.append(sb) }   // 文件结束: 剩下的也送出去
+        if pkt == nil, let sb = emitAccumulated() { out.append(sb) }   // End of file: send the rest too
         return out
     }
 
-    // MARK: 直通
+    // MARK: Passthrough
 
     private func wrapCompressed(_ pkt: UnsafeMutablePointer<AVPacket>, skipUntil: CMTime) -> CMSampleBuffer? {
         guard pkt.pointee.pts != AV_NOPTS, pkt.pointee.size > 0 else { return nil }
@@ -130,9 +130,9 @@ final class AudioDecoder {
         return sb
     }
 
-    // MARK: 解码成 PCM
+    // MARK: Decoding to PCM
 
-    /// FFmpeg 声道 -> CoreAudio 声道标签
+    /// FFmpeg channel -> CoreAudio channel label
     private static func caLabel(_ ch: AVChannel, hasSide: Bool) -> AudioChannelLabel {
         switch ch {
         case AV_CHAN_FRONT_LEFT: return kAudioChannelLabel_Left
@@ -158,7 +158,7 @@ final class AudioDecoder {
             av_channel_layout_uninit(&inL)
             av_channel_layout_default(&inL, n)
         }
-        // 输出: 8 声道以内保留原布局, 超过的下混成 7.1
+        // Output: layouts of up to 8 channels are kept; larger ones are downmixed to 7.1
         var outL = AVChannelLayout()
         if inL.nb_channels <= 8 && inL.order == AV_CHANNEL_ORDER_NATIVE {
             av_channel_layout_copy(&outL, &inL)
@@ -175,7 +175,7 @@ final class AudioDecoder {
                                   &inL, AVSampleFormat(frame.pointee.format), Int32(rate), 0, nil) >= 0,
               swr_init(swr) >= 0 else { return false }
 
-        // 带逐声道描述的 AudioChannelLayout
+        // AudioChannelLayout with per-channel descriptions
         var chans: [AVChannel] = []
         for k in 0..<outL.nb_channels { chans.append(av_channel_layout_channel_from_index(&outL, UInt32(k))) }
         let hasSide = chans.contains(AV_CHAN_SIDE_LEFT)
@@ -205,7 +205,7 @@ final class AudioDecoder {
                                               formatDescriptionOut: &formatDescription) == noErr
     }
 
-    /// 把一帧转成 float32 交错 PCM: (数据, 起始时间 (以采样率为时基), 采样数)
+    /// Converts a frame to interleaved float32 PCM: (data, start time (in sample-rate units), sample count)
     private func convert(skipUntil: CMTime) -> ([UInt8], CMTime, Int)? {
         let rate = Int(frame.pointee.sample_rate)
         let n = Int(frame.pointee.nb_samples)

@@ -1,4 +1,4 @@
-// 很薄的 SQLite 封装 (系统自带的 libsqlite3)。只在 LibraryStore 的串行队列上使用。
+// A very thin SQLite wrapper (the system's libsqlite3). Used only on LibraryStore's serial queue.
 
 import Foundation
 import SQLite3
@@ -24,7 +24,7 @@ struct SQLError: Error, CustomStringConvertible {
     var description: String { message }
 }
 
-/// 查询结果的一行
+/// One row of a query result
 struct SQLRow {
     fileprivate let stmt: OpaquePointer
     func int(_ i: Int32) -> Int? { sqlite3_column_type(stmt, i) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(stmt, i)) }
@@ -79,7 +79,7 @@ final class SQLiteDB {
         return stmt
     }
 
-    /// 执行不返回结果的语句; 返回影响的行数
+    /// Runs a statement that returns no rows; returns the number of rows changed
     @discardableResult
     func run(_ sql: String, _ args: SQLBindable...) throws -> Int {
         let stmt = try prepare(sql, args)

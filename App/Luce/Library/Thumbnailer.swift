@@ -1,6 +1,6 @@
-// 从视频里截一帧做封面 (没有海报时用)。
-// 用播放器同一个解封装器拿到一帧: 硬件路径的压缩帧交给 VideoToolbox 解码, 软件路径直接是画面。
-// HDR 画面用 Core Image 按 PQ/HLG 色彩信息转换, 再压到 SDR (macOS 15 起用 CIToneMapHeadroom 色调映射), 存成 JPEG。
+// Takes a frame from the video as its cover (used when there is no poster).
+// One frame comes from the player's own demuxer: on the hardware path the compressed frame is decoded by VideoToolbox; on the software path it is already a picture.
+// HDR frames are converted by Core Image using the PQ/HLG colour information and brought down to SDR (tone mapped with CIToneMapHeadroom on macOS 15+), then saved as JPEG.
 // Dolby Vision P5: the base layer is IPTPQc2, which the system only turns into RGB on screen (VideoToolbox,
 // AVAssetReader and AVAssetImageGenerator all give teal pictures). The decoded frame is converted with its
 // RPU by DoviMapper, as for screenshots.
@@ -14,7 +14,7 @@ enum Thumbnailer {
     private static let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!,
                                                      .cacheIntermediates: false])
 
-    /// 在 t 秒处截一帧, 存成 JPEG。成功返回 true
+    /// Takes a frame at t seconds and saves it as JPEG. Returns true on success
     static func write(demuxer d: Demuxer, at t: Double, to url: URL, maxWidth: CGFloat = 640) -> Bool {
         guard let img = image(demuxer: d, at: t, maxWidth: maxWidth) else { return false }
         do {
@@ -54,7 +54,7 @@ enum Thumbnailer {
                 img = img.applyingFilter("CIToneMapHeadroom", parameters: ["inputSourceHeadroom": headroomCap.map { min($0, img.contentHeadroom) } ?? img.contentHeadroom,
                                                                              "inputTargetHeadroom": 1.0])
             }
-            // 按显示比例缩放 (考虑非方形像素)
+            // Scaled to the display aspect ratio (non-square pixels considered)
             displayW = img.extent.width
             if let par = CVBufferCopyAttachment(pb, kCVImageBufferPixelAspectRatioKey, nil) as? [String: Any],
                let hs = par[kCVImageBufferPixelAspectRatioHorizontalSpacingKey as String] as? Double,
@@ -67,15 +67,15 @@ enum Thumbnailer {
         return img.transformed(by: CGAffineTransform(scaleX: scale * displayW / w, y: scale))
     }
 
-    /// 跳到 t 秒附近, 返回第一个视频包 (关键帧)
+    /// Seeks near t seconds and returns the first video packet (a keyframe)
     private static func prepare(_ d: Demuxer, at t: Double) {
         d.selectAudio(-1)
         d.selectSubtitle(-1)
         if t > 0 { d.seek(to: t) }
-        d.skipUntil = .invalid   // 要关键帧本身, 不要跳过
+        d.skipUntil = .invalid   // The keyframe itself is wanted; do not skip it
     }
 
-    /// 跳到 t 秒附近的关键帧, 解码出第一帧画面 (and its presentation time, to find a P5 frame's RPU)
+    /// Seeks to the keyframe near t seconds and decodes the first picture (and its presentation time, to find a P5 frame's RPU)
     static func frame(demuxer d: Demuxer, at t: Double) -> (CVPixelBuffer, Double)? {
         prepare(d, at: t)
 
@@ -90,11 +90,11 @@ enum Thumbnailer {
             guard session != nil else { return nil }
         }
         var result: (CVPixelBuffer, Double)?
-        for _ in 0..<240 {   // 最多读这么多个包
+        for _ in 0..<240 {   // Read at most this many packets
             guard let p = d.readPacket() else { break }
             guard case .video(let sb) = p else { continue }
             let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
-            if let ib = CMSampleBufferGetImageBuffer(sb) { return (ib, pts) }   // 软件解码出的画面
+            if let ib = CMSampleBufferGetImageBuffer(sb) { return (ib, pts) }   // Picture from the software decoder
             guard let session else { return nil }
             VTDecompressionSessionDecodeFrame(session, sampleBuffer: sb, flags: [], infoFlagsOut: nil) { status, _, image, time, _ in
                 if status == noErr, let image, result == nil { result = (image, time.seconds) }

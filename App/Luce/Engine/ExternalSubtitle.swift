@@ -1,6 +1,6 @@
-// 外挂字幕: 视频旁边的同名字幕文件 (SRT/ASS/SSA/VTT/SUP), 或拖进窗口的字幕文件。
-// 整个文件一次读完 (字幕文件很小), 事件全部放在内存里, 跳转时不需要再读。
-// 文本字幕如果不是 UTF-8 (中文 SRT 常见 GBK), 先按 GB18030 转成 UTF-8 再交给 FFmpeg。
+// External subtitles: subtitle files next to the video with the same name (SRT/ASS/SSA/VTT/SUP), or subtitle files dropped on the window.
+// The whole file is read at once (subtitle files are small) and all events are kept in memory, so seeking needs no further reading.
+// Text subtitles that are not UTF-8 (Chinese SRT is often GBK) are converted from GB18030 to UTF-8 before FFmpeg gets them.
 
 import Foundation
 
@@ -8,12 +8,12 @@ struct ExternalSubtitle {
     let url: URL
     var name: String
     let events: [SubEvent]
-    /// ASS/SSA 文件内容 (UTF-8), 交给 libass
+    /// ASS/SSA file contents (UTF-8), for libass
     var assData: Data?
 
     static let extensions: Set<String> = ["srt", "ass", "ssa", "vtt", "sup", "sub"]
 
-    /// 找出视频旁边的字幕: 文件名以视频名开头, 例如 movie.srt / movie.zh.ass / movie.chs.srt
+    /// Finds subtitles next to the video: file names starting with the video's name, e.g. movie.srt / movie.zh.ass / movie.chs.srt
     static func candidates(for video: URL) -> [URL] {
         let dir = video.deletingLastPathComponent()
         let base = video.deletingPathExtension().lastPathComponent.lowercased()
@@ -24,7 +24,7 @@ struct ExternalSubtitle {
         }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    /// 显示名: 去掉视频名前缀, 例如 "movie.chs.srt" -> "chs.srt (外挂)"
+    /// Display name: the video-name prefix removed, e.g. "movie.chs.srt" -> "chs.srt (external)"
     static func displayName(_ url: URL, video: URL?) -> String {
         var n = url.lastPathComponent
         if let v = video {
@@ -41,7 +41,7 @@ struct ExternalSubtitle {
         var temp: URL?
         defer { if let temp { try? FileManager.default.removeItem(at: temp) } }
 
-        // 编码: 文本字幕不是 UTF-8 (或 UTF-16 BOM) 时按 GB18030 转换
+        // Encoding: text subtitles that are not UTF-8 (or UTF-16 with BOM) are converted from GB18030
         let isText = ["srt", "ass", "ssa", "vtt"].contains(url.pathExtension.lowercased())
         if isText, let data = try? Data(contentsOf: url),
            !(data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])),
@@ -69,7 +69,7 @@ struct ExternalSubtitle {
         while av_read_frame(ctx, pkt) >= 0 {
             defer { av_packet_unref(pkt) }
             guard pkt!.pointee.stream_index == idx, let ev = dec.decode(pkt!) else { continue }
-            // "直到下一条" 的事件在下一条开始时结束
+            // "Until the next one" events end when the next one starts
             if let last = events.indices.last, events[last].end == .infinity { events[last].end = ev.start }
             events.append(ev)
         }

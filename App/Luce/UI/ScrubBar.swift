@@ -1,18 +1,18 @@
-// 播放进度条: 细轨道 + 已缓冲范围 + 已播放 (图标同款暖色渐变) + 章节分隔 + 悬停时变粗并显示圆点。
-// 拖动时只移动圆点, 松开才跳转; 悬停/拖动位置通过 onHover 报给外面显示时间气泡。
+// Progress bar: thin track + buffered range + played part (the icon's warm gradient) + chapter gaps + thicker with a knob on hover.
+// Dragging moves only the knob; the seek happens on release. Hover/drag positions are reported through onHover for the time bubble.
 
 import AppKit
 
 final class ScrubBar: NSView {
-    /// 已播放比例 0…1
+    /// Played fraction 0…1
     var played: Double = 0 { didSet { if !dragging && played != oldValue { needsDisplay = true } } }
-    /// 已缓冲到的比例 (网络播放时有意义)
+    /// Fraction buffered (meaningful for network playback)
     var buffered: Double = 0 { didSet { if buffered != oldValue { needsDisplay = true } } }
-    /// 章节起点 (比例)
+    /// Chapter starts (fractions)
     var chapters: [Double] = [] { didSet { needsDisplay = true } }
     var isEnabled = true { didSet { needsDisplay = true; if !isEnabled { endHover() } } }
     var onSeek: ((Double) -> Void)?
-    /// 悬停或拖动到的位置 (比例, 本视图里的 x); nil = 离开
+    /// Position hovered or dragged to (fraction, x in this view); nil = left
     var onHover: ((Double, CGFloat)?) -> Void = { _ in }
 
     private var hovering = false
@@ -86,7 +86,7 @@ final class ScrubBar: NSView {
         if !hovering { onHover(nil) }
     }
 
-    /// 轨道区域: 两边留出圆点半径
+    /// Track area: knob radius left free on each side
     private var trackRect: CGRect {
         let h: CGFloat = (hovering || dragging) && isEnabled ? 6 : 4
         return CGRect(x: 7, y: ((bounds.height - h) / 2).rounded(), width: max(0, bounds.width - 14), height: h)
@@ -111,7 +111,7 @@ final class ScrubBar: NSView {
         if pw > 0 {
             Self.playedGradient.draw(in: CGRect(x: r.minX, y: r.minY, width: pw, height: r.height), angle: 0)
         }
-        // 章节分隔: 轨道上挖出 2pt 的缝
+        // Chapter ticks: 2 pt gaps cut into the track
         NSGraphicsContext.current?.compositingOperation = .clear
         for c in chapters where c > 0.001 && c < 0.999 {
             CGRect(x: (r.minX + r.width * CGFloat(c) - 1).rounded(), y: r.minY, width: 2, height: r.height).fill()

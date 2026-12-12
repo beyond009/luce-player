@@ -1,4 +1,4 @@
-// 片库窗口: 承载 SwiftUI 的 LibraryRootView。选片后交给播放窗口播放。
+// Library window: hosts the SwiftUI LibraryRootView. A chosen title is handed to the player window.
 
 import AppKit
 import SwiftUI
@@ -27,7 +27,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// 打开窗口时顺便检查文件夹有没有变化 (新下载的片子)
+    /// Opening the window also checks folders for changes (newly downloaded films)
     func showAndRefresh() {
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)

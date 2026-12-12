@@ -1,7 +1,7 @@
-// 字幕: FFmpeg 解码, 支持
-// - 文本字幕 (SRT / ASS / WebVTT / mov_text...): 去掉 ASS 样式标签, 只保留文字 (原型阶段不做 ASS 特效排版)
-// - 图形字幕 (PGS / VobSub / DVB): 调色板位图转成 CGImage, 按原始位置显示
-// 字幕画在视频层之上的普通图层里, 亮度是 SDR 参考白 (约 203 nit), 不会在 HDR 画面上刺眼。
+// Subtitles, decoded by FFmpeg:
+// - Text subtitles (SRT / ASS / WebVTT / mov_text...): ASS style tags removed, text only (ASS effects are laid out by libass, see AssRenderer)
+// - Bitmap subtitles (PGS / VobSub / DVB): palette bitmaps converted to CGImage and shown at their original position
+// Subtitles are drawn in an ordinary layer above the video, at SDR reference white (about 203 nits), so they do not glare on HDR pictures.
 
 import CoreGraphics
 import CoreMedia
@@ -9,19 +9,19 @@ import Foundation
 
 struct SubEvent {
     var start: Double
-    var end: Double             // .infinity 表示"直到下一条" (PGS 等图形字幕)
+    var end: Double             // .infinity means "until the next one" (PGS and other bitmap subtitles)
     var text: String?
-    var images: [(CGImage, CGRect)] = []   // 位置是字幕画布坐标 (左上角原点)
+    var images: [(CGImage, CGRect)] = []   // Position in subtitle-canvas coordinates (origin top left)
     var canvas: CGSize
-    var assLines: [String] = []    // ASS/SSA 原始事件行, 交给 libass 排版
-    var stream: Int32 = -1         // 来自哪条字幕流
-    /// 画布对应屏幕上的可见区域 (ASS 渲染结果); 否则对应完整画面 (PGS 等按原片坐标定位, 裁切模式下会跟着画面一起被裁)
+    var assLines: [String] = []    // Raw ASS/SSA event line, for libass to lay out
+    var stream: Int32 = -1         // The subtitle stream it came from
+    /// The canvas is the visible area on screen (ASS rendering); otherwise the full picture (PGS etc. are placed in the film's coordinates and are cropped with the picture in crop modes)
     var canvasIsVisibleArea = false
     /// Place the canvas at its own aspect ratio instead of stretching it to the picture (PGS canvases are 1920×1080 while many encodes crop to 2.40:1)
     var keepCanvasAspect = false
 }
 
-/// 文本字幕里的样式标记 (私用区字符, 不会出现在正常文字里)。SubEvent.text 带着它们; 显示前用 SubMark.plain 去掉, 或 SubMark.runs 拆成分段
+/// Style markers in text subtitles (private-use characters that never appear in normal text). SubEvent.text carries them; remove them with SubMark.plain before display, or split into runs with SubMark.runs
 enum SubMark {
     static let italicOn: Character = "\u{E000}", italicOff: Character = "\u{E001}"
     static let boldOn: Character = "\u{E002}", boldOff: Character = "\u{E003}"
@@ -29,7 +29,7 @@ enum SubMark {
 
     static func plain(_ s: String) -> String { String(s.filter { !all.contains($0) }) }
 
-    /// 按样式拆段: [(文字, 斜体, 粗体)]
+    /// Splits by style: [(text, italic, bold)]
     static func runs(_ s: String) -> [(text: String, italic: Bool, bold: Bool)] {
         var out: [(String, Bool, Bool)] = []
         var cur = "", i = false, b = false
@@ -53,7 +53,7 @@ final class SubtitleDecoder {
     let codecName: String
     let isBitmap: Bool
     let isASS: Bool
-    /// ASS 头 ([Script Info] / [V4+ Styles])
+    /// ASS header ([Script Info] / [V4+ Styles])
     let header: Data
     private var ctx: UnsafeMutablePointer<AVCodecContext>?
     private let timeBase: AVRational
@@ -103,7 +103,7 @@ final class SubtitleDecoder {
             return nil
         }
         var ev = SubEvent(start: base + Double(sub.start_display_time) / 1000,
-                          // PGS 等图形字幕用 end_display_time = UINT32_MAX 表示"一直显示到下一条"
+                          // PGS and other bitmap subtitles use end_display_time = UINT32_MAX for "shown until the next one"
                           end: sub.end_display_time > sub.start_display_time && sub.end_display_time != UInt32.max
                               ? base + Double(sub.end_display_time) / 1000 : .infinity,
                           text: nil, canvas: canvas)
@@ -134,18 +134,18 @@ final class SubtitleDecoder {
         }
         let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { ev.text = text }
-        return ev   // 没有内容的事件也返回: 图形字幕用它表示"清屏"
+        return ev   // Events with no content are returned too: bitmap subtitles use them to mean "clear the screen"
     }
 
-    /// ASS 事件行 "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text" -> 纯文字
+    /// ASS event line "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text" -> plain text
     static func assText(_ line: String) -> String {
         var s = Substring(line)
         for _ in 0..<8 {
             guard let c = s.firstIndex(of: ",") else { break }
             s = s[s.index(after: c)...]
         }
-        // 去掉 {...} 样式标签; 其中的斜体 / 粗体 (\\i1 \\i0 \\b1 \\b0 \\bNNN \\r) 转成 SubMark 标记字符,
-        // 显示时再变成斜体 / 粗体 (SRT 的 <i> <b>、WebVTT、mov_text 经 FFmpeg 解码后都是这种标签)
+        // {...} style tags are removed; the italic / bold ones among them (\\i1 \\i0 \\b1 \\b0 \\bNNN \\r) become SubMark marker characters,
+        // shown as italic / bold later (SRT <i> <b>, WebVTT and mov_text all come out of FFmpeg as these tags)
         var out = ""
         var tag = ""
         var inTag = false
@@ -172,7 +172,7 @@ final class SubtitleDecoder {
             .replacingOccurrences(of: "\\h", with: " ")
     }
 
-    /// 调色板位图 (data[0] 索引, data[1] 调色板, 每项 32 位 ARGB) -> 预乘 alpha 的 CGImage
+    /// Palette bitmap (data[0] indices, data[1] palette of 32-bit ARGB entries) -> CGImage with premultiplied alpha
     static func bitmap(_ r: AVSubtitleRect) -> CGImage? {
         let w = Int(r.w), h = Int(r.h)
         guard w > 0, h > 0, let idx = r.data.0, let palRaw = r.data.1 else { return nil }

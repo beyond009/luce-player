@@ -1,4 +1,4 @@
-// 设置窗口 (⌘,): 播放、音频和字幕、片库 三页。选项存在 UserDefaults (见 Prefs.swift)。
+// Settings window (⌘,): Playback, Audio & Subtitles, Library pages. Options are kept in UserDefaults (see Prefs.swift).
 
 import AppKit
 
@@ -22,7 +22,7 @@ final class SettingsWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError() }
 
     private static func tab(_ vc: NSViewController, _ title: String, _ symbol: String) -> NSTabViewItem {
-        vc.title = title   // 窗口标题跟着内容视图控制器的 title 走, 子页没 title 时会显示"未命名"
+        vc.title = title   // The window title follows the content view controller's title; a page without one shows "Untitled"
         let t = NSTabViewItem(viewController: vc)
         t.label = title
         t.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
@@ -37,7 +37,7 @@ final class SettingsWindowController: NSWindowController {
     }
 }
 
-/// 窗口标题跟着当前页名走 (toolbar 样式的标签页不会自己设)
+/// The window title follows the current page name (toolbar-style tabs do not set it themselves)
 @MainActor
 private final class SettingsTabs: NSTabViewController {
     override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
@@ -53,7 +53,7 @@ private final class SettingsTabs: NSTabViewController {
     }
 }
 
-// MARK: 共用的小部件
+// MARK: Shared widgets
 
 @MainActor
 private class SettingsPage: NSViewController {
@@ -78,19 +78,19 @@ private class SettingsPage: NSViewController {
             grid.column(at: 0).xPlacement = .trailing
             grid.rowAlignment = .firstBaseline
         }
-        // 每页按内容定高度: toolbar 样式的标签页切换时按它缩放窗口
+        // Each page's height fits its content: toolbar-style tabs resize the window to it when switching
         v.layoutSubtreeIfNeeded()
         preferredContentSize = v.fittingSize
     }
 
     func build() {}
 
-    /// 一行: 右对齐的标签 + 控件
+    /// One row: right-aligned label + control
     func row(_ label: String, _ control: NSView) {
         grid.addRow(with: [NSTextField(labelWithString: label.isEmpty ? "" : label + ":"), control])
     }
 
-    /// 灰色的小字说明, 放在控件下面
+    /// Small grey explanatory text below a control
     func note(_ text: String) {
         let l = NSTextField(wrappingLabelWithString: text)
         l.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -114,7 +114,7 @@ private class SettingsPage: NSViewController {
         return b
     }
 
-    /// 弹出菜单: 选项 (显示名, 存的值)
+    /// Pop-up menu: options (display name, stored value)
     func popup<T: Equatable>(_ items: [(String, T?)], current: T?, separatorsAfter: Set<Int> = [],
                              _ changed: @escaping (T?) -> Void) -> NSPopUpButton {
         let p = ActionPopUp(frame: .zero, pullsDown: false)
@@ -185,7 +185,7 @@ private final class ActionPopUp: NSPopUpButton {
 
 private var player: PlayerWindowController? { PlayerTarget.shared.player }
 
-// MARK: 播放
+// MARK: Playback
 
 private final class PlaybackSettings: SettingsPage {
     override func build() {
@@ -266,7 +266,7 @@ private final class ScreenshotFolderControl: NSStackView, NSPathControlDelegate 
     }
 }
 
-// MARK: 音频和字幕
+// MARK: Audio & Subtitles
 
 private final class AudioSubtitleSettings: SettingsPage {
     override func build() {
@@ -283,7 +283,7 @@ private final class AudioSubtitleSettings: SettingsPage {
         note(String(localized: "找不到这种语言时用文件的默认轨。从下一个打开的文件开始生效; 正在播放的可以在“音频和字幕”菜单里换。"))
         spacer()
 
-        // 字幕样式 (SubtitleStyle.swift), 改了立即生效
+        // Subtitle style (SubtitleStyle.swift); changes apply at once
         let st = SubtitleStyle.current
         let d = UserDefaults.standard
         row(String(localized: "字幕大小"), SliderRow(range: SubtitleStyle.scaleRange,
@@ -316,7 +316,7 @@ private final class AudioSubtitleSettings: SettingsPage {
     }
 }
 
-// MARK: 片库
+// MARK: Library
 
 private final class LibrarySettings: SettingsPage {
     override func build() {

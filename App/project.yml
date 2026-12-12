@@ -5,7 +5,7 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
-  # 界面以中文为源语言, 英文翻译在 Luce/Support/Localizable.xcstrings; 其他系统语言回退英文 (Info.plist CFBundleDevelopmentRegion = en)
+  # The UI's source language is Chinese; English translations are in Luce/Support/Localizable.xcstrings; other system languages fall back to English (Info.plist CFBundleDevelopmentRegion = en)
   developmentLanguage: zh-Hans
 settings:
   base:
@@ -27,7 +27,7 @@ targets:
         PRODUCT_NAME: Luce
         MARKETING_VERSION: "0.1.4"
         CURRENT_PROJECT_VERSION: "5"
-        # 只做 Apple 芯片版 (自编的 FFmpeg 等只有 arm64)
+        # Apple silicon only (the self-built FFmpeg etc. are arm64 only)
         ARCHS: arm64
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES

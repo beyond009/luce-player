@@ -1,8 +1,8 @@
-// 软件解码兜底: 系统不能硬件解码的格式 (M1/M2 上的 AV1、VP9、MPEG-2、VC-1、H.264 10-bit...)
-// 由 FFmpeg 解码 (AV1 优先用 libdav1d), 转成系统画面格式 (8-bit NV12 / 10-bit P010),
-// 附上色彩和 HDR 静态元数据, 包成 CMSampleBuffer 交给同一个 AVSampleBufferDisplayLayer。
-// 这样 HDR 色调映射仍然由系统完成, 和硬件解码路径的画面一致。
-// 限制: HDR10+ 动态元数据和杜比视界在这条路径上不生效 (只按 HDR10 静态元数据显示)。
+// Software decoding fallback: formats the system cannot decode in hardware (AV1 on M1/M2, VP9, MPEG-2, VC-1, H.264 10-bit...)
+// are decoded by FFmpeg (AV1 preferably with libdav1d) and converted to the system's picture formats (8-bit NV12 / 10-bit P010),
+// with colour and static HDR metadata attached, wrapped as CMSampleBuffer for the same AVSampleBufferDisplayLayer.
+// So HDR tone mapping is still done by the system and the picture matches the hardware path.
+// Limitation: HDR10+ dynamic metadata and Dolby Vision do not apply on this path (shown with HDR10 static metadata only).
 // Interlaced video also comes this way, so it can be deinterlaced (Deinterlacer.swift) before display.
 
 import AVFoundation
@@ -18,7 +18,7 @@ final class SoftwareVideoDecoder {
     private var pool: CVPixelBufferPool?
     private var poolKey = ""
     private var formatDesc: CMVideoFormatDescription?
-    private let attachments: [String: Any]   // 色彩 / HDR 信息, 附在每一帧上
+    private let attachments: [String: Any]   // Colour / HDR information, attached to each frame
     private let frameDuration: CMTime
     /// bwdif, for interlaced video (see Deinterlacer.swift)
     private let deinterlacer: Deinterlacer?
@@ -41,7 +41,7 @@ final class SoftwareVideoDecoder {
         decoderName = String(cString: codec.pointee.name)
         guard avcodec_parameters_to_context(c, par) >= 0 else { return nil }
         c.pointee.pkt_timebase = timeBase
-        c.pointee.thread_count = 0   // 自动, 按核心数
+        c.pointee.thread_count = 0   // Automatic, by core count
         c.pointee.thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE
         guard avcodec_open2(c, codec, nil) >= 0 else { return nil }
     }
@@ -58,7 +58,7 @@ final class SoftwareVideoDecoder {
         deinterlacer?.reset()
     }
 
-    /// 送入一个包 (nil 表示文件结束, 冲出缓存的帧), 返回解码出的画面。早于 skipUntil 的帧直接丢弃。
+    /// Feeds a packet (nil means end of file: flush the held frames) and returns the decoded pictures. Frames before skipUntil are dropped.
     func decode(_ pkt: UnsafeMutablePointer<AVPacket>?, skipUntil: CMTime) -> [CMSampleBuffer] {
         var out: [CMSampleBuffer] = []
         guard avcodec_send_packet(ctx, pkt) >= 0 || pkt == nil else { return out }
@@ -95,7 +95,7 @@ final class SoftwareVideoDecoder {
             : (full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         let dstFmt = highDepth ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12
 
-        // 画面缓冲池 (IOSurface, 可以直接交给系统合成)
+        // Picture buffer pool (IOSurface, can go straight to system compositing)
         let key = "\(w)x\(h)-\(cvFmt)"
         if pool == nil || key != poolKey {
             let attrs: [String: Any] = [
@@ -114,12 +114,12 @@ final class SoftwareVideoDecoder {
         guard let pool, CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pbOut) == kCVReturnSuccess,
               let pb = pbOut else { return nil }
 
-        // 格式转换: 平面 YUV -> 半平面 (NV12 / P010), 不缩放
+        // Format conversion: planar YUV -> semi-planar (NV12 / P010), no scaling
         sws = sws_getCachedContext(sws, Int32(w), Int32(h), srcFmt, Int32(w), Int32(h), dstFmt,
                                    Int32(SWS_POINT.rawValue), nil, nil, nil)
         guard let sws else { return nil }
-        // 范围保持不变: 输出缓冲按源的范围标 (Full / Video), 转换时就不能改范围。
-        // 不设的话 swscale 会把 yuvj420p (MJPEG 等, 全范围) 压成有限范围, 再被当成全范围显示, 画面发灰
+        // The range stays as it is: output buffers are tagged with the source range (Full / Video), so the conversion must not change it.
+        // Otherwise swscale squeezes yuvj420p (MJPEG etc., full range) into limited range, which is then shown as full range and looks grey
         let r: Int32 = full ? 1 : 0
         let coef = sws_getCoefficients(SWS_CS_DEFAULT)
         sws_setColorspaceDetails(sws, coef, r, coef, r, 0, 1 << 16, 1 << 16)

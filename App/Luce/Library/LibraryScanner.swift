@@ -1,6 +1,6 @@
-// 片库扫描: 遍历文件夹找视频文件 (增量: 大小和修改时间没变的跳过), 再在后台逐个探测
-// (时长、分辨率、HDR/杜比视界、音轨) 并截封面。
-// 网络共享上的文件夹: 没挂载时用记下的 smb:// 地址重新挂载 (需要时系统弹出登录框), 挂载点变了就改路径。
+// Library scanning: walks folders for video files (incremental: files with unchanged size and modification time are skipped), then probes them one by one in the background
+// (duration, resolution, HDR/Dolby Vision, audio) and takes a cover frame.
+// Folders on network shares: when not mounted, remounted from the saved smb:// address (the system shows a login dialog when needed); if the mount point changed, the path is updated.
 
 import Foundation
 
@@ -20,7 +20,7 @@ final class LibraryScanner {
     private var running = false
     private var rescanRequested = false
 
-    /// 扫描状态 (给界面显示), nil = 空闲
+    /// Scan status (for the UI), nil = idle
     var status: String? { lock.lock(); defer { lock.unlock() }; return _status }
     static let statusChanged = Notification.Name("LibraryScannerStatusChanged")
 
@@ -34,9 +34,9 @@ final class LibraryScanner {
     static let videoExtensions: Set<String> = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts",
                                                "wmv", "flv", "mpg", "mpeg", "vob", "ogv", "3gp", "mk3d"]
 
-    // MARK: 添加文件夹
+    // MARK: Adding folders
 
-    /// 添加文件夹; 在网络共享上时记下 smb://服务器/共享/子路径, 以后可以自动重新挂载
+    /// Adds a folder; on a network share also saves smb://server/share/subpath so it can be remounted automatically later
     func addFolder(_ url: URL) {
         var remount: String?
         if let v = try? url.resourceValues(forKeys: [.volumeURLForRemountingKey, .volumeURLKey, .volumeIsLocalKey]),
@@ -49,7 +49,7 @@ final class LibraryScanner {
         scan(folders: [f])
     }
 
-    // MARK: 扫描
+    // MARK: Scanning
 
     func scanAll() { scan(folders: store.folders()) }
 
@@ -77,7 +77,7 @@ final class LibraryScanner {
 
     private struct ScanTotals { var added = 0, changed = 0, missing = 0, unavailable = 0 }
 
-    /// 服务器同步出错 (按文件夹 ID), 界面在服务器名字旁边显示
+    /// Server sync errors (by folder ID), shown next to the server name in the UI
     private var _serverErrors: [Int: String] = [:]
     var serverErrors: [Int: String] { lock.lock(); defer { lock.unlock() }; return _serverErrors }
 
@@ -91,7 +91,7 @@ final class LibraryScanner {
             total.added += r.added; total.missing += r.missing
             print("[server] \(a.kindName) \(a.serverName): \(items.count) 个视频, 新增 \(r.added), 缺失 \(r.missing)")
         case .failure(let e):
-            // 连不上时保留原来的内容 (不标记缺失), 只提示
+            // When unreachable, keep the existing contents (nothing marked missing) and only report it
             if case MediaServerError.unauthorized = e { err = String(localized: "登录已失效, 请重新登录") } else { err = e.localizedDescription }
             total.unavailable += 1
             print("[server] \(a.serverName) 同步失败: \(err!)")
@@ -120,7 +120,7 @@ final class LibraryScanner {
         for case let u as URL in en {
             let v = try? u.resourceValues(forKeys: Set(keys))
             if v?.isDirectory == true {
-                // 蓝光/DVD 原盘目录暂不支持, 整个跳过
+                // Blu-ray/DVD disc folders are not supported yet; skipped entirely
                 let n = u.lastPathComponent.uppercased()
                 if n == "BDMV" || n == "VIDEO_TS" || n == "CERTIFICATE" { en.skipDescendants() }
                 continue
@@ -135,7 +135,7 @@ final class LibraryScanner {
         total.added += r.added; total.changed += r.changed; total.missing += r.missing
     }
 
-    /// 在后台线程等主线程上的挂载结果
+    /// Waits on a background thread for a mount result from the main thread
     private func mountBlocking(_ url: URL) -> URL? {
         let sem = DispatchSemaphore(value: 0)
         var out: URL?
@@ -149,11 +149,11 @@ final class LibraryScanner {
         return out
     }
 
-    // MARK: 探测
+    // MARK: Probing
 
     private var probing = false
 
-    /// 探测所有还没探测的条目 (分批, 两个并行)
+    /// Probes every item not yet probed (in batches, two at a time)
     func probePending() {
         lock.lock()
         if probing { lock.unlock(); return }
@@ -202,7 +202,7 @@ final class LibraryScanner {
         if let a = d.audioTracks.first(where: { $0.isDefault }) ?? d.audioTracks.first {
             p.audio = "\(a.codec) \(a.channels)ch"
         }
-        // 封面: 片长 20% 处 (开头常是黑场/片头)
+        // Cover: at 20% of the running time (the start is often black or titles)
         let name = "\(item.id)-\(Int(Date().timeIntervalSince1970)).jpg"
         let at = i.duration > 0 ? min(i.duration * 0.2, max(i.duration - 1, 0)) : 0
         if Thumbnailer.write(demuxer: d, at: at, to: thumbsDir.appendingPathComponent(name)) { p.thumb = name }

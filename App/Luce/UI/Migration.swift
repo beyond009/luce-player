@@ -1,4 +1,4 @@
-// 从旧名字 HDRPlayer 升级到 Luce: 搬过来片库目录和设置。只在第一次启动 Luce 时做一次。
+// Upgrading from the old name HDRPlayer to Luce: moves the library folder and settings. Done once, on Luce's first launch.
 
 import Foundation
 
@@ -12,12 +12,12 @@ enum Migration {
         guard !d.bool(forKey: doneKey) else { return }
         defer { d.set(true, forKey: doneKey) }
 
-        // 设置: 新的设置里没有的才搬 (不覆盖)
+        // Settings: only those missing from the new settings are moved (nothing overwritten)
         if let old = d.persistentDomain(forName: oldBundleID) {
             for (k, v) in old where d.object(forKey: k) == nil && !k.hasPrefix("NS") { d.set(v, forKey: k) }
         }
 
-        // 片库: Application Support/HDRPlayer → Application Support/Luce (新目录还不存在时)
+        // Library: Application Support/HDRPlayer → Application Support/Luce (when the new folder does not exist yet)
         let fm = FileManager.default
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let old = base.appendingPathComponent("HDRPlayer", isDirectory: true)

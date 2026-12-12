@@ -8,10 +8,10 @@ import AppKit
 struct SubtitleStyle: Equatable {
     enum Look: String, CaseIterable { case shadow, outline, box }
 
-    var scale: Double   // 字号倍数, 1 = 默认 (画面高度的 4.5%)
-    var color: String   // SubtitleStyle.colors 里的 id
+    var scale: Double   // Font-size factor, 1 = default (4.5% of the picture height)
+    var color: String   // id in SubtitleStyle.colors
     var look: Look
-    var raise: Double   // 字幕底边离画面底边的距离, 占画面高度的百分比
+    var raise: Double   // Distance from the subtitle baseline to the picture bottom, as a percentage of the picture height
 
     static let scaleKey = "subtitleScale", colorKey = "subtitleColor", lookKey = "subtitleLook", raiseKey = "subtitleRaise"
     static let defaultRaise = 6.0
@@ -81,7 +81,7 @@ struct SubtitleStyle: Equatable {
 
     var nsColor: NSColor { Self.colors.first { $0.id == color }?.color ?? .white }
 
-    /// libass 的 line_position (0 = 不移动, 100 = 移到顶部): 只让比默认位置更高的设置生效,
-    /// 低于默认时 ASS 字幕保持文件自己的边距 (不会贴到画面最底下)
+    /// libass line_position (0 = no move, 100 = to the top): only settings higher than the default take effect;
+    /// below the default, ASS subtitles keep the file's own margins (not pushed to the very bottom)
     var assLinePosition: Double { max(0, raise - Self.defaultRaise) }
 }

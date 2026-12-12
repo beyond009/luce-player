@@ -1,12 +1,12 @@
-// 详情页: 电影详情 (大图、简介、播放按钮、文件和规格) 和剧集页 (大图、简介、分季列表),
-// 以及“重新匹配”窗口 (搜 TMDB, 从结果里挑一个; 或者取消匹配, 恢复文件名里的片名)。
+// Detail pages: film details (backdrop, overview, play buttons, file and specs) and the show page (backdrop, overview, seasons),
+// and the "Rematch" window (search TMDB and pick a result, or unmatch to go back to the title from the file name).
 
 import AppKit
 import SwiftUI
 
-// MARK: 顶部大图
+// MARK: Backdrop
 
-/// 背景大图 + 底部渐变, 片名压在图上
+/// Backdrop image + gradient at the bottom, with the title over it
 struct DetailHero<Content: View>: View {
     @ObservedObject var model: LibraryModel
     let source: (file: String?, remote: URL?)
@@ -32,14 +32,14 @@ struct DetailHero<Content: View>: View {
         }
     }
 
-    /// TMDB 图换成更大的尺寸
+    /// TMDB images at a larger size
     static func large(_ s: (file: String?, remote: URL?)) -> (file: String?, remote: URL?) {
         guard let r = s.remote, let h = r.host, TMDB.imageHosts.contains(h) else { return s }
         return (s.file, URL(string: r.absoluteString.replacingOccurrences(of: "/w780/", with: "/w1280/")))
     }
 }
 
-// MARK: 电影详情
+// MARK: Film details
 
 struct MovieDetailView: View {
     @ObservedObject var model: LibraryModel
@@ -90,7 +90,7 @@ struct MovieDetailView: View {
     }
 }
 
-/// 播放 / 从头播放 / 已看 / 重新匹配
+/// Play / Play from start / Watched / Rematch
 struct PlayButtons: View {
     @ObservedObject var model: LibraryModel
     let item: MediaItem
@@ -123,7 +123,7 @@ struct PlayButtons: View {
     }
 }
 
-/// 文件和规格
+/// File and specs
 struct TechInfo: View {
     @ObservedObject var model: LibraryModel
     let item: MediaItem
@@ -153,7 +153,7 @@ struct TechInfo: View {
     }
 }
 
-// MARK: 剧集页
+// MARK: Show page
 
 struct ShowView: View {
     @ObservedObject var model: LibraryModel
@@ -221,7 +221,7 @@ struct ShowView: View {
     }
 }
 
-// MARK: 重新匹配
+// MARK: Rematch
 
 struct RematchView: View {
     @ObservedObject var model: LibraryModel
@@ -312,7 +312,7 @@ struct RematchView: View {
     }
 }
 
-/// 搜索结果: 海报 + 片名 + 年份 + 简介
+/// Search result: poster + title + year + overview
 struct ResultRow: View {
     @ObservedObject var model: LibraryModel
     let match: TMDB.Match

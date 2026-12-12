@@ -1,5 +1,5 @@
-// 播放窗口的内容视图: 视频图层 + 字幕图层 + 信息面板 + 提示 + 悬浮控制条。
-// 控制条/信息面板/空字幕图层在不需要时真正隐藏 (isHidden), 让系统在全屏时可以把视频直接送到屏幕, 更省电。
+// Player window content view: video layer + subtitle layer + info panel + messages + floating controls.
+// Controls/info panel/empty subtitle layer are truly hidden (isHidden) when not needed, so in full screen the system can send video straight to the display and save power.
 
 import AppKit
 import AVFoundation
@@ -21,7 +21,7 @@ protocol PlayerViewDelegate: AnyObject {
     func playerViewMagnify(by factor: CGFloat)
 }
 
-/// 画面比例: 自动 (按文件), 强制比例, 裁切填满窗口
+/// Aspect ratio: automatic (from the file), forced ratio, crop to fill the window
 enum AspectMode: Int, CaseIterable {
     case auto, r16x9, r4x3, r185, r235, fill
     var title: String {
@@ -50,14 +50,14 @@ final class PlayerView: NSView {
 
     private(set) var videoLayer = AVSampleBufferDisplayLayer()
     private let subLayer = CALayer()
-    /// 纯音频文件: 专辑封面 (没有封面时显示音符图标) 和标题
+    /// Audio-only files: cover art (a music-note icon when there is none) and title
     private let artLayer = CALayer()
     private let artTitle = NSTextField(labelWithString: "")
-    /// 画面的像素尺寸 (ASS 字幕按它排版)
+    /// Pixel size of the picture (ASS subtitles are laid out to it)
     var videoSize = CGSize(width: 16, height: 9)
-    /// 显示尺寸: 已按像素宽高比和旋转修正; nil = 同 videoSize
+    /// Display size: pixel aspect ratio and rotation applied; nil = same as videoSize
     var displaySize: CGSize? { didSet { needsLayout = true } }
-    /// 显示时逆时针旋转角度 (0 / ±90 / 180)
+    /// Counter-clockwise rotation for display (0 / ±90 / 180)
     var rotation = 0 { didSet { needsLayout = true } }
     var aspectMode: AspectMode = .auto {
         didSet { needsLayout = true; layoutSubtreeIfNeeded(); showSubtitles(lastSubs) }
@@ -66,12 +66,12 @@ final class PlayerView: NSView {
     let infoLabel = NSTextField(labelWithString: "")
     private let toastLabel = NSTextField(labelWithString: "")
     private let emptyLabel = NSTextField(labelWithString: String(localized: "将视频文件拖到这里，或按 ⌘O 打开\n按 ⇧⌘O 打开网络地址"))
-    private let busyBox = NSVisualEffectView()   // 转圈 + 文字, 深色圆角底, 亮画面上也看得清
+    private let busyBox = NSVisualEffectView()   // Spinner + text on a dark rounded background, readable on bright pictures too
     private let spinner = NSProgressIndicator()
     private let busyLabel = NSTextField(labelWithString: "")
     private var busySpinning = true
 
-    // 控制条: 上排进度 (时间 | 进度条 | 总长/剩余), 下排按钮 (音量 | 后退 播放 前进 | 音轨 字幕 画中画 全屏)
+    // Controls: top row progress (time | progress bar | duration/remaining), bottom row buttons (volume | back play forward | audio subtitles PiP full screen)
     private let bar = NSVisualEffectView()
     private let playButton = NSButton()
     private let backButton = NSButton()
@@ -85,13 +85,13 @@ final class PlayerView: NSView {
     private let fullButton = NSButton()
     private let volumeButton = NSButton()
     private let volumeSlider = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
-    /// 悬停在进度条上时的时间气泡
+    /// Time bubble while hovering over the progress bar
     private let hoverBubble = NSTextField(labelWithString: "")
     /// Picture at the hovered time, above the bubble (hidden until one arrives)
     private let hoverPreview = NSView()
     /// Supplies preview pictures (time in seconds, answer on the main thread); nil = no previews for this source
     var previewSource: ((Double, @escaping (CGImage?) -> Void) -> Void)? { didSet { if previewSource == nil { hoverPreview.isHidden = true } } }
-    /// 顶部渐暗 + 标题 (标题栏隐藏了标题, 控制条出现时在这里显示)
+    /// Top gradient + title (the title bar hides its title; it shows here while the controls are up)
     private let topShade = CAGradientLayer()
     private let titleLabel = NSTextField(labelWithString: "")
     private let emptyIcon = NSImageView()
@@ -100,7 +100,7 @@ final class PlayerView: NSView {
     private var currentTime: Double = 0
     private var showRemaining = UserDefaults.standard.bool(forKey: "playerShowRemaining")
     private var volumeBeforeMute: Float = 1
-    /// 章节 (起点秒, 标题), 进度条分隔和悬停提示用
+    /// Chapters (start seconds, title), for progress-bar ticks and hover hints
     var chapterMarks: [(start: Double, title: String)] = [] { didSet { updateChapterTicks() } }
     var title: String = "" { didSet { titleLabel.stringValue = title } }
 
@@ -122,7 +122,7 @@ final class PlayerView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
-        layer?.masksToBounds = true   // 裁切填满时超出窗口的画面
+        layer?.masksToBounds = true   // Picture beyond the window when cropping to fill
         layer?.addSublayer(videoLayer)
         artLayer.contentsGravity = .resizeAspect
         artLayer.isHidden = true
@@ -204,7 +204,7 @@ final class PlayerView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private func configureVideoLayer(_ l: AVSampleBufferDisplayLayer) {
-        // 画面位置和比例由 pictureRect 决定 (像素宽高比、强制比例、裁切填满), 图层只负责拉伸
+        // Picture position and ratio come from pictureRect (pixel aspect ratio, forced ratio, crop to fill); the layer only stretches
         l.videoGravity = .resize
         // Defaults to false on macOS (AVPlayer asserts this itself); without it the display dims and sleeps during playback
         l.preventsDisplaySleepDuringVideoPlayback = true
@@ -212,7 +212,7 @@ final class PlayerView: NSView {
         l.backgroundColor = NSColor.black.cgColor
     }
 
-    /// 每打开一个文件换一个新的视频图层 (渲染器只能属于一个同步器)
+    /// A new video layer for each opened file (a renderer can belong to only one synchronizer)
     func resetVideoLayer() -> AVSampleBufferDisplayLayer {
         let l = AVSampleBufferDisplayLayer()
         configureVideoLayer(l)
@@ -222,7 +222,7 @@ final class PlayerView: NSView {
         return l
     }
 
-    // MARK: 控制条
+    // MARK: Controls
 
     private func setupBar() {
         bar.material = .hudWindow
@@ -250,7 +250,7 @@ final class PlayerView: NSView {
         }
         timeLabel.alignment = .left
         durationLabel.alignment = .right
-        // 点总长切换成剩余时间
+        // Clicking the duration switches to remaining time
         durationLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(durationClicked)))
         durationLabel.toolTip = String(localized: "点按切换总时长 / 剩余时间")
 
@@ -289,7 +289,7 @@ final class PlayerView: NSView {
                                                name: UserDefaults.didChangeNotification, object: nil)
     }
 
-    /// 跳转秒数可以在设置里改: 按钮图标和提示跟着变
+    /// The skip interval can be changed in settings; the button icons and tooltips follow
     @objc private func updateSkipButtons() {
         let n = Int(Prefs.skipSeconds)
         guard backButton.tag != n else { return }
@@ -312,7 +312,7 @@ final class PlayerView: NSView {
         bar.addSubview(b)
     }
 
-    /// 播放画中画是否可用 (纯音频时不可用)
+    /// Whether Picture in Picture is available (not for audio-only)
     var pipAvailable = true { didSet { pipButton.isEnabled = pipAvailable; pipButton.alphaValue = pipAvailable ? 1 : 0.35 } }
 
     /// v above 1 (amplified): the slider stays at its end and the icon takes the accent colour
@@ -357,7 +357,7 @@ final class PlayerView: NSView {
         }
     }
 
-    /// 纯音频时显示封面 (data 为 nil 用音符图标) 和标题; show = false 隐藏 (播放视频时)
+    /// Audio-only: shows the cover (music-note icon when data is nil) and title; show = false hides it (when playing video)
     func setArtwork(_ data: Data?, title: String, show: Bool) {
         artLayer.isHidden = !show
         artTitle.isHidden = !show
@@ -385,7 +385,7 @@ final class PlayerView: NSView {
         CATransaction.commit()
         artTitle.frame = CGRect(x: 20, y: artLayer.frame.minY - 34, width: max(0, bounds.width - 40), height: 22)
 
-        // 启动页: 图标、提示文字, 下面是最近播放 (窗口太矮放不下就不显示)
+        // Start page: icon, hint text, recently played below (not shown if the window is too short)
         emptyLabel.sizeToFit()
         var listH = recentList.fittingHeight
         let iconSide: CGFloat = min(112, bounds.height * (listH > 0 ? 0.16 : 0.25))
@@ -403,22 +403,22 @@ final class PlayerView: NSView {
         emptyIcon.isHidden = emptyLabel.isHidden
         busyLabel.sizeToFit()
         let lw = min(busyLabel.frame.width, bounds.width - 100), bh: CGFloat = 36
-        let lx: CGFloat = busySpinning ? 40 : 16   // 不转圈时文字左移
+        let lx: CGFloat = busySpinning ? 40 : 16   // Text moves left when there is no spinner
         let bw = lx + lw + 16
         busyBox.frame = CGRect(x: ((bounds.width - bw) / 2).rounded(), y: ((bounds.height - bh) / 2).rounded(), width: bw, height: bh)
         spinner.frame = CGRect(x: 14, y: (bh - 16) / 2, width: 16, height: 16)
         busyLabel.frame = CGRect(x: lx, y: ((bh - busyLabel.frame.height) / 2).rounded(), width: lw, height: busyLabel.frame.height)
 
-        // 控制条: 两排, 宽度随窗口, 最宽 820
+        // Controls: two rows, width follows the window, at most 820
         let w = min(bounds.width - 32, 820), h: CGFloat = 76
         bar.frame = CGRect(x: ((bounds.width - w) / 2).rounded(), y: 16, width: w, height: h)
         let pad: CGFloat = 16, tw: CGFloat = 64
-        // 上排: 时间 | 进度条 | 总长
+        // Top row: time | progress bar | duration
         let topY: CGFloat = h - 30
         timeLabel.frame = CGRect(x: pad, y: topY + 3, width: tw, height: 14)
         durationLabel.frame = CGRect(x: w - pad - tw, y: topY + 3, width: tw, height: 14)
         scrub.frame = CGRect(x: timeLabel.frame.maxX + 4, y: topY, width: durationLabel.frame.minX - timeLabel.frame.maxX - 8, height: 20)
-        // 下排
+        // Bottom row
         let rowY: CGFloat = 10, s: CGFloat = 18
         volumeButton.frame = CGRect(x: pad, y: rowY + 4, width: s, height: s)
         volumeSlider.frame = CGRect(x: volumeButton.frame.maxX + 8, y: rowY + 5, width: min(90, w * 0.14), height: 16)
@@ -493,7 +493,7 @@ final class PlayerView: NSView {
         m.popUp(positioning: nil, at: CGPoint(x: 0, y: subButton.bounds.height + 6), in: subButton)
     }
 
-    // MARK: 自动隐藏
+    // MARK: Auto-hide
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -515,7 +515,7 @@ final class PlayerView: NSView {
         hideTimer?.invalidate()
         hideTimer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { [weak self] _ in
             guard let self, self.hasMedia, self.delegate?.playerViewIsPlaying == true else { return }
-            // 鼠标停在控制条上时不隐藏
+            // Not hidden while the mouse rests on the controls
             if let w = self.window {
                 let p = self.convert(w.mouseLocationOutsideOfEventStream, from: nil)
                 if self.bar.frame.contains(p) { self.scheduleHide(after: 1.5); return }
@@ -527,7 +527,7 @@ final class PlayerView: NSView {
     private func setControlsVisible(_ v: Bool, animated: Bool) {
         guard v != controlsVisible else { return }
         controlsVisible = v
-        defer { showSubtitles(lastSubs) }   // 字幕跟着控制条上下移动
+        defer { showSubtitles(lastSubs) }   // Subtitles move up and down with the controls
         let titlebar = window?.standardWindowButton(.closeButton)?.superview
         if v {
             bar.isHidden = false
@@ -548,7 +548,7 @@ final class PlayerView: NSView {
                 titlebar?.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
                 guard let self, !self.controlsVisible else { return }
-                self.bar.isHidden = true   // 真正隐藏, 不只是透明
+                self.bar.isHidden = true   // Truly hidden, not just transparent
                 self.titleLabel.isHidden = true
                 self.hoverBubble.isHidden = true
                 self.hoverPreview.isHidden = true
@@ -558,9 +558,9 @@ final class PlayerView: NSView {
         }
     }
 
-    // MARK: 提示
+    // MARK: Messages
 
-    /// 正在打开/缓冲: 屏幕中间显示转圈和说明文字; nil 隐藏。spinning = false 时只显示文字 (例如出错)
+    /// Opening/buffering: spinner and text in the middle of the screen; nil hides it. spinning = false shows only text (e.g. errors)
     func setBusy(_ text: String?, spinning: Bool = true) {
         if let text {
             if busyLabel.stringValue != text { busyLabel.stringValue = text; needsLayout = true }
@@ -589,16 +589,16 @@ final class PlayerView: NSView {
         }
     }
 
-    // MARK: 字幕
+    // MARK: Subtitles
 
-    /// 画面应显示的宽高比 (已旋转)
+    /// Aspect ratio the picture should be shown at (rotation applied)
     var pictureAspect: CGSize {
         if let r = aspectMode.ratio { return CGSize(width: r, height: 1) }
         let s = displaySize ?? videoSize
         return s.width > 0 && s.height > 0 ? s : CGSize(width: 16, height: 9)
     }
 
-    /// 画面占的区域 (裁切填满时比视图大, 超出部分被裁掉)
+    /// Area the picture occupies (larger than the view when cropping to fill; the excess is cropped)
     var pictureRect: CGRect {
         let a = pictureAspect
         if aspectMode == .fill {
@@ -609,14 +609,14 @@ final class PlayerView: NSView {
         return AVMakeRect(aspectRatio: a, insideRect: bounds)
     }
 
-    /// 字幕排版区域: 画面可见的部分
+    /// Subtitle layout area: the visible part of the picture
     var videoRect: CGRect { pictureRect.intersection(bounds) }
 
     private func placeVideoLayer(_ l: CALayer) {
         let r = pictureRect
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // 旋转 90° 时图层本身按未旋转的宽高摆放, 再绕中心转
+        // When rotated by 90°, the layer is laid out at the unrotated size and then rotated about its centre
         let sideways = rotation % 180 != 0
         l.setAffineTransform(.identity)
         l.bounds = CGRect(x: 0, y: 0, width: sideways ? r.height : r.width, height: sideways ? r.width : r.height)
@@ -630,7 +630,7 @@ final class PlayerView: NSView {
         CATransaction.setDisableActions(true)
         lastSubs = events
         subLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        subLayer.isHidden = events.isEmpty   // 没有字幕时不留空图层
+        subLayer.isHidden = events.isEmpty   // No empty layer when there are no subtitles
         let barTop: CGFloat? = controlsVisible && !bar.isHidden ? bar.frame.maxY : nil
         Self.layoutSubtitles(events, into: subLayer, bounds: bounds, picture: pictureRect, visible: videoRect,
                              scale: window?.backingScaleFactor ?? 2, barTop: barTop)
@@ -660,8 +660,8 @@ final class PlayerView: NSView {
                                         visible vr: CGRect, scale: CGFloat, barTop: CGFloat?) {
         let st = SubtitleStyle.current
         for ev in events {
-            // 图形字幕: 画布坐标 (左上原点) -> 视频区域 (左下原点)
-            // ASS 的画布就是可见区域; PGS 等按完整画面定位 (裁剪填满时不变形, 超出的部分随画面一起被裁)
+            // Bitmap subtitles: canvas coordinates (origin top left) -> video area (origin bottom left)
+            // The ASS canvas is the visible area; PGS etc. are placed on the full picture (not distorted when cropping to fill; the excess is cropped with the picture)
             var area = ev.canvasIsVisibleArea ? vr : pictureRect
             // PGS canvas (usually 16:9) differs from the picture (black bars cropped): cover the picture with the canvas at its own aspect, centered, not stretched.
             // Subtitles authored in the bars then fall outside the picture; they are moved back into the window below.
@@ -685,7 +685,7 @@ final class PlayerView: NSView {
                 l.frame = f
                 subLayer.addSublayer(l)
             }
-            // 文本字幕: 底部居中, 字号随视频高度缩放; 字号、颜色、效果、位置见 SubtitleStyle (设置里改)
+            // Text subtitles: bottom centre, size scales with video height; size, colour, effects and position are in SubtitleStyle (changed in settings)
             if let text = ev.text {
                 let size = max(14, vr.height * 0.045 * st.scale)
                 let style = NSMutableParagraphStyle()
@@ -711,17 +711,17 @@ final class PlayerView: NSView {
                     t.shadowRadius = st.look == .outline ? max(1, size * 0.03) : max(1.5, size * 0.06)
                     t.shadowOffset = .zero
                 }
-                // 控制条显示时字幕上移, 不被挡住
+                // Subtitles move up while the controls are shown, so they are not covered
                 var y = vr.minY + vr.height * st.raise / 100
                 if let barTop { y = max(y, barTop + 8) }
                 y = min(max(y, bounds.minY + 4), vr.maxY - h)   // negative positions go into the bar below the picture, not off screen
                 t.frame = CGRect(x: vr.midX - maxW / 2, y: y, width: maxW, height: h)
                 if st.look == .outline {
-                    // 描边: 底下一层只画粗黑边, 上面再盖正常文字 (直接给文字加描边, 中文笔画重叠处会露出断线)
+                    // Outline: the lower layer draws only a thick black edge and normal text goes on top (stroking the text directly shows breaks where Chinese strokes overlap)
                     var o = attrs
                     o[.foregroundColor] = NSColor.clear
                     o[.strokeColor] = NSColor.black
-                    o[.strokeWidth] = 14.0   // 正值 = 只描边, 字号的百分比; 露在字外面的是一半
+                    o[.strokeWidth] = 14.0   // Positive = stroke only, as a percentage of the font size; half of it shows outside the glyph
                     let ol = CATextLayer()
                     ol.string = Self.styledSubtitle(text, size: size, attrs: o)
                     ol.isWrapped = true
@@ -730,7 +730,7 @@ final class PlayerView: NSView {
                     ol.frame = t.frame
                     subLayer.addSublayer(ol)
                 }
-                if st.look == .box {   // 底框只包住文字 (多行时按最宽的一行)
+                if st.look == .box {   // The background box covers only the text (for several lines, the widest one)
                     let padX = size * 0.4, padY = size * 0.15
                     let box = CALayer()
                     box.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
@@ -744,7 +744,7 @@ final class PlayerView: NSView {
         }
     }
 
-    /// 带 SubMark 标记的字幕文字 -> 富文本: 斜体段用倾斜的字体矩阵 (中文字体没有斜体字形, 这样中英文都能斜), 粗体段换粗字重
+    /// Subtitle text with SubMark markers -> attributed string: italic runs use a slanted font matrix (Chinese fonts have no italic glyphs; this slants both Chinese and Latin), bold runs a heavier weight
     static func styledSubtitle(_ text: String, size: CGFloat, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for r in SubMark.runs(text) {
@@ -758,7 +758,7 @@ final class PlayerView: NSView {
             a[.font] = font
             out.append(NSAttributedString(string: r.text, attributes: a))
         }
-        // 去掉首尾空白 (标记字符可能把空白隔在 trim 之外)
+        // Trim leading/trailing whitespace (marker characters can shield whitespace from trim)
         let str = out.string as NSString
         var lo = 0, hi = str.length
         while lo < hi, let u = UnicodeScalar(str.character(at: lo)), CharacterSet.whitespacesAndNewlines.contains(u) { lo += 1 }
@@ -766,7 +766,7 @@ final class PlayerView: NSView {
         return out.attributedSubstring(from: NSRange(location: lo, length: hi - lo))
     }
 
-    // MARK: 键盘 / 鼠标 / 拖放
+    // MARK: Keyboard / mouse / drag and drop
 
     override var acceptsFirstResponder: Bool { true }
     override func keyDown(with e: NSEvent) {
@@ -832,7 +832,7 @@ final class PlayerView: NSView {
         return true
     }
 
-    /// 剪贴板/拖放里的文件或网络地址 (例如从浏览器拖来的链接)
+    /// Files or network addresses from the clipboard / a drop (e.g. a link dragged from a browser)
     static func mediaURL(from pb: NSPasteboard) -> URL? {
         if let u = (pb.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first, NetSource.isSupported(u) { return u }
         if let s = pb.string(forType: .string), s.contains("://"), let u = NetSource.parse(s) { return u }

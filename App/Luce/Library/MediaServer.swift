@@ -1,15 +1,15 @@
-// Jellyfin / Emby 服务器 (两者 API 基本相同: Jellyfin 是从 Emby 分出来的)。
-// 登录拿到令牌; 同步时把服务器上的电影和剧集 (连同服务器刮削好的片名、图片、观看记录) 存进本地片库;
-// 播放用原始文件直连 (/Videos/{id}/stream?static=true), 不转码, 杜比视界 / HDR 原样交给播放器;
-// 播放进度定时报告给服务器, 在别的设备上也能接着看。
-// 令牌存在片库数据库里 (不存密码)。签名稳定后改存钥匙串 (现在每次编译签名都变, 钥匙串会反复弹窗)。
+// Jellyfin / Emby servers (the APIs are largely the same: Jellyfin forked from Emby).
+// Log in for a token; syncing stores the server's films and shows (with the server's scraped titles, images and watch state) in the local library;
+// playback streams the original file directly (/Videos/{id}/stream?static=true), no transcoding, so Dolby Vision / HDR reach the player as they are;
+// progress is reported to the server on a timer so viewing can continue on other devices.
+// The token is kept in the keychain (Keychain.swift), never the password.
 
 import AppKit
 import Foundation
 
 struct ServerAccount: Codable, Equatable {
     var kind: String               // "jellyfin" / "emby"
-    var url: String                // 服务器地址, 不带结尾斜杠 (Emby 可能带 /emby)
+    var url: String                // Server address without a trailing slash (Emby may include /emby)
     var serverName: String
     var serverID: String
     var userID: String
@@ -62,11 +62,11 @@ struct ServerAccount: Codable, Equatable {
     }
 }
 
-/// 服务器上的一个视频 (电影或一集)
+/// One video on a server (a film or an episode)
 struct RemoteItem {
     var id: String
     var kind: ParsedName.Kind
-    var title: String              // 电影名; 剧集是剧名
+    var title: String              // Film title; for episodes the show title
     var episodeName: String?
     var year: Int?
     var season: Int?, episode: Int?, endEpisode: Int?
@@ -74,10 +74,10 @@ struct RemoteItem {
     var width: Int?, height: Int?
     var codec: String?, hdr: String?, dv: String?, audio: String?
     var fileName: String?
-    var image: String?             // 相对服务器地址的图片路径
+    var image: String?             // Image path relative to the server address
     var seriesImage: String?
-    var poster: String?            // 竖版: 电影自己的, 单集用剧的
-    var overview: String?          // 电影简介, 或这一集的简介
+    var poster: String?            // Portrait: the film's own; episodes use the show's
+    var overview: String?          // Film overview, or this episode's
     var addedAt: Double
     var position: Double
     var watched: Bool
@@ -101,7 +101,7 @@ enum MediaServer {
     static let clientName = "Luce"
     static var clientVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
 
-    /// 这台 Mac 在服务器后台显示的设备 ID (随机生成, 存在偏好设置里)
+    /// This Mac's device ID as shown in the server dashboard (random, kept in preferences)
     static var deviceID: String {
         if let s = UserDefaults.standard.string(forKey: "serverDeviceID") { return s }
         let s = UUID().uuidString
@@ -123,7 +123,7 @@ enum MediaServer {
         return URLSession(configuration: c)
     }()
 
-    // MARK: 请求
+    // MARK: Requests
 
     private static func request(_ base: String, _ path: String, token: String?, method: String = "GET",
                                 query: [String: String] = [:], body: Any? = nil) async throws -> Data {
@@ -155,9 +155,9 @@ enum MediaServer {
 
     private static func json(_ d: Data) -> [String: Any] { (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:] }
 
-    // MARK: 登录
+    // MARK: Login
 
-    /// 地址可以不写 http:// 和端口 (默认 8096)
+    /// The address may omit http:// and the port (default 8096)
     static func normalize(_ address: String) -> [String] {
         var s = address.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
@@ -168,7 +168,7 @@ enum MediaServer {
             s = "http://" + (hasPort ? s : s.replacingOccurrences(of: hostPart, with: hostPart + ":8096", options: .anchored))
         }
         guard URL(string: s)?.host != nil else { return [] }
-        // Emby 的接口也在 /emby 下面 (有的反向代理只转发这个)
+        // Emby's API is also under /emby (some reverse proxies forward only that)
         return s.hasSuffix("/emby") ? [s] : [s, s + "/emby"]
     }
 
@@ -179,11 +179,11 @@ enum MediaServer {
         for base in bases {
             let info: [String: Any]
             do { info = json(try await request(base, "System/Info/Public", token: nil)) }
-            catch MediaServerError.http { lastError = MediaServerError.notAServer; continue }   // 有服务但不是媒体服务器
+            catch MediaServerError.http { lastError = MediaServerError.notAServer; continue }   // Something answers, but it is not a media server
             catch { if case MediaServerError.notAServer = lastError { lastError = error }; continue }
             guard let sid = info["Id"] as? String else { lastError = MediaServerError.notAServer; continue }
             let product = (info["ProductName"] as? String ?? "").lowercased()
-            let kind = product.contains("jellyfin") ? "jellyfin" : "emby"   // Emby 不返回 ProductName
+            let kind = product.contains("jellyfin") ? "jellyfin" : "emby"   // Emby does not return ProductName
             let auth = json(try await request(base, "Users/AuthenticateByName", token: nil, method: "POST",
                                               body: ["Username": user, "Pw": password]))
             guard let token = auth["AccessToken"] as? String, let u = auth["User"] as? [String: Any], let uid = u["Id"] as? String else {
@@ -200,9 +200,9 @@ enum MediaServer {
         Task { _ = try? await request(a.url, "Sessions/Logout", token: a.token, method: "POST") }
     }
 
-    // MARK: 同步
+    // MARK: Sync
 
-    /// 服务器上所有电影和剧集 (分页取)
+    /// All films and shows on the server (fetched in pages)
     static func fetchItems(_ a: ServerAccount) async throws -> [RemoteItem] {
         var out: [RemoteItem] = []
         var start = 0
@@ -229,7 +229,7 @@ enum MediaServer {
     }()
     private static func date(_ s: Any?) -> Double? {
         guard var s = s as? String else { return nil }
-        // 服务器给的小数秒是 7 位, ISO8601DateFormatter 只认 3 位
+        // The server's fractional seconds have 7 digits; ISO8601DateFormatter accepts only 3
         if let r = s.range(of: #"\.\d+"#, options: .regularExpression) { s.replaceSubrange(r, with: "." + s[r].dropFirst().prefix(3)) }
         return (iso.date(from: s) ?? ISO8601DateFormatter().date(from: s))?.timeIntervalSince1970
     }
@@ -250,7 +250,7 @@ enum MediaServer {
                            position: ((ud["PlaybackPositionTicks"] as? Double) ?? 0) / 1e7,
                            watched: ud["Played"] as? Bool ?? false,
                            playedAt: date(ud["LastPlayedDate"]))
-        // 服务器没认出来的 (没有 TMDB 等编号, 片名就是文件名) 或剧集没有集号: 用我们自己的文件名识别补上
+        // Items the server did not identify (no TMDB or other ID, title is the file name) or episodes without numbers: filled in by our own file-name parsing
         r.overview = (j["Overview"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if let p = j["Path"] as? String {
             r.fileName = (p as NSString).lastPathComponent
@@ -268,7 +268,7 @@ enum MediaServer {
         }
         if isEpisode, r.season == nil { r.season = 1 }
 
-        // 图片: 卡片是 16:9, 电影优先横版 (Thumb / 背景图), 单集用它自己的截图
+        // Images: cards are 16:9; films prefer landscape (Thumb / backdrop), episodes use their own still
         let tags = j["ImageTags"] as? [String: String] ?? [:]
         let backdrops = j["BackdropImageTags"] as? [String] ?? []
         if isEpisode {
@@ -288,7 +288,7 @@ enum MediaServer {
             else if let t = tags["Primary"] { r.image = "Items/\(id)/Images/Primary?tag=\(t)" }
         }
 
-        // 规格: 第一个版本的视频流和第一条音轨
+        // Specs: the first version's video stream and first audio track
         let sources = j["MediaSources"] as? [[String: Any]] ?? []
         let streams = sources.first?["MediaStreams"] as? [[String: Any]] ?? j["MediaStreams"] as? [[String: Any]] ?? []
         if let v = streams.first(where: { $0["Type"] as? String == "Video" }) {
@@ -303,8 +303,8 @@ enum MediaServer {
         return r
     }
 
-    /// HDR 类型: Jellyfin 给 VideoRangeType (DOVI / HDR10 / HLG …) 和 DvProfile;
-    /// Emby 给 ExtendedVideoType / ExtendedVideoSubType (DolbyVision / DoviProfile81 …)
+    /// HDR type: Jellyfin gives VideoRangeType (DOVI / HDR10 / HLG …) and DvProfile;
+    /// Emby gives ExtendedVideoType / ExtendedVideoSubType (DolbyVision / DoviProfile81 …)
     static func videoRange(_ v: [String: Any]) -> (String?, String?) {
         var dv: String?
         if let p = v["DvProfile"] as? Int {
@@ -322,13 +322,13 @@ enum MediaServer {
         return ("SDR", nil)
     }
 
-    // MARK: 播放
+    // MARK: Playback
 
-    /// 原始文件直连 (支持 Range, 播放器可以随意拖动)。不带 MediaSourceId: Emby 的版本 ID 和视频 ID 不一样 (mediasource_12), 不带就是默认版本
+    /// Direct stream of the original file (supports Range, so the player can seek freely). Without MediaSourceId it is the default version (Emby's version IDs differ from item IDs, e.g. mediasource_12)
     /// sourceID: one version of a multi-version item (nil = the default version)
     static func streamURL(_ a: ServerAccount, itemID: String, sourceID: String? = nil) -> URL? {
         var c = URLComponents(string: "\(a.url)/Videos/\(itemID)/stream")
-        c?.queryItems = [URLQueryItem(name: "static", value: "true"), URLQueryItem(name: "DeviceId", value: deviceID), URLQueryItem(name: a.kind == "emby" ? "api_key" : "ApiKey", value: a.token)]   // Jellyfin 10.11 起只认 ApiKey
+        c?.queryItems = [URLQueryItem(name: "static", value: "true"), URLQueryItem(name: "DeviceId", value: deviceID), URLQueryItem(name: a.kind == "emby" ? "api_key" : "ApiKey", value: a.token)]   // Jellyfin 10.11+ accepts only ApiKey
         if let sourceID { c?.queryItems?.append(URLQueryItem(name: "MediaSourceId", value: sourceID)) }
         return c?.url
     }
@@ -426,15 +426,15 @@ enum MediaServer {
     }
 }
 
-/// 正在播放的服务器视频: 播放器只知道一个网络地址, 这里记着它对应服务器上的哪个视频,
-/// 播放进度 (ResumeStore.save 每 5 秒调用) 转给片库和服务器。
+/// Server items being played: the player only knows a network address; this records which server item it belongs to,
+/// and passes progress (ResumeStore.save, every 5 seconds) on to the library and the server.
 final class RemotePlayback {
     static let shared = RemotePlayback()
 
     private struct Entry {
         let account: ServerAccount
         let itemID: String
-        let path: String           // 片库里的条目
+        let path: String           // The library item
         let title: String
         var sourceID: String? = nil   // the version being played (multi-version items)
         let sessionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -443,7 +443,7 @@ final class RemotePlayback {
         var lastReport = 0.0
         var lastPosition = 0.0
     }
-    private var entries: [String: Entry] = [:]   // 按播放地址
+    private var entries: [String: Entry] = [:]   // By playback URL
     private var current: String?
     private let lock = NSLock()
 
@@ -482,7 +482,7 @@ final class RemotePlayback {
         return entries[url.absoluteString] != nil
     }
 
-    /// 播放地址对应的片库条目 (路径)
+    /// Library item (path) for a playback URL
     func libraryPath(for url: URL) -> String? {
         lock.lock(); defer { lock.unlock() }
         return entries[url.absoluteString]?.path
@@ -493,7 +493,7 @@ final class RemotePlayback {
         return entries[url.absoluteString]?.title
     }
 
-    /// 返回 true 表示是服务器视频 (已处理, 不要再存到普通续播记录里)
+    /// true means it is a server item (handled; do not also save it as an ordinary resume point)
     func save(url: URL, position t: Double, duration: Double) -> Bool {
         let key = url.absoluteString
         lock.lock()
@@ -530,7 +530,7 @@ final class RemotePlayback {
     }
 }
 
-/// 在后台线程同步等一个 async 调用的结果 (扫描队列是普通线程)。不要在主线程用
+/// Waits synchronously on a background thread for an async call (the scan queue is a plain thread). Not for the main thread
 func blockingAwait<T>(_ body: @escaping @Sendable () async throws -> T) -> Result<T, Error> {
     let box = ResultBox<T>()
     let sem = DispatchSemaphore(value: 0)

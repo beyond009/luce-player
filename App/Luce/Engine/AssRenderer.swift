@@ -1,9 +1,9 @@
-// ASS/SSA 特效字幕: 用 libass 排版和渲染 (字体、颜色、描边、位置、\move、\fad、卡拉 OK、旋转等)。
-// - 内嵌字幕: 用 codec 头 (extradata, 含 [Script Info]/[V4+ Styles]) 建轨, 再逐条喂事件;
-//   libass 按 ReadOrder 去重, 跳转后补读的重复事件会被忽略, 所以跳转时不用清空。
-// - 外挂字幕: 整个文件交给 libass 解析。
-// - 字体: MKV 附件里的字体先注册, 找不到的字体由 CoreText 匹配系统字体, 缺字自动回退 (中文用苹方)。
-// 输出: 把 libass 的单色 alpha 位图合成成一张预乘 RGBA 图 (只覆盖有字的区域), 坐标是字幕画布的像素坐标。
+// ASS/SSA styled subtitles: laid out and rendered with libass (fonts, colours, outlines, positioning, \move, \fad, karaoke, rotation…).
+// - Embedded subtitles: the track is built from the codec header (extradata, with [Script Info]/[V4+ Styles]), then events are fed one by one;
+//   libass drops duplicates by ReadOrder, so events read again after a seek are ignored and the track need not be cleared.
+// - External subtitles: the whole file is handed to libass.
+// - Fonts: fonts attached to the MKV are registered first; missing fonts are matched to system fonts by CoreText, with fallback for missing glyphs (PingFang for Chinese).
+// Output: libass's single-channel alpha bitmaps composited into one premultiplied RGBA image (covering only the area with text), in subtitle-canvas pixels.
 
 import CoreGraphics
 import Foundation
@@ -17,7 +17,7 @@ final class AssRenderer {
     private var margins = (top: 0, bottom: 0, left: 0, right: 0)
     private var fontScale = 1.0
     private var linePosition = 0.0
-    /// 当前轨道的来源 (内嵌流序号或外挂文件路径), 用来判断是否需要重建
+    /// Source of the current track (embedded stream index or external file path), to tell whether it must be rebuilt
     private(set) var source: String?
 
     init?(fonts: [(name: String, data: Data)]) {
@@ -32,9 +32,9 @@ final class AssRenderer {
         guard let r = ass_renderer_init(l) else { ass_library_done(l); return nil }
         renderer = r
         ass_set_fonts(r, nil, "PingFang SC", Int32(ASS_FONTPROVIDER_AUTODETECT.rawValue), nil, 1)
-        // 对白可以放进边距: 画面被裁切 (负边距) 时对白仍留在可见区域里
+        // Dialogue may use the margins: when the picture is cropped (negative margins), dialogue stays in the visible area
         ass_set_use_margins(r, 1)
-        // 字号倍数只放大对白 (和 mpv 一样), 标题、招牌等定位特效保持原样
+        // The font-size factor enlarges dialogue only (as in mpv); positioned effects such as titles and signs stay as they are
         ass_set_selective_style_override_enabled(r, Int32(ASS_OVERRIDE_BIT_SELECTIVE_FONT_SCALE.rawValue))
     }
 
@@ -44,7 +44,7 @@ final class AssRenderer {
         ass_library_done(lib)
     }
 
-    /// 内嵌字幕: 用 codec 头建一条空轨
+    /// Embedded subtitles: an empty track built from the codec header
     func setTrack(header: Data, source: String) {
         if let track { ass_free_track(track) }
         track = ass_new_track(lib)
@@ -57,7 +57,7 @@ final class AssRenderer {
         self.source = source
     }
 
-    /// 外挂字幕: 整个文件 (UTF-8)
+    /// External subtitles: the whole file (UTF-8)
     func setTrack(file: Data, source: String) {
         if let track { ass_free_track(track) }
         var d = file
@@ -76,7 +76,7 @@ final class AssRenderer {
 
     var eventCount: Int { Int(track?.pointee.n_events ?? 0) }
 
-    /// 内嵌字幕事件 ("ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text")
+    /// An embedded subtitle event ("ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text")
     func add(line: String, start: Double, end: Double) {
         guard let track else { return }
         let dur = end.isFinite ? max(0, end - start) : 5
@@ -88,10 +88,10 @@ final class AssRenderer {
         }
     }
 
-    /// 渲染 time 时刻的字幕。frame: 画布像素尺寸 (屏幕上可见的视频区域); video: 视频原始尺寸。
-    /// margins: 完整画面相对画布多出来的部分 (像素, 取负值; 与 mpv 相同), 例如"裁剪填满"时左右被裁掉的宽度。
-    /// libass 据此把定位字幕放在完整画面的坐标上, 普通对白留在画布内。像素宽高比由画面区域和 video 自动推算。
-    /// 返回 nil 表示和上一帧相同 (不需要更新); 返回 (nil, .zero) 表示没有字幕。
+    /// Renders the subtitles at `time`. frame: canvas size in pixels (the visible video area on screen); video: the video's own size.
+    /// margins: how far the full picture extends beyond the canvas (pixels, negative, as in mpv), e.g. the width cropped off each side by "crop to fill".
+    /// libass places positioned subtitles in full-picture coordinates and keeps ordinary dialogue on the canvas. The pixel aspect ratio is derived from the frame and `video`.
+    /// nil means unchanged since the last frame (no update needed); (nil, .zero) means no subtitles.
     func render(at time: Double, frame: CGSize, video: CGSize,
                 margins m: (top: Int, bottom: Int, left: Int, right: Int) = (0, 0, 0, 0),
                 fontScale: Double = 1, linePosition: Double = 0,
@@ -113,7 +113,7 @@ final class AssRenderer {
             ass_set_margins(renderer, Int32(m.top), Int32(m.bottom), Int32(m.left), Int32(m.right))
             sizeChanged = true
         }
-        // 用户的字幕样式: 字号倍数 (只作用于对白类事件, 不影响标题 / 特效) 和整体上移
+        // The user's subtitle style: font-size factor (dialogue events only, not titles / effects) and an overall upward shift
         if fontScale != self.fontScale {
             self.fontScale = fontScale
             ass_set_font_scale(renderer, fontScale)
@@ -130,7 +130,7 @@ final class AssRenderer {
         return Self.composite(head)
     }
 
-    /// libass 位图链表 -> 一张预乘 RGBA 图 (只覆盖所有位图的外接矩形)
+    /// libass bitmap list -> one premultiplied RGBA image (covering only the bounding box of all bitmaps)
     private static func composite(_ head: UnsafeMutablePointer<ASS_Image>?) -> (image: CGImage?, rect: CGRect) {
         var minX = Int.max, minY = Int.max, maxX = Int.min, maxY = Int.min
         var p = head
@@ -151,7 +151,7 @@ final class AssRenderer {
                 guard img.w > 0, img.h > 0, let bm = img.bitmap else { continue }
                 let c = img.color
                 let r = (c >> 24) & 0xff, g = (c >> 16) & 0xff, b = (c >> 8) & 0xff
-                let a = 255 - (c & 0xff)          // libass 的 alpha 是透明度
+                let a = 255 - (c & 0xff)          // libass alpha is transparency
                 if a == 0 { continue }
                 let ox = Int(img.dst_x) - minX, oy = Int(img.dst_y) - minY
                 let stride = Int(img.stride)

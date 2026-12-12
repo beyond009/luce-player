@@ -1,8 +1,8 @@
-// 应用入口: 菜单栏、打开文件 (⌘O / 拖到 Dock 图标 / Finder“打开方式” / 命令行)、打开网络地址 (⇧⌘O)
+// App entry: menu bar, opening files (⌘O / dropping on the Dock icon / Finder "Open With" / command line), opening network addresses (⇧⌘O)
 //
-// 命令行 (测试用): Luce.app/Contents/MacOS/Luce <文件或网址> [--seconds N] [--seek-test 何时:目标]
-//                  [--no-passthrough] [--audio N] [--sub N] [--info] [--sw (强制软件解码)]
-//                  [--do 动作@秒数 ...]  例如 --do playNext@3 --do speedUp@5
+// Command line (testing): Luce.app/Contents/MacOS/Luce <file or URL> [--seconds N] [--seek-test when:target]
+//                  [--no-passthrough] [--audio N] [--sub N] [--info] [--sw (force software decoding)]
+//                  [--do action@seconds ...]  e.g. --do playNext@3 --do speedUp@5
 
 import AppKit
 
@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launched = false
     private var forgetRecents: String?
 
-    // 命令行参数
+    // Command-line arguments
     private var argPath: String?
     private var quitAfter: Double?
     private var seekTest: (at: Double, to: Double)?
@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         super.init()
-        Migration.run()   // 旧名字 HDRPlayer 的设置和片库搬过来
+        Migration.run()   // Settings and library from the old name HDRPlayer are moved over
         Prefs.registerDefaults()
         Screenshot.registerDefaults()
         var args = Array(CommandLine.arguments.dropFirst())
@@ -57,28 +57,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "--sub": pickSub = Int(args.removeFirst())
             case "--info": showInfo = true
             case "--library": showLibraryAtLaunch = true
-            case "--library-add":   // 测试用: 把文件夹加入片库并扫描
+            case "--library-add":   // Testing: add a folder to the library and scan it
                 libraryAdd.append(args.removeFirst()); showLibraryAtLaunch = true
-            case "--server-add":    // 测试用: --server-add 地址 用户名, 密码在环境变量 LUCE_SERVER_PW
+            case "--server-add":    // Testing: --server-add address user; the password is in the environment variable LUCE_SERVER_PW
                 serverAdd.append((args.removeFirst(), args.removeFirst())); showLibraryAtLaunch = true
-            case "--library-play":  // 测试用: 片库同步后播放片名包含这个文字的第一个视频
+            case "--library-play":  // Testing: after the library syncs, play the first item whose title contains this text
                 libraryPlay = args.removeFirst()
-            case "--library-section":   // 测试用: movies / shows / all
+            case "--library-section":   // Testing: movies / shows / all
                 librarySection = args.removeFirst()
-            case "--library-open":  // 测试用: 打开详情页 (电影) 或剧集页
+            case "--library-open":  // Testing: open the detail page (film) or show page
                 libraryOpen = args.removeFirst()
             case "--library-shares":   // testing: open the network share sheet
                 libraryShares = true; showLibraryAtLaunch = true
-            case "--library-rematch":   // 测试用: 打开重新匹配窗口
+            case "--library-rematch":   // Testing: open the rematch window
                 libraryRematch = args.removeFirst()
-            case "--library-rematch-apply":   // 测试用: "片名=搜索词[@年份]" 改配成搜到的第一个; "片名=" 取消匹配
+            case "--library-rematch-apply":   // Testing: "title=search[@year]" rematches to the first search result; "title=" unmatches
                 libraryRematchApply.append(args.removeFirst())
-            case "--do":   // 测试用: --do 动作@秒数, 例如 --do speedUp@2 (动作名即菜单动作的方法名)
+            case "--do":   // Testing: --do action@seconds, e.g. --do speedUp@2 (the action is a menu action's method name)
                 isScriptedRun = true
                 let p = args.removeFirst().split(separator: "@")
                 if p.count == 2, let t = Double(p[1]) { actions.append((String(p[0]), t)) }
             default:
-                if a.hasPrefix("-") { if !args.isEmpty && !args[0].hasPrefix("-") { args.removeFirst() } }  // 系统参数, 例如 -NSDocumentRevisionsDebugMode YES
+                if a.hasPrefix("-") { if !args.isEmpty && !args[0].hasPrefix("-") { args.removeFirst() } }  // System arguments, e.g. -NSDocumentRevisionsDebugMode YES
                 else { argPath = a }
             }
         }
@@ -108,13 +108,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let p = argPath {
             pendingURLs.insert(p.contains("://") ? (NetSource.parse(p) ?? URL(fileURLWithPath: p)) : URL(fileURLWithPath: p), at: 0)
         }
-        // 测试选项在第一个文件打开后生效 (网络地址打开需要时间)
+        // Test options take effect after the first file opens (network addresses take time to open)
         player.onOpened = { [weak self] in
             guard let self, !self.testOptionsApplied else { return }
             self.testOptionsApplied = true
             self.applyTestOptions()
         }
-        // 打开了文件就直接播放, 否则显示片库
+        // Play the file if one was opened, otherwise show the library
         if let url = pendingURLs.first { openURL(url) } else { showLibraryAtLaunch = true }
         UpdateChecker.shared.isBusy = { [weak self] in
             guard let p = self?.player else { return false }
@@ -178,7 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = library.model
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 model.reload()
-                // "jellyfin:片名" / "emby:片名" 只找那种服务器上的
+                // "jellyfin:title" / "emby:title" look only on servers of that kind
                 let parts = q.split(separator: ":", maxSplits: 1).map(String.init)
                 let kind = parts.count == 2 ? parts[0] : nil, name = parts.last!
                 if let i = model.items.first(where: { ($0.title.contains(name) || ($0.episodeName ?? "").contains(name))
@@ -197,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else { print("[test] 片库里没有 \(q)") }
             }
         }
-        // 打不开 (例如网络连不上) 时测试也要能结束
+        // Tests must still end when nothing opens (e.g. the network is unreachable)
         if let q = quitAfter { DispatchQueue.main.asyncAfter(deadline: .now() + q + (pendingURLs.isEmpty ? 0 : 45)) { NSApp.terminate(nil) } }
         pendingURLs.removeAll()
         NSApp.activate(ignoringOtherApps: true)
@@ -221,21 +221,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let p = self?.player else { return }
                 let sel = NSSelectorFromString(a.name + ":")
                 if p.responds(to: sel) { p.perform(sel, with: nil); print("do \(a.name) @\(a.at)") }
-                else if let me = self, me.responds(to: sel) { me.perform(sel, with: nil); print("do app.\(a.name) @\(a.at)") }   // 例如 showSettings
-                else if let w = p.window, w.responds(to: sel) { w.perform(sel, with: nil); print("do window.\(a.name) @\(a.at)") }   // 例如 toggleFullScreen
+                else if let me = self, me.responds(to: sel) { me.perform(sel, with: nil); print("do app.\(a.name) @\(a.at)") }   // e.g. showSettings
+                else if let w = p.window, w.responds(to: sel) { w.perform(sel, with: nil); print("do window.\(a.name) @\(a.at)") }   // e.g. toggleFullScreen
                 else { print("unknown action \(a.name)") }
             }
         }
         if let q = quitAfter {
             DispatchQueue.main.asyncAfter(deadline: .now() + q) { [weak self] in
-                // 测试用: --info 时退出前把信息面板打印出来 (格式测试脚本用)
+                // Testing: with --info, print the info panel before quitting (for the format test script)
                 if let self, self.showInfo { print("[info]\n" + self.player.playerView.infoLabel.stringValue + "\n[/info]"); fflush(stdout) }
                 NSApp.terminate(nil)
             }
         }
     }
 
-    // Finder “打开方式”、拖到 Dock 图标、最近打开
+    // Finder "Open With", dropping on the Dock icon, Open Recent
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first else { return }
         if launched { openURL(url) } else { pendingURLs.append(url) }
@@ -258,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = false
         p.canChooseDirectories = false
-        // 不限制类型: MKV 等扩展名不在系统的视频类型里
+        // No type restriction: MKV and other extensions are not among the system's video types
         if p.runModal() == .OK, let url = p.url { openURL(url) }
     }
 
@@ -266,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         OpenURLPanel.run(for: player.window) { [weak self] u in self?.openURL(u) }
     }
 
-    /// 关于: TMDB 要求注明影视资料来自 TMDB
+    /// About: TMDB requires credit as the source of the film data
     @objc func showAbout(_ sender: Any?) {
         let credits = NSMutableAttributedString(string: String(localized: "电影和剧集资料、图片来自 TMDB。\n"), attributes: [.font: NSFont.systemFont(ofSize: 11)])
         credits.append(NSAttributedString(string: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
@@ -278,8 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// 用户自己的 TMDB 令牌。编译时自带了令牌的版本: 一般不用填, 留空 = 用自带的;
-    /// 没自带的 (从开源仓库自己编译): 要填了片库才有 TMDB 资料
+    /// The user's own TMDB token. Builds with a built-in token: usually left empty, empty = use the built-in one;
+    /// builds without one (self-built from the open-source repository): the library gets TMDB details only once it is filled in
     @MainActor @objc func editTMDBToken(_ sender: Any?) {
         let a = NSAlert()
         a.messageText = String(localized: "TMDB 令牌")
@@ -300,7 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if r == .alertThirdButtonReturn { NSWorkspace.shared.open(TMDB.apiSettingsURL); return }
         guard r == .alertFirstButtonReturn else { return }
         TMDB.userToken = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        LibraryStore.shared.resetUnmatched()   // 换了令牌: 之前没配上的再试一次
+        LibraryStore.shared.resetUnmatched()   // New token: try the unmatched items again
         library.model.rescan()
     }
 
@@ -318,12 +318,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         player.closeMedia()
     }
 
-    // MARK: 菜单
+    // MARK: Menus
 
     private func buildMenu() -> NSMenu {
         let main = NSMenu()
 
-        // 应用菜单
+        // App menu
         let app = NSMenu()
         app.addItem(item(String(localized: "关于 Luce"), #selector(showAbout(_:)), "", target: self))
         app.addItem(item(String(localized: "检查更新…"), #selector(checkForUpdates(_:)), "", target: self))
@@ -337,7 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.addItem(withTitle: String(localized: "退出 Luce"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         main.addItem(submenu: app, title: "Luce")
 
-        // 文件
+        // File
         let file = NSMenu(title: String(localized: "文件"))
         file.addItem(item(String(localized: "打开…"), #selector(openDocument(_:)), "o", target: self))
         let openNet = item(String(localized: "打开网络地址…"), #selector(openNetworkDocument(_:)), "o", target: self)
@@ -349,12 +349,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let recentItem = NSMenuItem(title: String(localized: "打开最近使用"), action: nil, keyEquivalent: "")
         recentItem.submenu = recent
         file.addItem(recentItem)
-        // 含 clearRecentDocuments: 的子菜单由 NSDocumentController 自动填充最近使用的文件
+        // The submenu with clearRecentDocuments: is filled with recent files by NSDocumentController
         file.addItem(.separator())
         file.addItem(item(String(localized: "关闭视频"), #selector(closePlayer(_:)), "w", target: self))
         main.addItem(submenu: file, title: String(localized: "文件"))
 
-        // 播放
+        // Playback
         let play = NSMenu(title: String(localized: "播放"))
         play.addItem(playerItem(String(localized: "播放"), #selector(PlayerWindowController.togglePause(_:)), " ", []))
         play.addItem(.separator())
@@ -384,7 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         play.addItem(playerItem(String(localized: "正常速度"), #selector(PlayerWindowController.speedReset(_:)), "\\", []))
         main.addItem(submenu: play, title: String(localized: "播放"))
 
-        // 音频和字幕
+        // Audio and subtitles
         let av = NSMenu(title: String(localized: "音频和字幕"))
         av.addItem(dynamicSubmenu(String(localized: "音轨"), id: "audio"))
         av.addItem(playerItem(String(localized: "切换音轨"), #selector(PlayerWindowController.cycleAudio(_:)), "a", []))
@@ -407,7 +407,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         av.addItem(playerItem(String(localized: "重置延迟"), #selector(PlayerWindowController.resetDelays(_:)), "", []))
         main.addItem(submenu: av, title: String(localized: "音频和字幕"))
 
-        // 显示
+        // View
         let view = NSMenu(title: String(localized: "显示"))
         let fs = view.addItem(withTitle: String(localized: "进入全屏幕"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fs.keyEquivalentModifierMask = [.command, .control]
@@ -423,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view.addItem(playerItem(String(localized: "窗口置顶"), #selector(PlayerWindowController.toggleFloatOnTop(_:)), "t", [.command, .option]))
         main.addItem(submenu: view, title: String(localized: "显示"))
 
-        // 窗口
+        // Window
         let win = NSMenu(title: String(localized: "窗口"))
         win.addItem(withTitle: String(localized: "最小化"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         win.addItem(withTitle: String(localized: "缩放"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
@@ -434,7 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return main
     }
 
-    /// 内容在打开时动态生成的子菜单 (音轨/字幕/章节/速度…)。用 identifier 区分, 标题会随语言变化
+    /// Submenus built when opened (audio tracks/subtitles/chapters/speed…). Told apart by identifier, since titles change with the language
     private func dynamicSubmenu(_ title: String, id: String) -> NSMenuItem {
         let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         it.submenu = NSMenu(title: title)
@@ -449,8 +449,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return it
     }
 
-    /// 播放相关菜单项, 指向当前播放窗口。没有修饰键的快捷键 (空格、方向键、字母)
-    /// 只在播放窗口是前台窗口时生效, 不会干扰打开对话框里的输入
+    /// Playback menu items, targeting the current player window. Shortcuts without modifiers (space, arrows, letters)
+    /// work only while a player window is in front, so they do not interfere with typing in open dialogs
     private func playerItem(_ title: String, _ action: Selector, _ key: String, _ mods: NSEvent.ModifierFlags) -> NSMenuItem {
         let it = NSMenuItem(title: title, action: action, keyEquivalent: key)
         it.keyEquivalentModifierMask = mods
@@ -461,7 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func arrow(_ k: Int) -> String { String(Character(UnicodeScalar(UInt16(k))!)) }
 }
 
-/// 菜单项的转发目标: 指向当前的播放窗口
+/// Forwarding target for menu items: the current player window
 final class PlayerTarget: NSObject, NSMenuItemValidation {
     static let shared = PlayerTarget()
     weak var player: PlayerWindowController?
@@ -498,7 +498,7 @@ extension AppDelegate: NSMenuDelegate {
 }
 
 extension NSMenu {
-    /// 添加一个带子菜单的顶层菜单项
+    /// Adds a top-level menu item with a submenu
     func addItem(submenu: NSMenu, title: String) {
         let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         submenu.title = title

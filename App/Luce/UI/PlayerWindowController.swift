@@ -1,12 +1,12 @@
-// 播放窗口: 管理当前文件的解封装器和播放引擎, 处理打开/关闭、续播、选轨、外挂字幕、
-// 同文件夹连续播放、章节、播放速度、音频/字幕延迟、全屏、键盘。
+// Player window: owns the current file's demuxer and playback engine; handles open/close, resume, track selection, external subtitles,
+// playing on through the folder, chapters, playback speed, audio/subtitle delay, full screen, keyboard.
 
 import AppKit
 import AVFoundation
 
 final class PlayerWindowController: NSWindowController, NSWindowDelegate, PlayerViewDelegate, NSMenuItemValidation {
     let playerView: PlayerView
-    /// 画面比例、画中画、声音输出设备、置顶 (见 PlayerExtras.swift)
+    /// Aspect ratio, Picture in Picture, audio output device, float on top (see PlayerExtras.swift)
     lazy var extras = PlayerExtras(self)
     lazy var nowPlaying = NowPlaying(self)
     private(set) var engine: PlaybackEngine?
@@ -18,36 +18,36 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var subTimer: Timer?
     private var saveTimer: Timer?
 
-    // 外挂字幕
+    // External subtitles
     private var externalSubs: [ExternalSubtitle] = []
-    private var ass: AssRenderer?          // ASS 特效字幕 (内嵌或外挂 .ass 时使用)
-    private var subStyle = SubtitleStyle.current   // 上次用的字幕样式 (设置变了才重画)
+    private var ass: AssRenderer?          // ASS styled subtitles (used for embedded or external .ass)
+    private var subStyle = SubtitleStyle.current   // Subtitle style last used (redraw only when settings change)
     private var activeExternal: Int?
     private static let externalTag = 100_000
 
-    // 跨文件保持的设置
+    // Settings kept across files
     private var volume: Float = 1
     private var scrubPreview: ScrubPreview?
     private var speed: Float = 1
     static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
-    // 每个文件单独的设置
+    // Per-file settings
     private var subDelay: Double = 0
 
-    // 打开 (网络打开要几秒, 在后台进行)
-    private var openToken = 0              // 每次打开/关闭加 1, 作废还没完成的打开
-    private var opening: IOInterrupt?      // 正在打开的网络连接, 关闭时用来取消
-    /// 每次打开成功后调用 (命令行测试用)
+    // Opening (network opens take seconds and run in the background)
+    private var openToken = 0              // Incremented on every open/close; invalidates opens not yet finished
+    private var opening: IOInterrupt?      // Network connection being opened, cancelled on close
+    /// Called after every successful open (for command-line tests)
     var onOpened: (() -> Void)?
 
-    // 网络状态
+    // Network status
     private var rateSamples: [(t: CFAbsoluteTime, bytes: Int64)] = []
-    private var downloadRate = 0.0         // 字节/秒
+    private var downloadRate = 0.0         // Bytes/second
     private var bufferingSince: CFAbsoluteTime?
-    private var lastProgress: (t: CFAbsoluteTime, bytes: Int64) = (0, -1)   // 最近一次读到新数据
+    private var lastProgress: (t: CFAbsoluteTime, bytes: Int64) = (0, -1)   // Last time new data arrived
     private var shownError: String?
 
-    // 同文件夹播放列表
+    // Folder playlist
     private var playlist: [URL] = []
     private var advancing = false
     static let videoExtensions: Set<String> = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts",
@@ -92,11 +92,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    // MARK: 打开 / 关闭
+    // MARK: Open / close
 
     /// softwareVideo: decode video with FFmpeg even if the system could (used after the system decoder failed on this file)
     func open(_ url: URL, startAt: Double? = nil, softwareVideo: Bool = false) {
-        // 拖进来/打开的是字幕文件: 加到当前视频上
+        // A subtitle file was dropped/opened: add it to the current video
         if url.isFileURL && ExternalSubtitle.extensions.contains(url.pathExtension.lowercased()) {
             addExternalSubtitle(url, select: true)
             return
@@ -109,7 +109,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         window?.title = NetSource.title(url)
         showWindow(nil)
         if !url.isFileURL { playerView.setBusy(String(localized: "正在连接 \(url.host ?? "")…")) }
-        else {   // 本地文件一般瞬间打开, 慢的时候 (例如网络磁盘) 才显示
+        else {   // Local files usually open instantly; shown only when slow (e.g. network disks)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                 if let self, self.openToken == token, self.opening != nil { self.playerView.setBusy(String(localized: "正在打开…")) }
             }
@@ -117,7 +117,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Result { try Demuxer(url: url, interrupt: intr, softwareVideo: softwareVideo) }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.openToken == token else { return }   // 期间关闭或打开了别的
+                guard let self, self.openToken == token else { return }   // Closed or something else opened meanwhile
                 self.opening = nil
                 self.playerView.setBusy(nil)
                 switch r {
@@ -138,7 +138,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if let w = window { showWindow(nil); a.beginSheetModal(for: w) } else { a.runModal() }
     }
 
-    /// smb:// 等: 先挂载共享 (需要时系统弹出登录框), 再按本地文件打开; 指向文件夹时弹出选择文件
+    /// smb:// etc.: mount the share first (the system shows a login dialog when needed), then open as a local file; a folder brings up a file picker
     private func mountAndOpen(_ url: URL) {
         closeMedia()
         let token = openToken
@@ -149,7 +149,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             self.playerView.setBusy(nil)
             switch r {
             case .failure(.cancelled): break
-            // 系统 (NetAuth) 已经弹过错误/登录框, 这里只在画面上简单提示, 不再弹第二个对话框
+            // The system (NetAuth) has already shown an error/login dialog; only a short message on the picture here, no second dialog
             case .failure(let e): self.playerView.showToast("无法连接 \(url.host ?? ""): \(e)", seconds: 6)
             case .success(let local):
                 var isDir: ObjCBool = false
@@ -172,10 +172,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         self.url = url
         demuxer = d
         let i = d.info
-        // 纯音频: 没有画面尺寸, 按 16:9 的窗口显示封面
+        // Audio-only: no picture size, so the cover is shown in a 16:9 window
         let frameSize = d.audioOnly ? CGSize(width: 720, height: 405) : i.displaySize
         playerView.videoSize = frameSize
-        playerView.displaySize = d.audioOnly ? nil : i.displaySize   // 非方形像素 / 旋转
+        playerView.displaySize = d.audioOnly ? nil : i.displaySize   // Non-square pixels / rotation
         playerView.rotation = d.audioOnly ? 0 : i.rotation
         playerView.setArtwork(d.coverArt, title: NetSource.title(url), show: d.audioOnly)
         let layer = playerView.resetVideoLayer()
@@ -209,7 +209,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             playerView.previewSource = { [weak preview] t, done in preview?.image(at: t, done) }
         }
 
-        // 外挂字幕: 视频旁边的同名字幕自动加载, 一般优先使用 (放在旁边通常就是想用它); 和首选字幕语言的取舍见 TrackLanguage.pickExternal
+        // External subtitles: same-name subtitles next to the video load automatically and are usually preferred (putting them there usually means wanting them); the trade-off with the preferred subtitle language is in TrackLanguage.pickExternal
         if url.isFileURL { for u in ExternalSubtitle.candidates(for: url) { addExternalSubtitle(u, select: false) } }
         if let k = TrackLanguage.pickExternal(externalSubs.map(\.url), embedded: d.subtitleTracks) {
             d.selectSubtitle(-1)
@@ -307,7 +307,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         ResumeStore.save(engine.currentTime, duration: engine.duration, for: url)
     }
 
-    /// 按视频比例调整窗口: 不超过屏幕可用区域的 80%
+    /// Resizes the window to the video's ratio: at most 80% of the screen's usable area
     func fitWindow(to size: CGSize) {
         guard let w = window, !w.styleMask.contains(.fullScreen), size.width > 0, size.height > 0,
               let screen = w.screen ?? NSScreen.main else { return }
@@ -323,9 +323,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     func windowWillClose(_ notification: Notification) { closeMedia() }
 
-    // MARK: 播放控制
+    // MARK: Playback controls
 
-    /// 网络放弃后重新连接: 重新打开同一个地址, 从 t 秒继续 (原来的解封装器可能已经处于错误状态, 不再复用)
+    /// Reconnecting after the network gave up: reopen the same address and continue from t (the old demuxer may be in an error state and is not reused)
     private func reconnectIfFailed(at t: Double? = nil) -> Bool {
         guard let engine, let url, engine.stats.error != nil else { return false }
         let pos = t ?? engine.currentTime
@@ -357,20 +357,20 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     @objc func seekBackwardLong(_ sender: Any?) { seek(by: -60) }
     @objc func restartFromBeginning(_ sender: Any?) { engine?.seek(to: 0) }
 
-    // MARK: 播放列表 (同文件夹)
+    // MARK: Playlist (same folder)
 
     static func folderPlaylist(for url: URL) -> [URL] {
         let dir = url.deletingLastPathComponent()
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
                                                                    options: [.skipsHiddenFiles])) ?? []
-        // 打开的是音频就列同文件夹的音频 (专辑), 否则只列视频
+        // For audio, list the folder's audio (an album); otherwise only videos
         let kinds = audioExtensions.contains(url.pathExtension.lowercased()) ? audioExtensions : videoExtensions
         return files.filter { kinds.contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     private var playlistIndex: Int? { url.flatMap { u in playlist.firstIndex { $0.path == u.path } } }
-    /// 片库提供的上一集 / 下一集 (参数: 当前地址, -1 或 1): 文件夹里没有时用, 例如服务器上的剧集、下一季在别的文件夹
+    /// Previous / next episode from the library (arguments: current URL, -1 or 1): used when the folder has none, e.g. server episodes, or the next season in another folder
     var libraryNeighbor: ((URL, Int) -> URL?)?
     private var nextURL: URL? { playlistIndex.flatMap { $0 + 1 < playlist.count ? playlist[$0 + 1] : nil } ?? url.flatMap { libraryNeighbor?($0, 1) } }
     private var previousURL: URL? { playlistIndex.flatMap { $0 > 0 ? playlist[$0 - 1] : nil } ?? url.flatMap { libraryNeighbor?($0, -1) } }
@@ -387,7 +387,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.showToast(String(localized: "上一个: \(NetSource.title(p))"))
     }
 
-    // MARK: 章节
+    // MARK: Chapters
 
     private var chapters: [Chapter] { demuxer?.chapters ?? [] }
     private var currentChapterIndex: Int? {
@@ -410,7 +410,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     @objc func previousChapter(_ sender: Any?) {
         guard let t = engine?.currentTime, !chapters.isEmpty else { playerView.showToast(String(localized: "没有章节")); return }
-        // 本章开头 3 秒内按“上一章”回到上一章, 否则回到本章开头
+        // "Previous chapter" within 3 seconds of a chapter's start goes to the previous chapter, otherwise to this chapter's start
         let k = chapters.lastIndex { $0.start < t - 3 } ?? 0
         jump(toChapter: k)
     }
@@ -431,7 +431,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         return m
     }
 
-    // MARK: 速度
+    // MARK: Speed
 
     private func setSpeed(_ r: Float) {
         speed = r
@@ -469,7 +469,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         return m
     }
 
-    // MARK: 延迟
+    // MARK: Delay
 
     @objc func audioDelayUp(_ sender: Any?) { changeAudioDelay(0.05) }
     @objc func audioDelayDown(_ sender: Any?) { changeAudioDelay(-0.05) }
@@ -495,7 +495,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.showToast(String(localized: "音频和字幕延迟已重置"))
     }
 
-    // MARK: 外挂字幕
+    // MARK: External subtitles
 
     private func addExternalSubtitle(_ u: URL, select: Bool, name: String? = nil) {
         guard demuxer != nil else { return }
@@ -562,12 +562,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         selectAudio(t.index)
     }
 
-    /// 顺序: 内嵌字幕 1..n -> 外挂字幕 1..m -> 关闭 -> 内嵌字幕 1
+    /// Order: embedded subtitles 1..n -> external subtitles 1..m -> off -> embedded subtitle 1
     @objc func cycleSubtitle(_ sender: Any?) {
         guard let d = demuxer else { return }
         let n = d.subtitleTracks.count, m = externalSubs.count
         guard n + m > 0 else { return }
-        var cur = n + m   // 关闭
+        var cur = n + m   // Off
         if let k = activeExternal { cur = n + k }
         else if let k = d.subtitleTracks.firstIndex(where: { $0.index == d.selection.subtitleIndex }) { cur = k }
         let next = (cur + 1) % (n + m + 1)
@@ -596,7 +596,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if item.tag >= Self.externalTag { selectExternal(item.tag - Self.externalTag) } else { selectSubtitle(Int32(item.tag)) }
     }
 
-    /// 音轨菜单 (控制条按钮和菜单栏共用)
+    /// Audio track menu (shared by the controls button and the menu bar)
     func makeAudioMenu() -> NSMenu {
         let m = NSMenu()
         guard let d = demuxer, !d.audioTracks.isEmpty else {
@@ -647,7 +647,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        let n = Int(Prefs.skipSeconds)   // 跳转秒数在设置里可改
+        let n = Int(Prefs.skipSeconds)   // Skip interval can be changed in settings
         if item.action == #selector(seekForward(_:)) { item.title = String(localized: "前进 \(n) 秒") }
         if item.action == #selector(seekBackward(_:)) { item.title = String(localized: "后退 \(n) 秒") }
         switch item.action {
@@ -672,7 +672,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             item.state = extras.floatOnTop ? .on : .off
             return true
         case #selector(cycleABLoop(_:)):
-            // 设了 A 点还没设 B 点: "设置 B 点"; 循环中: "取消 A-B 循环"
+            // A set but not B: "Set B Point"; while looping: "Cancel A-B Loop"
             item.title = extras.loopB != nil ? String(localized: "取消 A-B 循环")
                        : extras.loopA != nil ? String(localized: "设置 B 点") : String(localized: "A-B 循环")
             item.state = extras.loopB != nil ? .on : .off
@@ -687,33 +687,33 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
     }
 
-    // MARK: 定时刷新
+    // MARK: Periodic refresh
 
     private func tick() {
         guard let engine, let d = demuxer else { return }
         let t = engine.currentTime
-        // 缓冲范围只在网络播放时显示 (本地文件读得快, 显示出来只是噪音)
+        // The buffered range is shown only for network playback (local files read fast; showing it would only be noise)
         let buffered = d.isNetwork ? t + engine.stats.aheadSeconds : nil
         playerView.updateTime(current: t, duration: engine.duration, playing: engine.playing, bufferedUntil: buffered)
         extras.tick()
         nowPlaying.tick()
         if engine.playing && engine.isAtEnd && t >= engine.duration - 0.1 {
-            if let url { ResumeStore.save(engine.duration, duration: engine.duration, for: url) }   // 播完: 清除续播位置, 片库标记为已看
+            if let url { ResumeStore.save(engine.duration, duration: engine.duration, for: url) }   // Finished: clear the resume position, mark watched in the library
             if Prefs.autoPlayNext, let n = nextURL, !advancing {
-                advancing = true   // 自动播放同文件夹的下一个
+                advancing = true   // Play the next item in the folder automatically
                 DispatchQueue.main.async { [weak self] in
                     self?.open(n)
                     self?.playerView.showToast(String(localized: "下一个: \(NetSource.title(n))"))
                 }
                 return
             }
-            engine.setPlaying(false)   // 播完停在最后一帧
+            engine.setPlaying(false)   // When finished, stay on the last frame
         }
         updateNetworkStatus(engine)
         if !playerView.infoLabel.isHidden { playerView.infoLabel.stringValue = infoText(engine, d); playerView.needsLayout = true }
     }
 
-    /// 缓冲提示、下载速度、网络错误
+    /// Buffering message, download speed, network errors
     private func updateNetworkStatus(_ e: PlaybackEngine) {
         let st = e.stats
         let now = CFAbsoluteTimeGetCurrent()
@@ -730,10 +730,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         guard st.buffering else { bufferingSince = nil; playerView.setBusy(nil); return }
         if bufferingSince == nil { bufferingSince = now }
-        // 等数据时一直没有进展: 10 秒后提示, 60 秒后放弃
+        // No progress while waiting for data: message after 10 seconds, give up after 60
         let stuck = e.demuxer.isNetwork ? now - max(lastProgress.t, bufferingSince!) : 0
         if stuck > 60 { e.giveUp(String(localized: "服务器 60 秒没有响应")); return }
-        // 本地文件跳转后的短暂等待不显示, 避免闪一下
+        // The short wait after a seek in a local file is not shown, to avoid a flash
         guard now - bufferingSince! > (e.demuxer.isNetwork ? 0.2 : 0.8) else { return }
         if st.reconnecting > 0 {
             playerView.setBusy(String(localized: "网络中断, 正在重连 (\(st.reconnecting)/5)…"))
@@ -802,24 +802,24 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         return s
     }
 
-    // MARK: 字幕
+    // MARK: Subtitles
 
     private func addSubtitle(_ ev: SubEvent) {
-        // ASS: 事件交给 libass (它自己去重), 不走普通文本显示
+        // ASS: events go to libass (which removes duplicates itself), not the ordinary text display
         if !ev.assLines.isEmpty, let a = ass, a.source == "stream:\(ev.stream)" {
             for l in ev.assLines { a.add(line: l, start: ev.start, end: ev.end) }
             return
         }
-        // 跳转时补读的字幕可能和正常读到的重复
+        // Subtitles back-filled after a seek may duplicate ones read normally
         if subEvents.contains(where: { $0.start == ev.start && $0.text == ev.text && $0.images.count == ev.images.count }) { return }
-        // "直到下一条" 的旧事件在新事件开始时结束
+        // An older "until the next one" event ends when a new one starts
         for k in subEvents.indices where subEvents[k].end == .infinity && subEvents[k].start <= ev.start {
             subEvents[k].end = ev.start
         }
         subEvents.append(ev)
     }
 
-    /// 当前字幕是不是 ASS: 是的话确保 libass 轨道对应当前选择, 返回 renderer
+    /// Whether the current subtitle is ASS: if so, makes sure the libass track matches the current choice and returns the renderer
     private func activeAss() -> AssRenderer? {
         var want: String?
         if let k = activeExternal {
@@ -835,7 +835,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 a.setTrack(file: data, source: want)
             } else if let sel = demuxer?.selection, let si = sel.subtitleIndex {
                 a.setTrack(header: sel.subtitleHeader, source: want)
-                // 已经收到的事件补进去
+                // Add the events already received
                 for ev in subEvents where ev.stream == si {
                     for l in ev.assLines { a.add(line: l, start: ev.start, end: ev.end) }
                 }
@@ -876,12 +876,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     private func refreshSubtitles(force: Bool = false) {
         guard let engine else { return }
-        let t = engine.currentTime - subDelay   // 字幕延迟: 正值 = 字幕更晚
+        let t = engine.currentTime - subDelay   // Subtitle delay: positive = subtitles later
         if let a = activeAss() {
             let scale = window?.backingScaleFactor ?? 2
             let vr = playerView.videoRect, pr = playerView.pictureRect
             let frame = CGSize(width: (vr.width * scale).rounded(), height: (vr.height * scale).rounded())
-            // 裁剪填满时画面超出可见区域: 边距为负 (y 轴朝上, 上边距看 maxY)
+            // When cropping to fill, the picture extends past the visible area: negative margins (y axis up; the top margin uses maxY)
             let px = { (v: CGFloat) in Int((v * scale).rounded()) }
             let margins = (top: px(vr.maxY - pr.maxY), bottom: px(pr.minY - vr.minY),
                            left: px(pr.minX - vr.minX), right: px(vr.maxX - pr.maxX))
@@ -1055,20 +1055,20 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             return true
         }
         if e.modifierFlags.contains(.command) {
-            // ⌘V: 粘贴网址或文件直接打开
+            // ⌘V: paste a URL or file to open it
             guard e.charactersIgnoringModifiers?.lowercased() == "v", let u = PlayerView.mediaURL(from: .general) else { return false }
             open(u)
             return true
         }
         switch e.keyCode {
-        case 49: togglePause()                          // 空格
+        case 49: togglePause()                          // Space
         case 123: seek(by: shift ? -60 : -Prefs.skipSeconds)   // ←
         case 124: seek(by: shift ? 60 : Prefs.skipSeconds)     // →
         case 126: changeVolume(0.1)                     // ↑
         case 125: changeVolume(-0.1)                    // ↓
         case 121: nextChapter(nil)                      // Page Down
         case 116: previousChapter(nil)                  // Page Up
-        case 53:                                        // Esc 退出全屏
+        case 53:                                        // Esc leaves full screen
             if window?.styleMask.contains(.fullScreen) == true { window?.toggleFullScreen(nil) } else { return false }
         default:
             switch e.charactersIgnoringModifiers?.lowercased() {

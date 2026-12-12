@@ -1,4 +1,4 @@
-// 启动页 (没有打开文件时) 的"最近播放": 最近打开过的几个本地文件, 带播放进度, 点一下继续播放。
+// "Recently played" on the start page (no file open): the last few local files opened, with progress; a click resumes
 
 import AppKit
 
@@ -22,7 +22,7 @@ final class RecentList: NSView {
 
     var isEmpty: Bool { rows.isEmpty }
 
-    /// 重新读最近打开的文件 (不存在的跳过)
+    /// Rereads the recently opened files (missing ones skipped)
     func reload() {
         rows.forEach { $0.removeFromSuperview() }
         let fm = FileManager.default
@@ -94,7 +94,7 @@ private final class RecentRow: NSView {
             NSColor.white.withAlphaComponent(0.08).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
         }
-        // 底部细进度条
+        // Thin progress bar at the bottom
         if let f = fraction {
             let track = CGRect(x: 10, y: 2, width: bounds.width - 20, height: 2)
             NSColor.white.withAlphaComponent(0.12).setFill()

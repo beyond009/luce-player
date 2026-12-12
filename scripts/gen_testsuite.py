@@ -35,7 +35,7 @@ FPS_NUM, FPS_DEN = 24000, 1001
 FPS = FPS_NUM / FPS_DEN
 
 # ---------------------------------------------------------------------------
-# 传递函数与色彩
+# Transfer functions and colour
 # ---------------------------------------------------------------------------
 
 PQ_M1 = 2610 / 16384
@@ -59,7 +59,7 @@ def pq_decode(sig):
 
 
 HLG_A, HLG_B, HLG_C = 0.17883277, 0.28466892, 0.55991073
-HLG_LW, HLG_GAMMA = 1000.0, 1.2  # 参考显示器峰值 1000 nits, 系统 gamma 1.2
+HLG_LW, HLG_GAMMA = 1000.0, 1.2  # Reference display peak 1000 nits, system gamma 1.2
 
 
 def hlg_oetf(e):
@@ -98,7 +98,7 @@ XYZ2RGB2020 = mat_inv(RGB2XYZ["2020"])
 TO_2020 = {k: mat_mat(XYZ2RGB2020, v) for k, v in RGB2XYZ.items()}
 FROM_2020_TO_709 = mat_mat(mat_inv(RGB2XYZ["709"]), RGB2XYZ["2020"])
 
-# Y'CbCr 系数 (Kr, Kb)
+# Y'CbCr coefficients (Kr, Kb)
 MATRIX = {"2020": (0.2627, 0.0593), "709": (0.2126, 0.0722)}
 
 
@@ -117,13 +117,13 @@ class Encoder:
         if self.transfer == "pq":
             return (pq_encode(r), pq_encode(g), pq_encode(b))
         if self.transfer == "hlg":
-            # 逆 OOTF (BT.2100): 显示光 -> 场景光
+            # Inverse OOTF (BT.2100): display light -> scene light
             yd = 0.2627 * r + 0.6780 * g + 0.0593 * b
             if yd <= 0:
                 return (0.0, 0.0, 0.0)
             k = (yd / HLG_LW) ** ((1 - HLG_GAMMA) / HLG_GAMMA) / HLG_LW
             return (hlg_oetf(r * k), hlg_oetf(g * k), hlg_oetf(b * k))
-        # SDR: 转 709 线性, 100 nits 为白, BT.1886 gamma 2.4
+        # SDR: to 709 linear, 100 nits as white, BT.1886 gamma 2.4
         r7, g7, b7 = mat_mul(FROM_2020_TO_709, rgb)
         return tuple(max(0.0, min(c / 100.0, 1.0)) ** (1 / 2.4) for c in (r7, g7, b7))
 
@@ -162,7 +162,7 @@ def gamut_color(gamut, primary, sat, level):
 
 
 # ---------------------------------------------------------------------------
-# 画布
+# Canvas
 # ---------------------------------------------------------------------------
 
 def _e(v):
@@ -321,15 +321,15 @@ def fmt_nits(n):
 
 
 # ---------------------------------------------------------------------------
-# 测试画面 (pattern)
-# 每个 pattern 返回 shots 列表: [{"name", "frames", "render": fn(canvas_factory, i)->Canvas}]
-# 静态 shot 的 render 只调用一次。
+# Test patterns
+# Each pattern returns a list of shots: [{"name", "frames", "render": fn(canvas_factory, i)->Canvas}]
+# A static shot's render is called only once.
 # ---------------------------------------------------------------------------
 
 class Ctx:
     def __init__(self, w, h, enc, seconds):
         self.w, self.h, self.enc, self.seconds = w, h, enc, seconds
-        self.s = 2 * max(1, round(h / 540))  # 字号 (偶数)
+        self.s = 2 * max(1, round(h / 540))  # Font size (even)
         self.label = gray(100.0 if enc.transfer != "sdr" else 90.0)
 
     def new(self, bg=0.0):
@@ -379,11 +379,11 @@ def pat_gray(ctx, tag=""):
         ctx.title(c, "GRAY %s NITS %s" % (enc.transfer.upper(), tag))
         patch_grid(ctx, c, [(gray(l), fmt_nits(l)) for l in levels],
                    w * 0.02, h * 0.08, w * 0.98, h * 0.62, math.ceil(len(levels) / 2), ctx.label)
-        # 全范围信号斜坡 (0 -> 1, 信号域)
+        # Full-range signal ramp (0 -> 1, signal domain)
         c.hgradient(int(w * 0.03), int(h * 0.67), int(w * 0.97), int(h * 0.77),
                     lambda t: (t, t, t), domain="signal")
         c.text(int(w * 0.03), int(h * 0.775), "SIGNAL 0-100%", ctx.label, ctx.s)
-        # 高光斜坡: HDR 1000 -> 10000 nits (信号域), SDR/HLG 50% -> 100% 信号
+        # Highlight ramp: HDR 1000 -> 10000 nits (signal domain), SDR/HLG 50% -> 100% signal
         if enc.transfer == "pq":
             a, b = pq_encode(1000), 1.0
             lab = "HIGHLIGHT 1000-10000 NITS"
@@ -484,7 +484,7 @@ def pat_shots(ctx, tag=""):
             items = [(gray(p), fmt_nits(p)) for p in patches]
             patch_grid(ctx, c, items, w * 0.05, h * 0.5, w * 0.95, h * 0.9, len(items),
                        gray(min(100.0, max(20.0, bg * 2))))
-            # 肤色参考块 (P3 内的暖色, ~ 中等亮度)
+            # Skin-tone reference patches (warm colours inside P3, ~ mid brightness)
             skin_level = max(bg, 5.0) * 1.6
             skin = tuple(v * skin_level for v in (1.0, 0.75, 0.62))
             c.fill(int(w * 0.8), int(h * 0.05), int(w * 0.95), int(h * 0.15), skin)
@@ -519,7 +519,7 @@ def pat_avsync(ctx, tag=""):
         if base is None:
             base = ctx.new(bg=5.0)
             ctx.title(base, "AV SYNC  FLASH = BEEP  %s" % ctx.enc.transfer.upper())
-            # 刻度
+            # Scale marks
             for k in range(0, 33):
                 x = int(w * 0.04 + (w * 0.92) * k / 32)
                 base.fill(x, int(h * 0.82), x + s, int(h * 0.86), gray(50.0))
@@ -548,7 +548,7 @@ PATTERNS = {
 }
 
 # ---------------------------------------------------------------------------
-# 格式定义
+# Format definitions
 # ---------------------------------------------------------------------------
 
 P3_MD = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)"
@@ -560,7 +560,7 @@ def hdr10_meta(peak):
 
 
 FORMATS = {
-    # id: (说明, transfer, kind, hdr10 元数据, dv profile)
+    # id: (description, transfer, kind, hdr10 metadata, dv profile)
     "F0-SDR":        ("SDR BT.709 对照组", "sdr", "plain", None, None),
     "F1-HDR10":      ("HDR10, MDCV 4000 nits / MaxCLL 4000", "pq", "plain", hdr10_meta(4000), None),
     "F1-HDR10-m1000": ("HDR10, MDCV/MaxCLL 1000 (元数据变体)", "pq", "plain", hdr10_meta(1000), None),
@@ -571,7 +571,7 @@ FORMATS = {
     "F6-DV84":       ("Dolby Vision 8.4 (HLG 兼容)", "hlg", "dv", None, "8.4"),
 }
 
-# 哪些 格式 × 画面 组合要生成
+# Which format × pattern combinations to generate
 SUITE = {
     "F0-SDR": ["gray", "dark", "color", "avsync"],
     "F1-HDR10": ["gray", "dark", "color", "window", "shots", "avsync"],
@@ -593,7 +593,7 @@ EXPECT = {
 }
 
 # ---------------------------------------------------------------------------
-# 外部工具
+# External tools
 # ---------------------------------------------------------------------------
 
 def _find(tool):
@@ -651,7 +651,7 @@ def x265_params(fmt_id, quick):
         p += ["hdr10=1", "master-display=%sL(%d,%d)" % (P3_MD, meta["max_lum"] * 10000, int(meta["min_lum"] * 10000)),
               "max-cll=%d,%d" % (meta["maxcll"], meta["maxfall"])]
     if kind == "dv":
-        p += ["vbv-bufsize=60000", "vbv-maxrate=60000"]  # DV 8.x 码率约束 (level 5.1 high)
+        p += ["vbv-bufsize=60000", "vbv-maxrate=60000"]  # DV 8.x bit-rate constraints (level 5.1 high)
     return ":".join(p)
 
 
@@ -694,7 +694,7 @@ def write_beeps_wav(path, beeps, total_sec, rate=48000):
         s0 = int(round(t * rate))
         for k in range(blen):
             if s0 + k < n:
-                env = min(1.0, k / 48, (blen - k) / 48)  # 1ms 淡入淡出
+                env = min(1.0, k / 48, (blen - k) / 48)  # 1 ms fade in/out
                 buf[s0 + k] = int(12000 * env * math.sin(2 * math.pi * 1000 * k / rate))
     with wave.open(path, "wb") as wf:
         wf.setnchannels(2)
@@ -716,7 +716,7 @@ def dv_generate(shots_stats, fmt_id, tmp):
         "cm_version": "V40",
         "profile": profile,
         "level6": {"max_display_mastering_luminance": int(m["max_lum"]),
-                   "min_display_mastering_luminance": 50,  # 0.005 nits (0.0001 单位)
+                   "min_display_mastering_luminance": 50,  # 0.005 nits (in 0.0001 units)
                    "max_content_light_level": int(m["maxcll"]),
                    "max_frame_average_light_level": int(m["maxfall"])},
         "default_metadata_blocks": [{"Level9": {"length": 1, "source_primary_index": 0}}],
@@ -735,7 +735,7 @@ def dv_generate(shots_stats, fmt_id, tmp):
 
 
 def mkv_color_args(transfer, meta):
-    if transfer is None:  # 源文件未指定 (如 DV P5): 保持原样, 不替播放器"补"信息
+    if transfer is None:  # Unspecified in the source (e.g. DV P5): left as is; the player is not "helped" with extra information
         return []
     tc = {"sdr": 1, "hlg": 18, "pq": 16}[transfer]
     prim, mat = (1, 1) if transfer == "sdr" else (9, 9)
@@ -768,7 +768,7 @@ def mux(hevc, out_base, transfer, meta, is_dv, audio=None, fps=None):
 
 
 # ---------------------------------------------------------------------------
-# 探测
+# Probing
 # ---------------------------------------------------------------------------
 
 def probe(path):
@@ -795,7 +795,7 @@ def probe(path):
             info["mdcv"] = "max_lum=%s" % sd.get("max_luminance")
         elif "Content light" in t:
             info["clli"] = "maxcll=%s" % sd.get("max_content")
-    # 动态元数据只能在帧上看到
+    # Dynamic metadata can only be seen on frames
     fout = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#3",
                            "-show_frames", "-show_entries", "frame=side_data_list", "-of", "json", path],
                           capture_output=True, text=True).stdout
@@ -812,7 +812,7 @@ def probe(path):
 
 
 # ---------------------------------------------------------------------------
-# 子命令
+# Subcommands
 # ---------------------------------------------------------------------------
 
 def cmd_generate(a):
@@ -843,14 +843,14 @@ def cmd_generate(a):
                 sys.stdout.write("\r\033[K")
             dvcfg = None
             if kind == "dv":
-                # L1 统计用 PQ 版本画面计算 (8.4 的基础层是 HLG, 但 L1 仍在 PQ 域)
+                # L1 statistics are computed on the PQ version of the picture (8.4's base layer is HLG, but L1 stays in the PQ domain)
                 pctx = Ctx(w, h, Encoder("pq"), a.seconds)
                 pshots = PATTERNS[pat](pctx, tag="")
                 stats = []
                 for s in pshots:
                     if s["static"]:
                         l1 = s["render"](0).l1_stats()
-                    else:  # 动态画面: 取首帧 + 闪光帧的并集
+                    else:  # Dynamic pictures: union of the first frame and the flash frame
                         l1a, l1b = s["render"](1).l1_stats(), s["render"](0).l1_stats()
                         l1 = {"min_pq": min(l1a["min_pq"], l1b["min_pq"]),
                               "max_pq": max(l1a["max_pq"], l1b["max_pq"]), "avg_pq": l1a["avg_pq"]}
@@ -864,7 +864,7 @@ def cmd_generate(a):
                 wav = os.path.join(tmp, "a.wav")
                 beeps = [b for s in shots for b in s.get("beeps", [])]
                 write_beeps_wav(wav, beeps, frames / FPS)
-                # ALAC: 无编码器延迟 (AAC 有 1024 样本前置延迟, 转封装后会让蜂鸣晚约 21ms)
+                # ALAC: no encoder delay (AAC has a 1024-sample priming delay, which would make the beep about 21 ms late after remuxing)
                 audio = os.path.join(tmp, "a.m4a")
                 run([need("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-i", wav,
                      "-c:a", "alac", audio])
@@ -921,7 +921,7 @@ def cmd_import(a):
     src = probe(a.input)
     print("源文件: %s" % json.dumps(src, ensure_ascii=False))
     if src.get("codec") == "av1":
-        # AV1 没有 DV/RPU 处理需求, 直接用 ffmpeg 转封装 (保留色彩和 HDR 元数据)
+        # AV1 needs no DV/RPU handling: remuxed directly with ffmpeg (colour and HDR metadata kept)
         base = os.path.join(a.out, a.name)
         outs = []
         for ext in ("mkv", "mp4"):
@@ -940,7 +940,7 @@ def cmd_import(a):
         return
     if src.get("codec") != "hevc":
         sys.exit("目前只支持 HEVC 和 AV1 片源 (检测到 %s)" % src.get("codec"))
-    # 读取源的静态 HDR 元数据, 写进 MKV
+    # Read the source's static HDR metadata and write it into the MKV
     raw = subprocess.run([need("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_streams",
                           "-of", "json", a.input], capture_output=True, text=True).stdout
     st = json.loads(raw)["streams"][0]
