@@ -4,14 +4,14 @@
 
 # Luce
 
-**一个免费、开源的 macOS 播放器，HDR 和杜比视界都能正确播放，包括 MKV 里的。**
+**Luce Player 是一个免费、开源的 macOS 播放器，HDR 和杜比视界都能正确播放，包括 MKV 里的。**
 
 [![Release](https://img.shields.io/github/v/release/beyond009/luce-player?include_prereleases&style=flat-square&label=release)](https://github.com/beyond009/luce-player/releases)
 [![Downloads](https://img.shields.io/github/downloads/beyond009/luce-player/total?style=flat-square)](https://github.com/beyond009/luce-player/releases)
 [![Platform](https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon-black?style=flat-square&logo=apple)](#安装)
 [![License](https://img.shields.io/github/license/beyond009/luce-player?style=flat-square)](LICENSE)
 
-[**下载**](https://github.com/beyond009/luce-player/releases) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [播放器对比](docs/comparison.md) · [English](README.md)
+[**下载**](https://github.com/beyond009/luce-player/releases) · [官网](https://luce.d0d0d9.org/) · [格式支持](docs/formats.md) · [性能](docs/performance.md) · [播放器对比](docs/comparison.md) · [English](README.md)
 
 <img src="docs/assets/screenshot.png" width="760" alt="Luce 播放一段 4K 杜比视界 8.1 的海上日落视频，信息面板已打开">
 

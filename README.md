@@ -4,14 +4,14 @@
 
 # Luce
 
-**A free, open-source video player for macOS that gets HDR and Dolby Vision right, MKV included.**
+**Luce Player is a free, open-source video player for macOS that gets HDR and Dolby Vision right, MKV included.**
 
 [![Release](https://img.shields.io/github/v/release/beyond009/luce-player?include_prereleases&style=flat-square&label=release)](https://github.com/beyond009/luce-player/releases)
 [![Downloads](https://img.shields.io/github/downloads/beyond009/luce-player/total?style=flat-square)](https://github.com/beyond009/luce-player/releases)
 [![Platform](https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon-black?style=flat-square&logo=apple)](#install)
 [![License](https://img.shields.io/github/license/beyond009/luce-player?style=flat-square)](LICENSE)
 
-[**Download**](https://github.com/beyond009/luce-player/releases) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [Comparison](docs/comparison.md) · [中文说明](README.zh-CN.md)
+[**Download**](https://github.com/beyond009/luce-player/releases) · [Website](https://luce.d0d0d9.org/) · [Formats](docs/formats.md) · [Performance](docs/performance.md) · [Comparison](docs/comparison.md) · [中文说明](README.zh-CN.md)
 
 <img src="docs/assets/screenshot.png" width="760" alt="Luce playing a 4K Dolby Vision 8.1 clip of a sunset over the sea, with the info panel open">
 
