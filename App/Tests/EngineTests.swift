@@ -622,15 +622,14 @@ func makeISO(_ src: URL, _ volume: String, in dir: URL) -> URL? {
     p.waitUntilExit()
     return p.terminationStatus == 0 ? out : nil
 }
-func mountedImages() -> [String] {
-    ((try? FileManager.default.contentsOfDirectory(atPath: DiscImage.mountRoot.path)) ?? []).filter { !$0.hasPrefix(".") }
-}
 do {
     DiscImage.detachDelay = 0.3
     let fm = FileManager.default
     let dir = fm.temporaryDirectory.appendingPathComponent("LuceISOTest-\(getpid())", isDirectory: true)
     try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: dir) }
+    // Images of this test still attached, asked from hdiutil (CI machines detach more slowly: Spotlight, busy disks)
+    func mountedImages() -> [String] { DiscImage.attachedImages(under: dir).map { ($0 as NSString).lastPathComponent } }
     let before = mountedImages().count
     check(DiscImage.isImage(URL(fileURLWithPath: "/x/Film.ISO")) && !DiscImage.isImage(URL(fileURLWithPath: "/x/Film.mkv")),
           "ISO: recognised by extension, any case")
@@ -646,7 +645,7 @@ do {
                 _ = d2
             } catch { check(false, "ISO: Blu-ray image opens", "\(error)") }
             // Both demuxers are gone: unmounted shortly after
-            spin(8) { mountedImages().count == before }
+            spin(25) { mountedImages().count == before }
             check(mountedImages().count == before, "ISO: unmounted after the last demuxer closes", "\(mountedImages())")
         } else { check(false, "ISO: hdiutil makehybrid") }
     }
@@ -664,7 +663,7 @@ do {
         if case .failure(DemuxError.notVideoDisc) = r { check(true, "ISO: \(what) refused as not video") }
         else { check(false, "ISO: \(what) refused as not video", "\(r)") }
     }
-    spin(8) { mountedImages().count == before }
+    spin(25) { mountedImages().count == before }
     check(mountedImages().count == before, "ISO: refused images are unmounted too", "\(mountedImages())")
 
     // A damaged image: a plain error, nothing left mounted

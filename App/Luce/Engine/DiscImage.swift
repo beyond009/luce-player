@@ -140,11 +140,24 @@ enum DiscImage {
 
     private static func detach(_ point: URL, force: Bool) {
         var r = run(["detach", point.path] + (force ? ["-force"] : []))
-        // Busy for a moment (a file handle closing): try once more, then force
+        // Busy for a moment (a file handle closing, Spotlight looking at the new volume): wait, then force
         if r.status != 0, !force {
-            Thread.sleep(forTimeInterval: 2)
+            Thread.sleep(forTimeInterval: 1)
             r = run(["detach", point.path, "-force"])
         }
+        if r.status != 0 { print("[disc image] detach failed: \((r.err ?? "").trimmingCharacters(in: .whitespacesAndNewlines))") }
+        // hdiutil normally removes the folder it mounted on; an empty one left behind is cleared here
+        rmdir(point.path)   // removes only an empty folder: does nothing while the volume is still mounted
+    }
+
+    /// Images currently attached from under a folder (tests)
+    static func attachedImages(under dir: URL) -> [String] {
+        guard let out = run(["info", "-plist"]).out,
+              let plist = try? PropertyListSerialization.propertyList(from: out, format: nil) as? [String: Any],
+              let images = plist["images"] as? [[String: Any]] else { return [] }
+        let root = dir.resolvingSymlinksInPath().path
+        return images.compactMap { $0["image-path"] as? String }
+            .filter { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path.hasPrefix(root + "/") }
     }
 
     private struct Result { var status: Int32 = -1; var out: Data?; var err: String?; var cancelled = false }
