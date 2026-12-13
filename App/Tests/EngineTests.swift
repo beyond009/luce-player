@@ -511,6 +511,41 @@ if let u = file("formats/v_mov.mov") {
     } catch { check(false, "fallback: open", "\(error)") }
 }
 
+// MARK: Second subtitle: two subtitle streams at once
+
+if let d = open("formats/s_dual.mkv") {
+    let subs = d.subtitleTracks
+    check(subs.count == 2 && subs.allSatisfy { !$0.isBitmap }, "dual: two text subtitle tracks", "\(subs.map(\.label))")
+    if subs.count == 2 {
+        let (zh, en) = (subs[0].index, subs[1].index)
+        d.selectSubtitle(zh)
+        d.selectSecondSubtitle(en)
+        var seen = [Int32: [String]]()
+        while let p = d.readPacket() {
+            if case .subtitle(let ev) = p, let t = ev.text { seen[ev.stream, default: []].append(SubMark.plain(t)) }
+        }
+        check(seen[zh]?.count == 2 && seen[en] == ["First English line", "Second English line"], "dual: both streams decoded", "\(seen)")
+        // After a seek, the lines on screen at the target come back for both (pre-roll reads both streams)
+        d.seek(to: 1.5)
+        var back = Set<Int32>()
+        for _ in 0..<100 {
+            guard let p = d.readPacket() else { break }
+            if case .subtitle(let ev) = p, ev.text != nil, ev.start <= 1.5, ev.end > 1.5 { back.insert(ev.stream) }
+        }
+        check(back == [zh, en], "dual: after a seek both current lines are back", "\(back)")
+        d.selectSecondSubtitle(zh)
+        check(d.selection.subtitle2Index == nil, "dual: the main stream cannot also be the second")
+        d.selectSecondSubtitle(en)
+        d.selectSubtitle(en)
+        check(d.selection.subtitle2Index == nil && d.selection.subtitleIndex == en, "dual: making the second the main one clears the second")
+    }
+}
+if let d = open("pgs/supsample.mkv"), let t = d.subtitleTracks.first {
+    check(t.isBitmap, "PGS track is marked as bitmap")
+    d.selectSecondSubtitle(t.index)
+    check(d.selection.subtitle2Index == nil, "a bitmap subtitle is refused as the second subtitle")
+}
+
 // MARK: Scrub bar previews: newest request wins, results are cached
 
 if let u = file("formats/v_mov.mov") {

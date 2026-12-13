@@ -158,6 +158,7 @@ brew install --cask beyond009/tap/luce
 - **SRT、WebVTT、MP4 内嵌字幕**：支持斜体和粗体。
 - **图形字幕**：PGS（蓝光）、VobSub（DVD）。
 - **样式可调**：大小、颜色、阴影/描边/底框、位置。大小和位置对 PGS、VobSub 同样有效，播放中可用 <kbd>⌥</kbd> 快捷键调整。
+- **双字幕**：可以再选一条文字字幕（内嵌或外挂）显示在主字幕上方，大小、颜色、延迟单独设置，两条字幕不会重叠。
 - **不刺眼**：按 SDR 白色亮度绘制，叠在 HDR 画面上不会过亮。
 - **自动加载**外挂字幕，非 UTF-8 中文按 GB18030 读取；首选语言能区分简繁。
 
@@ -212,6 +213,7 @@ brew install --cask beyond009/tap/luce
 | <kbd>.</kbd> <kbd>,</kbd> | 逐帧前进 / 后退 |
 | <kbd>L</kbd> | A-B 循环：设 A 点 → 设 B 点 → 取消 |
 | <kbd>A</kbd> <kbd>S</kbd> | 切换音轨 / 字幕 |
+| <kbd>⇧</kbd><kbd>S</kbd> | 切换第二字幕 |
 | <kbd>F</kbd>、双击 | 全屏 |
 | <kbd>R</kbd> | 切换画面比例 |
 | <kbd>I</kbd> | 信息面板 |

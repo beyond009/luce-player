@@ -94,6 +94,7 @@ Command-line flags for scripted runs:
 | `--info` | Show the info panel and print it on exit |
 | `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2`. Input without a menu item has test actions: `testScrollUp`, `testScrollDown`, `testScrollRight`, `testPinch`, `testHoverPreview` |
 | `--sw` | Force software decoding |
+| `--audio N`, `--sub N`, `--sub2 N` | Pick the N-th audio track, subtitle track, or second subtitle (N-th entry of the subtitle menu, external files included); 0 turns it off |
 | `-screenshotFolder DIR` | Save screenshots there (any setting can be overridden this way), e.g. with `--do takeScreenshot@3` |
 | `-updateFeedURL URL` | Read releases from another URL (a local JSON file served over HTTP) instead of the GitHub API; `--do checkForUpdates@1` runs a manual check |
 | `--library-section movies\|shows\|all` | Open the library on that section |

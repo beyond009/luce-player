@@ -158,6 +158,7 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 - **SRT, WebVTT and MP4 text** with italic and bold.
 - **PGS and VobSub** bitmap subtitles.
 - **Adjustable styles:** size, colour, shadow/outline/box, position. Size and position also apply to PGS and VobSub, and can be changed during playback with <kbd>⌥</kbd> shortcuts.
+- **Second subtitle:** a second text subtitle (embedded or external) above the main one, with its own size, colour and delay. It never overlaps the main subtitle.
 - **Drawn at SDR white**, so they never glare over an HDR picture.
 - **Auto-loading** of external files, with GB18030 fallback and a Simplified/Traditional Chinese preference.
 
@@ -212,6 +213,7 @@ Open a file with <kbd>⌘</kbd><kbd>O</kbd>, by dragging it onto the window or D
 | <kbd>.</kbd> <kbd>,</kbd> | Step one frame forward / back |
 | <kbd>L</kbd> | A-B loop: set A, set B, cancel |
 | <kbd>A</kbd> <kbd>S</kbd> | Cycle audio track / subtitles |
+| <kbd>⇧</kbd><kbd>S</kbd> | Cycle the second subtitle |
 | <kbd>F</kbd>, double-click | Full screen |
 | <kbd>R</kbd> | Cycle aspect ratio |
 | <kbd>I</kbd> | Info panel |

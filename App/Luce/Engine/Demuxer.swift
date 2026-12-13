@@ -94,6 +94,8 @@ struct Track {
     var title: String
     var channels: Int
     var isDefault: Bool
+    /// Bitmap subtitle (PGS / VobSub / DVB): cannot be the second subtitle
+    var isBitmap = false
     var label: String {
         var s = codec
         if channels > 0 { s += " \(channels)ch" }
@@ -109,6 +111,8 @@ final class Demuxer {
     let streamIndex: Int32
     private(set) var audio: AudioDecoder?
     private(set) var subtitle: SubtitleDecoder?
+    /// Second subtitle (text subtitles only; shown above the main one). nil when off
+    private(set) var subtitle2: SubtitleDecoder?
     private(set) var audioTracks: [Track] = []
     private(set) var subtitleTracks: [Track] = []
     private(set) var chapters: [Chapter] = []
@@ -701,10 +705,13 @@ final class Demuxer {
             func tag(_ key: String) -> String {
                 av_dict_get(s.metadata, key, nil, 0).map { String(cString: $0.pointee.value) } ?? ""
             }
-            let t = Track(index: Int32(k), codec: String(cString: avcodec_get_name(p.codec_id)),
+            var t = Track(index: Int32(k), codec: String(cString: avcodec_get_name(p.codec_id)),
                           language: tag("language").isEmpty ? discLanguage(stream: s) : tag("language"), title: tag("title"),
                           channels: p.codec_type == AVMEDIA_TYPE_AUDIO ? Int(p.ch_layout.nb_channels) : 0,
                           isDefault: s.disposition & AV_DISPOSITION_DEFAULT != 0)
+            if p.codec_type == AVMEDIA_TYPE_SUBTITLE, let desc = avcodec_descriptor_get(p.codec_id) {
+                t.isBitmap = desc.pointee.props & AV_CODEC_PROP_BITMAP_SUB != 0
+            }
             if p.codec_type == AVMEDIA_TYPE_AUDIO { audioTracks.append(t) }
             if p.codec_type == AVMEDIA_TYPE_SUBTITLE { subtitleTracks.append(t) }
             if p.codec_type == AVMEDIA_TYPE_ATTACHMENT, let ex = p.extradata, p.extradata_size > 0 {
@@ -752,6 +759,18 @@ final class Demuxer {
             subtitle = SubtitleDecoder(stream: st, index: index,
                                        videoSize: CGSize(width: info.width, height: info.height))
         }
+        if subtitle2?.index == index { subtitle2 = nil }   // one stream cannot be both
+        updateDiscard()
+        publishSelection()
+    }
+
+    /// Switches the second subtitle track (-1 turns it off). Bitmap subtitles are refused: they carry their own position
+    func selectSecondSubtitle(_ index: Int32) {
+        subtitle2 = nil
+        if index >= 0, index != subtitle?.index, let st = fmt?.pointee.streams[Int(index)] {
+            let d = SubtitleDecoder(stream: st, index: index, videoSize: CGSize(width: info.width, height: info.height))
+            if d?.isBitmap == false { subtitle2 = d }
+        }
         updateDiscard()
         publishSelection()
     }
@@ -768,6 +787,7 @@ final class Demuxer {
         var subtitleIsASS = false
         var subtitleIsBitmap = false
         var subtitleHeader = Data()
+        var subtitle2Index: Int32?
     }
     private let selectionLock = NSLock()
     private var _selection = TrackSelection()
@@ -779,7 +799,7 @@ final class Demuxer {
         let s = TrackSelection(audioIndex: audio?.index, audioLabel: audio?.label, audioPassthrough: audio?.passthrough ?? false,
                                subtitleIndex: subtitle?.index,
                                subtitleIsASS: subtitle?.isASS ?? false, subtitleIsBitmap: subtitle?.isBitmap ?? false,
-                               subtitleHeader: subtitle?.header ?? Data())
+                               subtitleHeader: subtitle?.header ?? Data(), subtitle2Index: subtitle2?.index)
         selectionLock.lock(); _selection = s; selectionLock.unlock()
     }
 
@@ -788,6 +808,7 @@ final class Demuxer {
         guard let ctx = fmt else { return }
         for k in 0..<Int(ctx.pointee.nb_streams) {
             let keep = Int32(k) == streamIndex || Int32(k) == audio?.index || Int32(k) == subtitle?.index
+                || Int32(k) == subtitle2?.index
             ctx.pointee.streams[k]!.pointee.discard = keep ? AVDISCARD_DEFAULT : AVDISCARD_ALL
         }
     }
@@ -812,6 +833,7 @@ final class Demuxer {
         }
         audio?.flush()
         subtitle?.flush()
+        subtitle2?.flush()
         swDecoder?.flush()
         pendingVideo.removeAll()
         swDrained = false
@@ -897,7 +919,8 @@ final class Demuxer {
     /// A second file handle reads only the subtitle track, from 10 seconds before the target up to it, to recover them.
     private func prerollSubtitles(at t: Double, lookback: Double = 10) -> [SubEvent] {
         // Not for network sources: it would need a second connection and all the data of the 10 seconds before the target, which costs too much
-        guard let sd = subtitle, !isNetwork else { return [] }
+        let decoders = [subtitle, subtitle2].compactMap { $0 }
+        guard !decoders.isEmpty, !isNetwork else { return [] }
         var c: UnsafeMutablePointer<AVFormatContext>?
         var o: OpaquePointer?
         defer { av_dict_free(&o) }
@@ -905,20 +928,28 @@ final class Demuxer {
         guard avformat_open_input(&c, path, inputFormat.flatMap { av_find_input_format($0) }, &o) == 0, let c else { return [] }
         defer { var cc: UnsafeMutablePointer<AVFormatContext>? = c; avformat_close_input(&cc) }
         for k in 0..<Int(c.pointee.nb_streams) {
-            c.pointee.streams[k]!.pointee.discard = Int32(k) == sd.index ? AVDISCARD_DEFAULT : AVDISCARD_ALL
+            c.pointee.streams[k]!.pointee.discard = decoders.contains { $0.index == Int32(k) } ? AVDISCARD_DEFAULT : AVDISCARD_ALL
         }
         av_seek_frame(c, -1, Int64(max(0, t - lookback) * Double(AV_TIME_BASE)), AVSEEK_FLAG_BACKWARD)
         let p = av_packet_alloc()
         defer { var pp = p; av_packet_free(&pp) }
-        let tb = c.pointee.streams[Int(sd.index)]!.pointee.time_base
         var events: [SubEvent] = []
-        while av_read_frame(c, p) >= 0 {
+        var done = Set<Int32>()   // streams that have passed t (packets are interleaved, so read until all have)
+        while done.count < decoders.count, av_read_frame(c, p) >= 0 {
             defer { av_packet_unref(p) }
-            guard p!.pointee.stream_index == sd.index else { continue }
-            if p!.pointee.pts != AV_NOPTS && Double(p!.pointee.pts) * av_q2d(tb) > t { break }
+            guard let sd = decoders.first(where: { $0.index == p!.pointee.stream_index }) else { continue }
+            let tb = c.pointee.streams[Int(sd.index)]!.pointee.time_base
+            let pts = p!.pointee.pts != AV_NOPTS ? Double(p!.pointee.pts) * av_q2d(tb) : nil
+            if let pts, pts > t {
+                done.insert(sd.index)
+                // A stream with no event after t would otherwise keep the read going to the end of the file
+                if pts > t + 20 { break }
+                continue
+            }
+            if done.contains(sd.index) { continue }
             if let ev = sd.decode(p!) { events.append(ev) }
         }
-        sd.flush()
+        for sd in decoders { sd.flush() }
         return events
     }
 
@@ -956,6 +987,10 @@ final class Demuxer {
                 continue
             }
             if let sd = subtitle, pkt.pointee.stream_index == sd.index {
+                if let ev = sd.decode(pkt) { return .subtitle(ev) }
+                continue
+            }
+            if let sd = subtitle2, pkt.pointee.stream_index == sd.index {
                 if let ev = sd.decode(pkt) { return .subtitle(ev) }
                 continue
             }

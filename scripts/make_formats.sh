@@ -112,5 +112,16 @@ mk s_srt.mkv       $V -i tmp.srt $VC -c:s srt
 mk s_webvtt.mkv    $V -i tmp.srt $VC -c:s webvtt
 mk s_movtext.mp4   $V -i tmp.srt $VC -c:s mov_text
 mk s_srt_in_ts.ts  $V -i tmp.srt $VC -c:s dvbsub 2>/dev/null; true
-rm -f tmp.srt
+# two subtitle tracks (main + second subtitle): Chinese, then English with different timing
+cat > tmp_en.srt <<'EOF2'
+1
+00:00:00,800 --> 00:00:02,500
+First English line
+
+2
+00:00:02,500 --> 00:00:03,900
+Second English line
+EOF2
+mk s_dual.mkv      $V -i tmp.srt -i tmp_en.srt -map 0:v -map 1 -map 2 $VC -c:s srt -metadata:s:s:0 language=chi -metadata:s:s:1 language=eng
+rm -f tmp.srt tmp_en.srt
 ls -la | awk '{print $5, $9}' | tail -n +2

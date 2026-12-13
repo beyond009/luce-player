@@ -773,6 +773,12 @@ final class PlaybackEngine {
         seek(to: t)
     }
 
+    func selectSecondSubtitle(_ index: Int32) {
+        let t = currentTime
+        command { $0.selectSecondSubtitle(index) }
+        seek(to: t)
+    }
+
     func seek(to target: Double) {
         guard canSeek else { return }
         let t = min(max(0, target), max(0, duration - 0.5))

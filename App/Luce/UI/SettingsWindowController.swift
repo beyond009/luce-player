@@ -120,6 +120,26 @@ class SettingsPage: NSViewController {
                                                     set: SubtitleStyle.setRaise, reset: { SubtitleStyle.setRaise(SubtitleStyle.defaultRaise) }))
     }
 
+    /// Second subtitle style: size, colour, look and placement (above the main subtitle or at the top)
+    func secondSubtitleStyleRows() {
+        let st = SubtitleStyle.second
+        let d = UserDefaults.standard
+        row(String(localized: "字幕大小"), SliderRow(range: SubtitleStyle.scaleRange,
+                                                    get: { SubtitleStyle.second.scale }, text: { SubtitleStyle.second.scaleText },
+                                                    set: SubtitleStyle.setScale2, reset: { SubtitleStyle.setScale2(SubtitleStyle.defaultScale2) }))
+        row(String(localized: "字幕颜色"), popup(SubtitleStyle.colors.map { ($0.title, $0.id) }, current: st.color) { v in
+            d.set(v ?? SubtitleStyle.defaultColor2, forKey: SubtitleStyle.color2Key)
+        })
+        row(String(localized: "字幕效果"), popup(SubtitleStyle.Look.allCases.map { (SubtitleStyle.lookTitle($0), $0.rawValue) },
+                                              current: st.look.rawValue) { v in
+            d.set(v ?? "shadow", forKey: SubtitleStyle.look2Key)
+        })
+        row(String(localized: "字幕位置"), popup(SubtitleStyle.SecondPlacement.allCases.map { (SubtitleStyle.placementTitle($0), $0.rawValue) },
+                                              current: SubtitleStyle.secondPlacement.rawValue) { v in
+            d.set(v ?? "above", forKey: SubtitleStyle.placement2Key)
+        })
+    }
+
     /// Hardware decoding: off sends every video to FFmpeg; the playing video reopens at the current position
     func hardwareDecodeCheckbox() -> NSButton {
         checkbox(String(localized: "使用硬件解码"), "hardwareDecode") {
@@ -340,6 +360,13 @@ private final class AudioSubtitleSettings: SettingsPage {
 
         subtitleStyleRows()
         note(String(localized: "播放时也可以用 ⌥= ⌥- 调大小、⌥↑ ⌥↓ 调位置、⌥0 恢复。位置调到负数时字幕放到画面下方的黑边里。ASS 特效字幕只调整大小和位置 (颜色和字体按字幕文件自己的样式); 蓝光 PGS 等图形字幕也会跟着缩放和移动。"))
+        spacer()
+
+        let header = NSTextField(labelWithString: String(localized: "第二字幕"))
+        header.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        grid.addRow(with: [NSGridCell.emptyContentView, header])
+        secondSubtitleStyleRows()
+        note(String(localized: "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 每个文件单独选, 默认关闭。它总是按纯文字显示, 只支持文字字幕。"))
         spacer()
 
         row(String(localized: "声音输出"), outputDevicePopup())

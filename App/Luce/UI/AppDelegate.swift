@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var seekTest: (at: Double, to: Double)?
     private var pickAudio: Int?
     private var pickSub: Int?
+    private var pickSub2: Int?
     private var showInfo = false
     private var actions: [(name: String, at: Double)] = []
     private var testOptionsApplied = false
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "--sw": forceSoftwareDecode = true
             case "--audio": pickAudio = Int(args.removeFirst())
             case "--sub": pickSub = Int(args.removeFirst())
+            case "--sub2": pickSub2 = Int(args.removeFirst())   // second subtitle: n-th entry of the subtitle menu, 0 = off
             case "--info": showInfo = true
             case "--library": showLibraryAtLaunch = true
             case "--library-add":   // Testing: add a folder to the library and scan it
@@ -211,6 +213,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if let n = pickSub, n >= 0 {
                 player.engine?.selectSubtitle(n > 0 && n <= d.subtitleTracks.count ? d.subtitleTracks[n - 1].index : -1)
+            }
+            if let n = pickSub2 {   // after the main choice has reached the reading thread
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.player.selectSecondSubtitle(menuPosition: n) }
             }
         }
         if let s = seekTest {
@@ -404,6 +409,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         av.addItem(.separator())
         av.addItem(dynamicSubmenu(String(localized: "字幕"), id: "subtitles"))
         av.addItem(playerItem(String(localized: "切换字幕"), #selector(PlayerWindowController.cycleSubtitle(_:)), "s", []))
+        av.addItem(dynamicSubmenu(String(localized: "第二字幕"), id: "subtitles2"))
+        av.addItem(playerItem(String(localized: "切换第二字幕"), #selector(PlayerWindowController.cycleSecondSubtitle(_:)), "s", [.shift]))
         av.addItem(playerItem(String(localized: "加载字幕文件…"), #selector(PlayerWindowController.loadSubtitleFile(_:)), "", []))
         av.addItem(playerItem(String(localized: "字幕延迟 +0.1 秒"), #selector(PlayerWindowController.subDelayUp(_:)), "x", []))
         av.addItem(playerItem(String(localized: "字幕延迟 −0.1 秒"), #selector(PlayerWindowController.subDelayDown(_:)), "z", []))
@@ -503,6 +510,9 @@ extension AppDelegate: NSMenuDelegate {
         switch menu.identifier?.rawValue {
         case "audio": src = p.makeAudioMenu()
         case "subtitles": src = p.makeSubtitleMenu()
+        case "subtitles2":
+            src = p.makeSecondSubtitleMenu()
+            menu.autoenablesItems = false   // greyed-out entries (the main subtitle, bitmap subtitles) stay greyed out
         case "chapters": src = p.makeChapterMenu()
         case "aspect": src = p.extras.makeAspectMenu()
         case "output": src = p.extras.makeDeviceMenu()

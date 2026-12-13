@@ -91,6 +91,7 @@ private final class QuickSettingsContent: NSViewController {
         default: p = QuickVideoPage(o)
         }
         p.topMargin = 14; p.sideMargin = 20; p.minWidth = 0
+        (p as? QuickPage)?.rebuild = { [weak self] in self?.showPage() }
         addChild(p)
         p.view.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(p.view)
@@ -113,6 +114,8 @@ private final class QuickSettingsContent: NSViewController {
 @MainActor
 private class QuickPage: SettingsPage {
     weak var owner: PlayerWindowController?
+    /// Builds the page again in place (set by the panel)
+    var rebuild: (() -> Void)?
     init(_ owner: PlayerWindowController) {
         self.owner = owner
         super.init(nibName: nil, bundle: nil)
@@ -124,6 +127,9 @@ private class QuickPage: SettingsPage {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
         p.menu = menu
         if let on = menu.items.first(where: { $0.state == .on }) { p.select(on) }
+        // Long track names would widen the whole panel; the button truncates its title, the menu still shows it in full
+        p.widthAnchor.constraint(lessThanOrEqualToConstant: 280).isActive = true
+        (p.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingTail
         return p
     }
 }
@@ -155,15 +161,53 @@ private final class QuickAudioPage: QuickPage {
     }
 }
 
+/// With only one subtitle in the file the page is the plain one. With two or more, a small "Main | Second" switch
+/// on top shows two pages of the same shape, so each subtitle's track, delay and style sit together and never mix.
 private final class QuickSubtitlePage: QuickPage {
+    static let slotKey = "quickSubtitleSlot"   // 0 main, 1 second
+
     override func build() {
         guard let o = owner else { return }
-        row(String(localized: "字幕"), trackPopup(o.makeSubtitleMenu()))
+        // Choosing a track can change this page (style rows for the second subtitle, greyed-out entries): rebuild it
+        // (shortly after: an embedded track switch reaches the reading thread first, then the track list shows it)
+        o.onSubtitleChoiceChanged = { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.rebuild?() }
+        }
+        guard o.canUseSecondSubtitle else { mainRows(o, withSecondMenu: false); return }
+        let slot = UserDefaults.standard.integer(forKey: Self.slotKey) == 1 ? 1 : 0
+        let seg = NSSegmentedControl(labels: [String(localized: "主字幕"), String(localized: "第二字幕")],
+                                     trackingMode: .selectOne, target: self, action: #selector(slotChanged(_:)))
+        seg.controlSize = .small
+        seg.selectedSegment = slot
+        row("", seg)
+        if slot == 0 { mainRows(o, withSecondMenu: false) } else { secondRows(o) }
+    }
+
+    private func mainRows(_ o: PlayerWindowController, withSecondMenu: Bool) {
+        row(String(localized: "字幕"), trackPopup(o.makeSubtitleMenu(includeSecond: withSecondMenu)))
         row(String(localized: "字幕延迟"), DelayRow(step: 0.1, digits: 1,
                                                    get: { [weak o] in o?.subDelay ?? 0 },
                                                    change: { [weak o] d in o?.changeSubDelay(d) }))
         spacer()
         subtitleStyleRows()
+    }
+
+    private func secondRows(_ o: PlayerWindowController) {
+        row(String(localized: "字幕"), trackPopup(o.makeSecondSubtitleMenu()))
+        guard o.hasSecondSubtitle else {
+            note(String(localized: "第二字幕显示在主字幕上方，有自己的延迟、大小和颜色。只支持文字字幕。"))
+            return
+        }
+        row(String(localized: "字幕延迟"), DelayRow(step: 0.1, digits: 1,
+                                                   get: { [weak o] in o?.subDelay2 ?? 0 },
+                                                   change: { [weak o] d in o?.changeSubDelay2(d) }))
+        spacer()
+        secondSubtitleStyleRows()
+    }
+
+    @objc private func slotChanged(_ seg: NSSegmentedControl) {
+        UserDefaults.standard.set(seg.selectedSegment, forKey: Self.slotKey)
+        rebuild?()
     }
 }
 

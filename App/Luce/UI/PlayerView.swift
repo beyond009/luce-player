@@ -61,7 +61,7 @@ final class PlayerView: NSView {
     /// Counter-clockwise rotation for display (0 / ±90 / 180)
     var rotation = 0 { didSet { needsLayout = true } }
     var aspectMode: AspectMode = .auto {
-        didSet { needsLayout = true; layoutSubtreeIfNeeded(); showSubtitles(lastSubs) }
+        didSet { needsLayout = true; layoutSubtreeIfNeeded(); showSubtitles(lastSubs, second: lastSecond, primaryOn: lastPrimaryOn) }
     }
 
     let infoLabel = NSTextField(labelWithString: "")
@@ -117,6 +117,8 @@ final class PlayerView: NSView {
     private var tracking: NSTrackingArea?
     private var toastTimer: Timer?
     private var lastSubs: [SubEvent] = []
+    private var lastSecond: [SubEvent] = []
+    private var lastPrimaryOn = true
 
     var hasMedia = false {
         didSet {
@@ -574,7 +576,7 @@ final class PlayerView: NSView {
     private func setControlsVisible(_ v: Bool, animated: Bool) {
         guard v != controlsVisible else { return }
         controlsVisible = v
-        defer { showSubtitles(lastSubs) }   // Subtitles move up and down with the controls
+        defer { showSubtitles(lastSubs, second: lastSecond, primaryOn: lastPrimaryOn) }   // Subtitles move up and down with the controls
         let titlebar = window?.standardWindowButton(.closeButton)?.superview
         if v {
             bar.isHidden = false
@@ -599,7 +601,7 @@ final class PlayerView: NSView {
                 self.titleLabel.isHidden = true
                 self.hoverBubble.isHidden = true
                 self.hoverPreview.isHidden = true
-                self.showSubtitles(self.lastSubs)
+                self.showSubtitles(self.lastSubs, second: self.lastSecond, primaryOn: self.lastPrimaryOn)
                 if self.window?.styleMask.contains(.fullScreen) == true { NSCursor.setHiddenUntilMouseMoves(true) }
             })
         }
@@ -678,27 +680,33 @@ final class PlayerView: NSView {
         CATransaction.commit()
     }
 
-    func showSubtitles(_ events: [SubEvent]) {
+    /// events: the main subtitle (text, ASS or bitmap). second: the second subtitle's text events, drawn above the main
+    /// one (or at the top). primaryOn: a main subtitle track is selected; when it is off the second takes its place
+    func showSubtitles(_ events: [SubEvent], second: [SubEvent] = [], primaryOn: Bool = true) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         lastSubs = events
+        lastSecond = second
+        lastPrimaryOn = primaryOn
         subLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        subLayer.isHidden = events.isEmpty   // No empty layer when there are no subtitles
+        subLayer.isHidden = events.isEmpty && second.isEmpty   // No empty layer when there are no subtitles
         let barTop: CGFloat? = controlsVisible && !bar.isHidden ? bar.frame.maxY : nil
-        Self.layoutSubtitles(events, into: subLayer, bounds: bounds, picture: pictureRect, visible: videoRect,
-                             scale: window?.backingScaleFactor ?? 2, barTop: barTop)
+        let topLimit: CGFloat? = controlsVisible ? bounds.maxY - 44 : nil   // below the title while it shows
+        Self.layoutSubtitles(events, second: second, primaryOn: primaryOn, into: subLayer, bounds: bounds, picture: pictureRect,
+                             visible: videoRect, scale: window?.backingScaleFactor ?? 2, barTop: barTop, topLimit: topLimit)
         CATransaction.commit()
     }
 
     /// Subtitles drawn over a picture of the given size (screenshots), laid out as on screen with the picture filling the view
-    static func subtitleOverlay(_ events: [SubEvent], size: CGSize) -> CGImage? {
-        guard !events.isEmpty, size.width >= 1, size.height >= 1 else { return nil }
+    static func subtitleOverlay(_ events: [SubEvent], second: [SubEvent] = [], primaryOn: Bool = true, size: CGSize) -> CGImage? {
+        guard !events.isEmpty || !second.isEmpty, size.width >= 1, size.height >= 1 else { return nil }
         let rect = CGRect(origin: .zero, size: size)
         let root = CALayer()
         root.frame = rect
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layoutSubtitles(events, into: root, bounds: rect, picture: rect, visible: rect, scale: 1, barTop: nil)
+        layoutSubtitles(events, second: second, primaryOn: primaryOn, into: root, bounds: rect, picture: rect, visible: rect,
+                        scale: 1, barTop: nil, topLimit: nil)
         CATransaction.commit()
         guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -708,10 +716,22 @@ final class PlayerView: NSView {
     }
 
     /// Lays out subtitle layers. bounds: the view; picture: where the whole picture goes; visible: its visible part;
-    /// barTop: top of the control bar when it is showing (text subtitles move above it)
-    private static func layoutSubtitles(_ events: [SubEvent], into subLayer: CALayer, bounds: CGRect, picture pictureRect: CGRect,
-                                        visible vr: CGRect, scale: CGFloat, barTop: CGFloat?) {
+    /// barTop: top of the control bar when it is showing (text subtitles move above it); topLimit: lowest edge of the
+    /// title area when it is showing (a second subtitle at the top stays below it)
+    private static func layoutSubtitles(_ events: [SubEvent], second: [SubEvent], primaryOn: Bool, into subLayer: CALayer,
+                                        bounds: CGRect, picture pictureRect: CGRect, visible vr: CGRect, scale: CGFloat,
+                                        barTop: CGFloat?, topLimit: CGFloat?) {
         let st = SubtitleStyle.current
+        // Top of the main subtitle's lower block (text lines, and bitmap / ASS images in the lower half): the second
+        // subtitle goes above it
+        var primaryTop: CGFloat?
+        func noteLower(_ f: CGRect) { if f.midY < vr.midY { primaryTop = max(primaryTop ?? f.maxY, f.maxY) } }
+        // Where a main text line starts: the position setting, kept above the control bar and inside the window
+        func baseY(_ h: CGFloat) -> CGFloat {
+            var y = vr.minY + vr.height * st.raise / 100
+            if let barTop { y = max(y, barTop + 8) }
+            return min(max(y, bounds.minY + 4), vr.maxY - h)   // negative positions go into the bar below the picture, not off screen
+        }
         for ev in events {
             // Bitmap subtitles: canvas coordinates (origin top left) -> video area (origin bottom left)
             // The ASS canvas is the visible area; PGS etc. are placed on the full picture (not distorted when cropping to fill; the excess is cropped with the picture)
@@ -737,64 +757,102 @@ final class PlayerView: NSView {
                 }
                 l.frame = f
                 subLayer.addSublayer(l)
+                noteLower(f)
             }
             // Text subtitles: bottom centre, size scales with video height; size, colour, effects and position are in SubtitleStyle (changed in settings)
             if let text = ev.text {
-                let size = max(14, vr.height * 0.045 * st.scale)
-                let style = NSMutableParagraphStyle()
-                style.alignment = .center
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: size, weight: .medium),
-                    .foregroundColor: st.nsColor,
-                    .paragraphStyle: style,
-                ]
-                let attr = Self.styledSubtitle(text, size: size, attrs: attrs)
-                let maxW = vr.width * 0.9
-                let br = attr.boundingRect(with: CGSize(width: maxW, height: .greatestFiniteMagnitude),
-                                           options: [.usesLineFragmentOrigin, .usesFontLeading])
-                let h = ceil(br.height) + 4
-                let t = CATextLayer()
-                t.string = attr
-                t.isWrapped = true
-                t.alignmentMode = .center
-                t.contentsScale = scale
-                if st.look != .box {
-                    t.shadowColor = NSColor.black.cgColor
-                    t.shadowOpacity = 1
-                    t.shadowRadius = st.look == .outline ? max(1, size * 0.03) : max(1.5, size * 0.06)
-                    t.shadowOffset = .zero
-                }
-                // Subtitles move up while the controls are shown, so they are not covered
-                var y = vr.minY + vr.height * st.raise / 100
-                if let barTop { y = max(y, barTop + 8) }
-                y = min(max(y, bounds.minY + 4), vr.maxY - h)   // negative positions go into the bar below the picture, not off screen
-                t.frame = CGRect(x: vr.midX - maxW / 2, y: y, width: maxW, height: h)
-                if st.look == .outline {
-                    // Outline: the lower layer draws only a thick black edge and normal text goes on top (stroking the text directly shows breaks where Chinese strokes overlap)
-                    var o = attrs
-                    o[.foregroundColor] = NSColor.clear
-                    o[.strokeColor] = NSColor.black
-                    o[.strokeWidth] = 14.0   // Positive = stroke only, as a percentage of the font size; half of it shows outside the glyph
-                    let ol = CATextLayer()
-                    ol.string = Self.styledSubtitle(text, size: size, attrs: o)
-                    ol.isWrapped = true
-                    ol.alignmentMode = .center
-                    ol.contentsScale = scale
-                    ol.frame = t.frame
-                    subLayer.addSublayer(ol)
-                }
-                if st.look == .box {   // The background box covers only the text (for several lines, the widest one)
-                    let padX = size * 0.4, padY = size * 0.15
-                    let box = CALayer()
-                    box.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
-                    box.cornerRadius = size * 0.2
-                    let w = min(maxW, ceil(br.width)) + padX * 2
-                    box.frame = CGRect(x: vr.midX - w / 2, y: y - padY, width: w, height: h + padY * 2 - 4)
-                    subLayer.addSublayer(box)
-                }
-                subLayer.addSublayer(t)
+                let f = addText(text, style: st, visible: vr, scale: scale, into: subLayer, place: baseY)
+                noteLower(f)
             }
         }
+
+        // Second subtitle: one block of plain text, above the main block or at the top of the picture
+        let lines = second.compactMap(\.text).filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return }
+        let st2 = SubtitleStyle.second
+        let gap = max(4, vr.height * 0.012)
+        addText(lines.joined(separator: "\n"), style: st2, visible: vr, scale: scale, into: subLayer) { h in
+            if SubtitleStyle.secondPlacement == .top {
+                var top = vr.maxY - vr.height * 0.04
+                if let topLimit { top = min(top, topLimit) }
+                return max(top - h, bounds.minY + 4)
+            }
+            guard primaryOn else { return baseY(h) }
+            // Above the main subtitle as it is now, and never lower than above a one-line main subtitle, so the second
+            // one does not jump down whenever the main one is briefly empty
+            let oneLine = baseY(lineHeight(style: st, visible: vr)) + lineHeight(style: st, visible: vr)
+            let y = max(primaryTop ?? oneLine, oneLine) + gap
+            return min(y, vr.maxY - h)
+        }
+    }
+
+    /// Font size of text subtitles for a style: 4.5 % of the visible picture height at 100 %
+    private static func fontSize(_ st: SubtitleStyle, _ vr: CGRect) -> CGFloat { max(14, vr.height * 0.045 * st.scale) }
+
+    /// Height of one line of text subtitle, as addText lays it out
+    private static func lineHeight(style st: SubtitleStyle, visible vr: CGRect) -> CGFloat {
+        let size = fontSize(st, vr)
+        let r = NSAttributedString(string: "Ag", attributes: [.font: NSFont.systemFont(ofSize: size, weight: .medium)])
+            .boundingRect(with: CGSize(width: 10_000, height: 10_000), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return ceil(r.height) + 4
+    }
+
+    /// Draws one text subtitle block, centred, with the style's size, colour and look. place: the text block's
+    /// height -> its bottom edge. Returns the block's frame.
+    @discardableResult
+    private static func addText(_ text: String, style st: SubtitleStyle, visible vr: CGRect, scale: CGFloat, into subLayer: CALayer,
+                                place: (CGFloat) -> CGFloat) -> CGRect {
+        let size = fontSize(st, vr)
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: size, weight: .medium),
+            .foregroundColor: st.nsColor,
+            .paragraphStyle: style,
+        ]
+        let attr = Self.styledSubtitle(text, size: size, attrs: attrs)
+        let maxW = vr.width * 0.9
+        let br = attr.boundingRect(with: CGSize(width: maxW, height: .greatestFiniteMagnitude),
+                                   options: [.usesLineFragmentOrigin, .usesFontLeading])
+        let h = ceil(br.height) + 4
+        let t = CATextLayer()
+        t.string = attr
+        t.isWrapped = true
+        t.alignmentMode = .center
+        t.contentsScale = scale
+        if st.look != .box {
+            t.shadowColor = NSColor.black.cgColor
+            t.shadowOpacity = 1
+            t.shadowRadius = st.look == .outline ? max(1, size * 0.03) : max(1.5, size * 0.06)
+            t.shadowOffset = .zero
+        }
+        let y = place(h)
+        t.frame = CGRect(x: vr.midX - maxW / 2, y: y, width: maxW, height: h)
+        if st.look == .outline {
+            // Outline: the lower layer draws only a thick black edge and normal text goes on top (stroking the text directly shows breaks where Chinese strokes overlap)
+            var o = attrs
+            o[.foregroundColor] = NSColor.clear
+            o[.strokeColor] = NSColor.black
+            o[.strokeWidth] = 14.0   // Positive = stroke only, as a percentage of the font size; half of it shows outside the glyph
+            let ol = CATextLayer()
+            ol.string = Self.styledSubtitle(text, size: size, attrs: o)
+            ol.isWrapped = true
+            ol.alignmentMode = .center
+            ol.contentsScale = scale
+            ol.frame = t.frame
+            subLayer.addSublayer(ol)
+        }
+        if st.look == .box {   // The background box covers only the text (for several lines, the widest one)
+            let padX = size * 0.4, padY = size * 0.15
+            let box = CALayer()
+            box.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
+            box.cornerRadius = size * 0.2
+            let w = min(maxW, ceil(br.width)) + padX * 2
+            box.frame = CGRect(x: vr.midX - w / 2, y: y - padY, width: w, height: h + padY * 2 - 4)
+            subLayer.addSublayer(box)
+        }
+        subLayer.addSublayer(t)
+        return t.frame
     }
 
     /// Subtitle text with SubMark markers -> attributed string: italic runs use a slanted font matrix (Chinese fonts have no italic glyphs; this slants both Chinese and Latin), bold runs a heavier weight

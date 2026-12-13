@@ -2,6 +2,8 @@
 // - Text subtitles (SRT / WebVTT / mov_text…): everything
 // - ASS: size and position only (colours, outline and fonts are the subtitle author's design); position only upwards
 // - Bitmap subtitles (PGS / VobSub): size and position
+// The second subtitle has its own size, colour and look (keys with the "subtitle2" prefix). It is always drawn as plain
+// text and placed by SubtitleStyle.SecondPlacement instead of a position slider, so the two can never overlap.
 
 import AppKit
 
@@ -43,6 +45,38 @@ struct SubtitleStyle: Equatable {
                              color: d.string(forKey: colorKey) ?? "white",
                              look: Look(rawValue: d.string(forKey: lookKey) ?? "") ?? .shadow,
                              raise: min(max(r, raiseRange.lowerBound), raiseRange.upperBound))
+    }
+
+    // MARK: Second subtitle
+
+    /// Where the second subtitle goes: right above the main subtitle (moving with it), or at the top of the picture
+    enum SecondPlacement: String, CaseIterable { case above, top }
+
+    static let scale2Key = "subtitle2Scale", color2Key = "subtitle2Color", look2Key = "subtitle2Look", placement2Key = "subtitle2Placement"
+    /// Smaller and light grey by default, so the main subtitle stays the one the eye goes to
+    static let defaultScale2 = 0.8, defaultColor2 = "gray"
+
+    /// The second subtitle's style. `raise` is not used for it (see SecondPlacement)
+    static var second: SubtitleStyle {
+        let d = UserDefaults.standard
+        let s = d.double(forKey: scale2Key)
+        return SubtitleStyle(scale: s > 0 ? min(max(s, scaleRange.lowerBound), scaleRange.upperBound) : defaultScale2,
+                             color: d.string(forKey: color2Key) ?? defaultColor2,
+                             look: Look(rawValue: d.string(forKey: look2Key) ?? "") ?? .shadow,
+                             raise: defaultRaise)
+    }
+    static var secondPlacement: SecondPlacement {
+        SecondPlacement(rawValue: UserDefaults.standard.string(forKey: placement2Key) ?? "") ?? .above
+    }
+    static func placementTitle(_ p: SecondPlacement) -> String {
+        switch p {
+        case .above: return String(localized: "主字幕上方")
+        case .top: return String(localized: "画面顶部")
+        }
+    }
+    static func setScale2(_ v: Double) {
+        let q = (v / scaleStep).rounded() * scaleStep
+        UserDefaults.standard.set(min(max(q, scaleRange.lowerBound), scaleRange.upperBound), forKey: scale2Key)
     }
 
     // MARK: Adjusting (keyboard / menu / settings sliders all write UserDefaults; the player redraws on change)

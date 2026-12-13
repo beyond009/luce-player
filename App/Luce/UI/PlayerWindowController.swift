@@ -26,6 +26,17 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var activeExternal: Int?
     private static let externalTag = 100_000
 
+    // Second subtitle: a text subtitle shown above the main one, with its own style and delay. Chosen per file, off at open
+    private enum SecondSource: Equatable { case stream(Int32), external(Int) }
+    private var second: SecondSource?
+    private(set) var subDelay2: Double = 0
+    private var subStyle2 = SubtitleStyle.second
+    private var placement2 = SubtitleStyle.secondPlacement
+    private var shownSecondKey = ""
+    private var shownAss: [SubEvent] = []   // the last ASS image, redrawn when only the second subtitle changes
+    /// Called after the main or second subtitle choice changes (the quick settings page rebuilds itself)
+    var onSubtitleChoiceChanged: (() -> Void)?
+
     // Settings kept across files
     private var volume: Float = 1
     private var scrubPreview: ScrubPreview?
@@ -86,9 +97,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let st = SubtitleStyle.current
-                guard st != self.subStyle else { return }
+                let st = SubtitleStyle.current, st2 = SubtitleStyle.second, p2 = SubtitleStyle.secondPlacement
+                guard st != self.subStyle || st2 != self.subStyle2 || p2 != self.placement2 else { return }
                 self.subStyle = st
+                self.subStyle2 = st2
+                self.placement2 = p2
                 self.refreshSubtitles(force: true)
             }
         }
@@ -310,6 +323,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         subEvents.removeAll()
         externalSubs.removeAll()
         activeExternal = nil
+        second = nil
+        subDelay2 = 0
+        shownAss = []
+        shownSecondKey = ""
         ass = nil
         subDelay = 0
         advancing = false
@@ -505,14 +522,28 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     @objc func subDelayUp(_ sender: Any?) { changeSubDelay(0.1) }
     @objc func subDelayDown(_ sender: Any?) { changeSubDelay(-0.1) }
+    /// The main subtitle's delay (keys Z / X). With a second subtitle on, the toast says which one moved
     func changeSubDelay(_ d: Double) {
         subDelay = ((subDelay + d) * 10).rounded() / 10
         refreshSubtitles(force: true)
-        playerView.showToast(String(localized: "字幕延迟 \(String(format: "%+.1f", subDelay)) 秒") + (subDelay > 0 ? String(localized: " (字幕更晚)") : subDelay < 0 ? String(localized: " (字幕更早)") : ""))
+        let v = String(format: "%+.1f", subDelay)
+        let head = second == nil ? String(localized: "字幕延迟 \(v) 秒") : String(localized: "主字幕延迟 \(v) 秒")
+        playerView.showToast(head + Self.delayHint(subDelay))
+    }
+
+    func changeSubDelay2(_ d: Double) {
+        subDelay2 = ((subDelay2 + d) * 10).rounded() / 10
+        refreshSubtitles(force: true)
+        playerView.showToast(String(localized: "第二字幕延迟 \(String(format: "%+.1f", subDelay2)) 秒") + Self.delayHint(subDelay2))
+    }
+
+    private static func delayHint(_ v: Double) -> String {
+        v > 0 ? String(localized: " (字幕更晚)") : v < 0 ? String(localized: " (字幕更早)") : ""
     }
 
     @objc func resetDelays(_ sender: Any?) {
         subDelay = 0
+        subDelay2 = 0
         if let e = engine, e.audioDelay != 0 { e.setAudioDelay(0) }
         refreshSubtitles(force: true)
         playerView.showToast(String(localized: "音频和字幕延迟已重置"))
@@ -540,7 +571,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         guard externalSubs.indices.contains(k) else { return }
         if demuxer?.selection.subtitleIndex != nil { engine?.selectSubtitle(-1) }
         activeExternal = k
+        if second == .external(k) { second = nil }   // now the main subtitle
         refreshSubtitles(force: true)
+        onSubtitleChoiceChanged?()
         playerView.showToast(String(localized: "字幕: \(externalSubs[k].name)"))
     }
 
@@ -661,7 +694,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private func selectSubtitle(_ index: Int32) {
         guard let d = demuxer else { return }
         activeExternal = nil
+        if second == .stream(index) { second = nil }   // now the main subtitle (the demuxer drops it as second)
         engine?.selectSubtitle(index)
+        onSubtitleChoiceChanged?()
         let name = d.subtitleTracks.first { $0.index == index }?.label ?? String(localized: "关闭")
         playerView.showToast(String(localized: "字幕: \(name)"))
     }
@@ -670,6 +705,101 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     @objc private func subtitleItemChosen(_ item: NSMenuItem) {
         if item.tag >= Self.externalTag { selectExternal(item.tag - Self.externalTag) } else { selectSubtitle(Int32(item.tag)) }
     }
+
+    // MARK: Second subtitle
+
+    /// Every subtitle in menu order (embedded tracks, then external files), with its name
+    private var allSubtitleSources: [(source: SecondSource, name: String)] {
+        guard let d = demuxer else { return [] }
+        return d.subtitleTracks.map { (.stream($0.index), $0.label) } + externalSubs.indices.map { (.external($0), externalSubs[$0].name) }
+    }
+
+    /// Why a subtitle cannot be the second one right now, or nil if it can
+    private func secondUnavailableReason(_ src: SecondSource) -> String? {
+        switch src {
+        case .stream(let i):
+            if activeExternal == nil && demuxer?.selection.subtitleIndex == i { return String(localized: "正用作主字幕") }
+            if demuxer?.subtitleTracks.first(where: { $0.index == i })?.isBitmap == true { return String(localized: "图形字幕, 不支持") }
+        case .external(let k):
+            if activeExternal == k { return String(localized: "正用作主字幕") }
+            if externalSubs.indices.contains(k), externalSubs[k].events.allSatisfy({ $0.text == nil }) {
+                return String(localized: "图形字幕, 不支持")
+            }
+        }
+        return nil
+    }
+
+    private func name(of src: SecondSource) -> String {
+        allSubtitleSources.first { $0.source == src }?.name ?? "?"
+    }
+
+    var hasSecondSubtitle: Bool { second != nil }
+    /// The second subtitle can be offered at all: there are at least two subtitles to choose from
+    var canUseSecondSubtitle: Bool { allSubtitleSources.count >= 2 }
+
+    private func selectSecond(_ src: SecondSource?) {
+        guard engine != nil else { return }
+        if let src, secondUnavailableReason(src) != nil { return }
+        if case .stream(let old) = second, src != .stream(old) { engine?.selectSecondSubtitle(-1) }
+        if case .stream(let i) = src, second != src { engine?.selectSecondSubtitle(i) }
+        second = src
+        refreshSubtitles(force: true)
+        onSubtitleChoiceChanged?()
+        let n = src.map { name(of: $0) } ?? String(localized: "关闭")
+        playerView.showToast(String(localized: "第二字幕: \(n)"))
+    }
+
+    /// Scripted tests (--sub2 n): the n-th subtitle in menu order as the second subtitle, 0 = off
+    func selectSecondSubtitle(menuPosition n: Int) {
+        let all = allSubtitleSources
+        selectSecond(n > 0 && n <= all.count ? all[n - 1].source : nil)
+    }
+
+    /// ⇧S: the next subtitle that can be the second one, then off
+    @objc func cycleSecondSubtitle(_ sender: Any?) {
+        let choices = allSubtitleSources.map(\.source).filter { secondUnavailableReason($0) == nil }
+        guard !choices.isEmpty else {
+            if demuxer != nil { playerView.showToast(String(localized: "没有可用作第二字幕的文字字幕")) }
+            return
+        }
+        let cur = second.flatMap { choices.firstIndex(of: $0) } ?? choices.count
+        let next = (cur + 1) % (choices.count + 1)
+        selectSecond(next < choices.count ? choices[next] : nil)
+    }
+
+    @objc private func secondItemChosen(_ item: NSMenuItem) {
+        guard let src = item.representedObject as? Int else { selectSecond(nil); return }
+        selectSecond(src >= Self.externalTag ? .external(src - Self.externalTag) : .stream(Int32(src)))
+    }
+
+    /// Second subtitle menu: Off, then every subtitle; ones that cannot be the second (the main one, bitmap
+    /// subtitles) are shown greyed out with the reason
+    func makeSecondSubtitleMenu() -> NSMenu {
+        let m = NSMenu()
+        m.autoenablesItems = false
+        let off = NSMenuItem(title: String(localized: "关闭"), action: #selector(secondItemChosen(_:)), keyEquivalent: "")
+        off.target = self
+        off.state = second == nil ? .on : .off
+        m.addItem(off)
+        let all = allSubtitleSources
+        if !all.isEmpty { m.addItem(.separator()) }
+        for (src, title) in all {
+            let reason = secondUnavailableReason(src)
+            let it = NSMenuItem(title: reason.map { "\(title) — \($0)" } ?? title, action: #selector(secondItemChosen(_:)), keyEquivalent: "")
+            it.target = self
+            switch src {
+            case .stream(let i): it.representedObject = Int(i)
+            case .external(let k): it.representedObject = Self.externalTag + k
+            }
+            it.isEnabled = reason == nil
+            it.state = second == src ? .on : .off
+            m.addItem(it)
+        }
+        return m
+    }
+
+    /// For the info panel and diagnostics
+    private var secondLabel: String? { second.map { name(of: $0) } }
 
     /// Audio track menu (shared by the controls button and the menu bar)
     func makeAudioMenu() -> NSMenu {
@@ -688,7 +818,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         return m
     }
 
-    func makeSubtitleMenu() -> NSMenu {
+    /// includeSecond: add the "Second Subtitle" submenu (not in the quick settings, which has its own page for it)
+    func makeSubtitleMenu(includeSecond: Bool = true) -> NSMenu {
         let m = NSMenu()
         guard let d = demuxer else {
             m.addItem(withTitle: String(localized: "无字幕"), action: nil, keyEquivalent: "")
@@ -714,6 +845,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             it.state = activeExternal == k ? .on : .off
             m.addItem(it)
         }
+        if includeSecond && canUseSecondSubtitle {
+            m.addItem(.separator())
+            let sec = NSMenuItem(title: String(localized: "第二字幕"), action: nil, keyEquivalent: "")
+            sec.submenu = makeSecondSubtitleMenu()
+            m.addItem(sec)
+        }
         m.addItem(.separator())
         let load = NSMenuItem(title: String(localized: "加载字幕文件…"), action: #selector(loadSubtitleFile(_:)), keyEquivalent: "")
         load.target = self
@@ -735,7 +872,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         case #selector(toggleQuickSettings(_:)): return engine != nil
         case #selector(seekForward(_:)), #selector(seekBackward(_:)), #selector(seekForwardLong(_:)),
              #selector(seekBackwardLong(_:)), #selector(restartFromBeginning(_:)), #selector(cycleAudio(_:)),
-             #selector(cycleSubtitle(_:)), #selector(volumeUp(_:)), #selector(volumeDown(_:)),
+             #selector(cycleSubtitle(_:)), #selector(cycleSecondSubtitle(_:)), #selector(volumeUp(_:)), #selector(volumeDown(_:)),
              #selector(speedUp(_:)), #selector(speedDown(_:)), #selector(speedReset(_:)),
              #selector(audioDelayUp(_:)), #selector(audioDelayDown(_:)), #selector(subDelayUp(_:)),
              #selector(subDelayDown(_:)), #selector(resetDelays(_:)), #selector(loadSubtitleFile(_:)):
@@ -853,6 +990,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if let si = sel.subtitleIndex, let t = d.subtitleTracks.first(where: { $0.index == si }) {
             sub = t.label + (sel.subtitleIsBitmap ? String(localized: " (图形)") : String(localized: " (文本)"))
         }
+        if let s2 = secondLabel {
+            sub += String(localized: "  ·  第二字幕 \(s2) (延迟 \(String(format: "%+.1f", subDelay2))s)")
+        }
         // Whether HDR actually reaches the screen: HDR content and the system giving the window headroom above SDR white
         let hdrContent = !d.audioOnly && (i.dovi != nil || i.transfer.contains("PQ") || i.transfer.contains("HLG"))
         let headroom = String(format: "%.2f", edrNow), headroomMax = String(format: "%.2f", edrMax)
@@ -905,9 +1045,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             return
         }
         // Subtitles back-filled after a seek may duplicate ones read normally
-        if subEvents.contains(where: { $0.start == ev.start && $0.text == ev.text && $0.images.count == ev.images.count }) { return }
-        // An older "until the next one" event ends when a new one starts
-        for k in subEvents.indices where subEvents[k].end == .infinity && subEvents[k].start <= ev.start {
+        if subEvents.contains(where: { $0.stream == ev.stream && $0.start == ev.start && $0.text == ev.text
+                                      && $0.images.count == ev.images.count }) { return }
+        // An older "until the next one" event of the same stream ends when a new one starts
+        for k in subEvents.indices where subEvents[k].stream == ev.stream && subEvents[k].end == .infinity && subEvents[k].start <= ev.start {
             subEvents[k].end = ev.start
         }
         subEvents.append(ev)
@@ -945,32 +1086,56 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             source = externalSubs[k].events
         } else {
             subEvents.removeAll { $0.end < t - 30 }
-            source = subEvents
+            let main = demuxer?.selection.subtitleIndex
+            source = subEvents.filter { $0.stream == main }
         }
         return source.filter { $0.start <= t && t < $0.end && ($0.text != nil || !$0.images.isEmpty) }
     }
+
+    /// Text events of the second subtitle showing at time t (its own delay already applied by the caller).
+    /// ASS lines placed with \\pos or \\move are signs, not dialogue, and are left out of the plain-text second subtitle.
+    private func secondEvents(at t: Double) -> [SubEvent] {
+        let source: [SubEvent]
+        switch second {
+        case nil: return []
+        case .stream(let i): source = subEvents.filter { $0.stream == i }
+        case .external(let k): source = externalSubs.indices.contains(k) ? externalSubs[k].events : []
+        }
+        return source.filter { ev in
+            guard ev.start <= t, t < ev.end, let text = ev.text, !text.isEmpty else { return false }
+            return ev.assLines.isEmpty || !ev.assLines.allSatisfy { $0.contains("\\pos(") || $0.contains("\\move(") }
+        }
+    }
+
+    private var mainSubtitleOn: Bool { activeExternal != nil || demuxer?.selection.subtitleIndex != nil }
 
     /// The subtitles showing now, drawn for a screenshot of the given size (ASS is rendered again by libass at that size)
     private func subtitleOverlay(size: CGSize) -> CGImage? {
         guard let engine else { return nil }
         let t = engine.currentTime - subDelay
+        let second = secondEvents(at: engine.currentTime - subDelay2)
         if let a = activeAss() {
             let st = SubtitleStyle.current
             let r = a.render(at: t, frame: size, video: playerView.videoSize, margins: (0, 0, 0, 0),
                              fontScale: st.scale, linePosition: st.assLinePosition, force: true)
             shownSubsKey = ""   // the renderer now holds the screenshot size: redraw the screen at its own size next time
-            guard let img = r?.image, let rect = r?.rect else { return nil }
-            var ev = SubEvent(start: 0, end: .infinity, text: nil, canvas: size)
-            ev.canvasIsVisibleArea = true
-            ev.images = [(img, rect)]
-            return PlayerView.subtitleOverlay([ev], size: size)
+            var events: [SubEvent] = []
+            if let img = r?.image, let rect = r?.rect {
+                var ev = SubEvent(start: 0, end: .infinity, text: nil, canvas: size)
+                ev.canvasIsVisibleArea = true
+                ev.images = [(img, rect)]
+                events = [ev]
+            }
+            return PlayerView.subtitleOverlay(events, second: second, size: size)
         }
-        return PlayerView.subtitleOverlay(activeEvents(at: t), size: size)
+        return PlayerView.subtitleOverlay(activeEvents(at: t), second: second, primaryOn: mainSubtitleOn, size: size)
     }
 
     private func refreshSubtitles(force: Bool = false) {
         guard let engine else { return }
         let t = engine.currentTime - subDelay   // Subtitle delay: positive = subtitles later
+        let second = secondEvents(at: engine.currentTime - subDelay2)
+        let secondKey = second.map { "\($0.start)|\($0.text ?? "")" }.joined(separator: ";")
         if let a = activeAss() {
             let scale = window?.backingScaleFactor ?? 2
             let vr = playerView.videoRect, pr = playerView.pictureRect
@@ -980,21 +1145,27 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             let margins = (top: px(vr.maxY - pr.maxY), bottom: px(pr.minY - vr.minY),
                            left: px(pr.minX - vr.minX), right: px(vr.maxX - pr.maxX))
             let st = SubtitleStyle.current
-            guard let r = a.render(at: t, frame: frame, video: playerView.videoSize, margins: margins,
-                                   fontScale: st.scale, linePosition: st.assLinePosition,
-                                   force: force || shownSubsKey != "ass") else { return }
+            let wasAss = shownSubsKey == "ass"
+            if let r = a.render(at: t, frame: frame, video: playerView.videoSize, margins: margins,
+                                fontScale: st.scale, linePosition: st.assLinePosition, force: force || !wasAss) {
+                var ev = SubEvent(start: 0, end: .infinity, text: nil, canvas: frame)
+                ev.canvasIsVisibleArea = true
+                if let img = r.image { ev.images = [(img, r.rect)] }
+                shownAss = r.image == nil ? [] : [ev]
+            } else if wasAss && !force && secondKey == shownSecondKey {
+                return   // nothing changed
+            }
             shownSubsKey = "ass"
-            var ev = SubEvent(start: 0, end: .infinity, text: nil, canvas: frame)
-            ev.canvasIsVisibleArea = true
-            if let img = r.image { ev.images = [(img, r.rect)] }
-            playerView.showSubtitles(r.image == nil ? [] : [ev])
+            shownSecondKey = secondKey
+            playerView.showSubtitles(shownAss, second: second)
             return
         }
         let active = activeEvents(at: t)
         let key = active.map { "\($0.start)|\($0.text ?? "")|\($0.images.count)" }.joined(separator: ";") + "\(playerView.bounds.size)"
-        if force || key != shownSubsKey {
+        if force || key != shownSubsKey || secondKey != shownSecondKey {
             shownSubsKey = key
-            playerView.showSubtitles(active)
+            shownSecondKey = secondKey
+            playerView.showSubtitles(active, second: second, primaryOn: mainSubtitleOn)
         }
     }
 
@@ -1181,7 +1352,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             case "i": toggleInfo(nil)
             case "c": toggleQuickSettings(nil)
             case "a": cycleAudio(nil)
-            case "s": cycleSubtitle(nil)
+            case "s": if shift { cycleSecondSubtitle(nil) } else { cycleSubtitle(nil) }
             case "l": cycleABLoop(nil)
             case ".": stepFrameForward(nil)
             case ",": stepFrameBackward(nil)
