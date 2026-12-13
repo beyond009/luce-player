@@ -610,6 +610,72 @@ if let root = file("bluray/Fixture Film (2019)") {
     if case .failure = notDisc { check(true, "BD: plain folder refused") } else { check(false, "BD: plain folder refused") }
 }
 
+// MARK: Blu-ray disc images (.iso): mounted with hdiutil, played as a BDMV folder
+
+/// A UDF 2.50 image of a folder, as on a Blu-ray disc
+func makeISO(_ src: URL, _ volume: String, in dir: URL) -> URL? {
+    let out = dir.appendingPathComponent(volume + ".iso")
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+    p.arguments = ["makehybrid", "-quiet", "-udf", "-udf-version", "2.50", "-udf-volume-name", volume, "-o", out.path, src.path]
+    guard (try? p.run()) != nil else { return nil }
+    p.waitUntilExit()
+    return p.terminationStatus == 0 ? out : nil
+}
+func mountedImages() -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: DiscImage.mountRoot.path)) ?? []).filter { !$0.hasPrefix(".") }
+}
+do {
+    DiscImage.detachDelay = 0.3
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent("LuceISOTest-\(getpid())", isDirectory: true)
+    try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: dir) }
+    let before = mountedImages().count
+    check(DiscImage.isImage(URL(fileURLWithPath: "/x/Film.ISO")) && !DiscImage.isImage(URL(fileURLWithPath: "/x/Film.mkv")),
+          "ISO: recognised by extension, any case")
+
+    if let root = file("bluray/Fixture Film (2019)") {
+        if let iso = makeISO(root, "FIXTURE_FILM", in: dir) {
+            do {
+                let d = try Demuxer(url: iso)
+                check(d.disc != nil && abs(d.info.duration - 20) < 1, "ISO: Blu-ray image opens as its 20 s main title", "\(d.info.duration)")
+                check(d.audioTracks.map(\.language) == ["eng", "jpn"], "ISO: languages from the image's playlist")
+                let d2 = try Demuxer(url: iso)   // e.g. the scrub preview: shares the mount
+                check(mountedImages().count == before + 1, "ISO: a second open shares one mount", "\(mountedImages())")
+                _ = d2
+            } catch { check(false, "ISO: Blu-ray image opens", "\(error)") }
+            // Both demuxers are gone: unmounted shortly after
+            spin(8) { mountedImages().count == before }
+            check(mountedImages().count == before, "ISO: unmounted after the last demuxer closes", "\(mountedImages())")
+        } else { check(false, "ISO: hdiutil makehybrid") }
+    }
+
+    // A DVD image and a data disc: refused as "not a video disc" (the library leaves these out)
+    let dvd = dir.appendingPathComponent("dvd/VIDEO_TS", isDirectory: true)
+    try? fm.createDirectory(at: dvd, withIntermediateDirectories: true)
+    fm.createFile(atPath: dvd.appendingPathComponent("VTS_01_1.VOB").path, contents: Data(count: 4096))
+    let data = dir.appendingPathComponent("data", isDirectory: true)
+    try? fm.createDirectory(at: data, withIntermediateDirectories: true)
+    fm.createFile(atPath: data.appendingPathComponent("setup.exe").path, contents: Data(count: 4096))
+    for (src, vol, what) in [(dvd.deletingLastPathComponent(), "SOME_DVD", "DVD image"), (data, "INSTALLER", "data disc image")] {
+        guard let iso = makeISO(src, vol, in: dir) else { check(false, "ISO: hdiutil makehybrid \(vol)"); continue }
+        let r = Result { try Demuxer(url: iso) }
+        if case .failure(DemuxError.notVideoDisc) = r { check(true, "ISO: \(what) refused as not video") }
+        else { check(false, "ISO: \(what) refused as not video", "\(r)") }
+    }
+    spin(8) { mountedImages().count == before }
+    check(mountedImages().count == before, "ISO: refused images are unmounted too", "\(mountedImages())")
+
+    // A damaged image: a plain error, nothing left mounted
+    let junk = dir.appendingPathComponent("junk.iso")
+    fm.createFile(atPath: junk.path, contents: Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 7) }))
+    let j = Result { try Demuxer(url: junk) }
+    if case .failure(DemuxError.open) = j { check(true, "ISO: damaged image gives an open error") }
+    else { check(false, "ISO: damaged image gives an open error", "\(j)") }
+    check(mountedImages().count == before, "ISO: nothing mounted after a failed attach")
+}
+
 // MARK: Network share addresses
 
 do {

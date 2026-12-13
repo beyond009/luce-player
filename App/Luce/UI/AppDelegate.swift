@@ -107,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return p.engine == nil ? "opening" : (p.engine?.playing == true ? "playing" : "paused")
         }
         HangWatch.shared.start()
+        DispatchQueue.global(qos: .utility).async { DiscImage.detachLeftovers() }
         PlayerTarget.shared.player = player
         library = LibraryWindowController { [weak self] url, start in self?.player.open(url, startAt: start) }
         player.libraryNeighbor = { [weak self] url, offset in
@@ -277,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         player?.savePosition()
+        DiscImage.detachAll()
     }
 
     @objc func openDocument(_ sender: Any?) {

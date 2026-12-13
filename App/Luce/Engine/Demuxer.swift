@@ -66,9 +66,11 @@ struct StreamInfo {
 
 enum DemuxError: Error, CustomStringConvertible {
     case open(String), noVideo, unsupported(String), cancelled
+    /// A disc image that holds no Blu-ray (a DVD, software or data disc); the library leaves these out
+    case notVideoDisc(String)
     var description: String {
         switch self {
-        case .open(let s): return String(localized: "打不开: \(s)")
+        case .open(let s), .notVideoDisc(let s): return String(localized: "打不开: \(s)")
         case .cancelled: return String(localized: "已取消")
         case .noVideo: return String(localized: "没有可以播放的视频或音频")
         case .unsupported(let s): return String(localized: "暂不支持: \(s)")
@@ -127,6 +129,8 @@ final class Demuxer {
     private let inputFormat: String?
     /// The Blu-ray main title when a disc folder was opened (BluRay.swift)
     let disc: BluRay.Title?
+    /// Keeps a mounted disc image (.iso) mounted while this demuxer is open
+    private let imageHold: DiscImage.Hold?
     /// Network source (http/https/rtsp…, or a network disk mounted on this Mac): reads block and can fail, so a larger buffer is needed
     let isNetwork: Bool
     /// Remote address (not a mounted network disk)
@@ -240,7 +244,23 @@ final class Demuxer {
         self.interrupt = interrupt
         isRemoteURL = !url.isFileURL
         let name = url.isFileURL ? url.lastPathComponent : NetSource.displayString(url)
-        if url.isFileURL, let root = BluRay.discRoot(for: url) {
+        // A disc image: mount it, then open the Blu-ray inside like a BDMV folder
+        var hold: DiscImage.Hold?
+        var source = url
+        if DiscImage.isImage(url) {
+            do {
+                source = try DiscImage.acquire(url, cancelled: { interrupt.abort })
+                hold = DiscImage.Hold(url)
+            } catch let f as DiscImage.Failure {
+                switch f {
+                case .cancelled: throw DemuxError.cancelled
+                case .dvd, .notVideo: throw DemuxError.notVideoDisc("\(name)\n\(f)")
+                case .mount: throw DemuxError.open("\(name)\n\(f)")
+                }
+            }
+        }
+        imageHold = hold
+        if source.isFileURL, let root = BluRay.discRoot(for: source) {
             guard let t = BluRay.mainTitle(root) else {
                 throw DemuxError.open("\(name)\n" + String(localized: "没有找到可以播放的正片"))
             }

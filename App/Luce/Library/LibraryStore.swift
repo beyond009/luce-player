@@ -397,6 +397,10 @@ final class LibraryStore {
         sync { try db.query("SELECT \(Self.columns) FROM items WHERE probed = 0 AND missing = 0 ORDER BY added_at DESC, path LIMIT ?", limit, map: Self.item) } ?? []
     }
 
+    /// probe_error of a disc image that holds no Blu-ray: kept (so it is not probed again) but never shown
+    static let notVideo = "not-video"
+    private static let shown = "missing = 0 AND (probe_error IS NULL OR probe_error != 'not-video')"
+
     struct ProbeInfo {
         var duration: Double?
         var width: Int?, height: Int?
@@ -437,7 +441,7 @@ final class LibraryStore {
 
     /// All items present (missing ones are not shown)
     func allItems() -> [MediaItem] {
-        sync { try db.query("SELECT \(Self.columns) FROM items WHERE missing = 0", map: Self.item) } ?? []
+        sync { try db.query("SELECT \(Self.columns) FROM items WHERE \(Self.shown)", map: Self.item) } ?? []
     }
 
     func item(path: String) -> MediaItem? {
@@ -448,7 +452,9 @@ final class LibraryStore {
 
     /// Local items not yet matched (server items and manually edited ones are left alone)
     func unmatchedItems() -> [MediaItem] {
-        sync { try db.query("SELECT \(Self.columns) FROM items WHERE remote_id IS NULL AND tmdb_checked IS NULL AND missing = 0 AND user_edited = 0",
+        sync { try db.query("SELECT \(Self.columns) FROM items WHERE remote_id IS NULL AND tmdb_checked IS NULL AND \(Self.shown) AND user_edited = 0"
+                            // Disc images wait for the probe, which tells a film from an installer or data disc
+                            + " AND (path NOT LIKE '%.iso' OR probed = 1)",
                             map: Self.item) } ?? []
     }
 

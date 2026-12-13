@@ -8999,6 +8999,72 @@
         }
       }
     },
+    "无法打开这个光盘镜像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't open this disc image"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开这个光盘镜像"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法開啟這個光碟映像"
+          }
+        }
+      }
+    },
+    "DVD 镜像暂不支持, 目前只支持蓝光镜像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD images are not supported yet; only Blu-ray images can be played"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD 镜像暂不支持, 目前只支持蓝光镜像"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD 映像暫不支援, 目前只支援藍光映像"
+          }
+        }
+      }
+    },
+    "这个镜像里没有蓝光视频 (BDMV)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This image holds no Blu-ray video (BDMV)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个镜像里没有蓝光视频 (BDMV)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這個映像裡沒有藍光影片 (BDMV)"
+          }
+        }
+      }
+    },
     "去隔行 (bwdif)" : {
       "localizations" : {
         "en" : {

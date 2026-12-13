@@ -34,6 +34,8 @@ MKV / WebM, MP4 / MOV / M4V, TS / M2TS (Blu-ray), AVI, FLV, WMV / ASF, MPG / VOB
 
 **Blu-ray folders** (unencrypted BDMV backups) open as one film, in the player and in the library. The main title is the playlist (`BDMV/PLAYLIST/*.mpls`) with the longest running time, each clip counted once, so decoy playlists that repeat a clip lose; playlists whose clips are missing are skipped. A title made of several clips is played through FFmpeg's concat demuxer. Audio and subtitle languages come from the playlist, since M2TS carries none. Menus, angles, playlist chapters and other titles on the disc are not offered.
 
+**Blu-ray images** (`.iso`, unencrypted) are mounted read-only with `hdiutil`, the disk-image tool that comes with macOS, and then played like a Blu-ray folder. The mount is hidden from Finder and goes away a few seconds after playback ends, or when Luce quits. In the library, an image that turns out to hold no Blu-ray, such as an installer, a data disc or a DVD, is left out. DVD images are not supported.
+
 TS and M2TS have no keyframe index. Luce looks for the nearest keyframe before the target itself, so seeking and frame stepping are exact in these files too.
 
 ## Audio

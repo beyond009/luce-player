@@ -146,7 +146,7 @@ The script checks that `main` is clean and pushed, bumps the version in `App/pro
 
 - The software path ignores HDR10+ dynamic metadata and Dolby Vision. It uses HDR10 static metadata only.
 - In M2TS, a Profile 7 enhancement layer in its own stream (UHD Blu-ray originals) is ignored, so the file plays as HDR10. This applies to Blu-ray folders too.
-- **Blu-ray folders:** only the main title plays (`Engine/BluRay.swift`); no menus, angles, playlist chapters or encrypted discs. The scanner turns each `BDMV` folder into one item at the folder above it.
+- **Blu-ray folders:** only the main title plays (`Engine/BluRay.swift`); no menus, angles, playlist chapters or encrypted discs. The scanner turns each `BDMV` folder into one item at the folder above it. `.iso` images are mounted with `hdiutil` (`Engine/DiscImage.swift`) under `$TMPDIR/LuceDiscImages`, shared by every demuxer that opens them and detached a few seconds after the last one closes; mounts left by a crash are detached at the next launch. Images without a Blu-ray get `probe_error = 'not-video'` and are hidden.
 - TrueHD and DTS:X object audio is decoded to the channel bed.
 - **Library refresh:** while the library window is open, local folders are watched with FSEvents, and mounted network shares and media servers are rescanned every 15 minutes (`Library/LibraryWatcher.swift`). A share that is not mounted is not remounted by the timer. With the window closed nothing is watched; opening it rescans everything.
 - **Jellyfin / Emby:**

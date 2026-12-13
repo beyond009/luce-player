@@ -32,7 +32,8 @@ final class LibraryScanner {
     }
 
     static let videoExtensions: Set<String> = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts",
-                                               "wmv", "flv", "mpg", "mpeg", "vob", "ogv", "3gp", "mk3d"]
+                                               "wmv", "flv", "mpg", "mpeg", "vob", "ogv", "3gp", "mk3d",
+                                               "iso"]   // Blu-ray images; other discs are left out after probing (DiscImage)
 
     // MARK: Adding folders
 
@@ -185,6 +186,8 @@ final class LibraryScanner {
             }
             setStatus(nil)
             lock.lock(); probing = false; lock.unlock()
+            // Disc images are matched only once probed (LibraryStore.unmatchedItems); a no-op when nothing waits
+            if done > 0 { TMDBMatcher.shared.run { [weak self] s in self?.setStatus(s) } }
         }
     }
 
@@ -192,6 +195,8 @@ final class LibraryScanner {
         var p = LibraryStore.ProbeInfo()
         let d: Demuxer
         do { d = try Demuxer(url: item.url) } catch {
+            // A disc image without a Blu-ray (installer, data or DVD disc): marked so the library leaves it out
+            if case DemuxError.notVideoDisc = error { p.error = LibraryStore.notVideo; return p }
             p.error = "\(error)"
             return p
         }

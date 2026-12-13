@@ -66,7 +66,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var advancing = false
     static let videoExtensions: Set<String> = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts",
                                                "wmv", "flv", "mpg", "mpeg", "vob", "ogv", "3gp", "mk3d",
-                                               "rmvb", "rm", "asf", "divx", "f4v", "mxf", "m2v", "dv"]
+                                               "rmvb", "rm", "asf", "divx", "f4v", "mxf", "m2v", "dv", "iso"]
     static let audioExtensions: Set<String> = ["mp3", "flac", "m4a", "aac", "wav", "aiff", "aif", "ogg", "oga", "opus",
                                                "wma", "ape", "wv", "alac", "ac3", "eac3", "dts", "mka", "dsf", "dff", "tta"]
 
