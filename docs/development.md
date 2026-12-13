@@ -115,6 +115,7 @@ The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary di
 | `scripts/media_servers.sh fetch\|up\|down\|clean`, `server_test.sh`, `server_userdata.sh` | Local Jellyfin and Emby test servers (user `test` / `test`) and the library's server source |
 | `scripts/http_test_server.py`, `net_outage_test.sh`, `net_error_test.sh` | HTTP Range, rate limits, disconnects, auth, stalls and errors |
 | `scripts/power_bench.sh` | Whole-system power against other players. Run it with the Mac otherwise idle |
+| `scripts/hdrcap.swift` | HDR brightness of one window, in linear values (1.0 = SDR white). Build with `swiftc -O scripts/hdrcap.swift -o /tmp/hdrcap`, run `/tmp/hdrcap <window id>`. Used for [HDR brightness](performance.md#hdr-brightness) |
 
 The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/winid.swift -o scripts/winid`. If a capture comes out black, the display is asleep: run `caffeinate -u -t 3` first.
 
@@ -133,7 +134,9 @@ scripts/release.sh 0.1.5 notes.md --dry-run   # build, check and package only; c
 PROXY=http://host:port scripts/release.sh 0.1.5 notes.md
 ```
 
-The script checks that `main` is clean and pushed, bumps the version in `App/project.yml` (a "Luce 0.1.5" commit), builds in a clean clone under `/tmp/luce-release-<version>` with the git-ignored TMDB key copied in, checks the version and that every linked library is embedded, makes the DMG (with `scripts/release/cant-open.txt`), plays a Dolby Vision 8.1 clip from the mounted DMG, and publishes a GitHub pre-release with the DMG and the unchanged FFmpeg and FriBidi sources. Write the notes in both languages, in neutral technical wording, like the earlier releases.
+The script checks that `main` is clean and pushed, bumps the version in `App/project.yml` (a "Luce 0.1.5" commit), builds in a clean clone under `/tmp/luce-release-<version>` with the git-ignored TMDB key copied in, checks the version and that every linked library is embedded, makes the DMG (with `scripts/release/cant-open.txt`), plays a Dolby Vision 8.1 clip from the mounted DMG, publishes a GitHub pre-release with the DMG and the unchanged FFmpeg and FriBidi sources, and points the Homebrew cask (`Casks/luce.rb` in [beyond009/homebrew-tap](https://github.com/beyond009/homebrew-tap)) at the new DMG. Write the notes in both languages, in neutral technical wording, like the earlier releases.
+
+**Cadence:** a release about every two weeks, collecting what has landed on `main` and been checked in the real app. A fix for a crash, a file that no longer opens or wrong colours can go out sooner, on its own. After a release, redeploy the website so that its download button points at the new DMG.
 
 ## Known limitations
 

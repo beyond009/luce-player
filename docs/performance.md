@@ -31,3 +31,26 @@ Luce converts the P7 enhancement-layer metadata to Profile 8.1 on the fly with l
 All 36 short format samples (720p and below) play at 2–6 % player CPU, whether decoded in hardware or software. See [formats.md](formats.md).
 
 Multichannel TrueHD needed one fix: it decodes into 40-sample frames, about 1200 per second. Luce now merges the decoded PCM into blocks of at least 1024 frames. That brought CPU from 105 % to about 12 %.
+
+## HDR brightness
+
+Luce does not choose how bright HDR looks: macOS does, exactly as for QuickTime. Players that render HDR themselves apply their own tone curve and can look much brighter.
+
+- **Date:** 2026-12-13. Same Mac and built-in display as above.
+- **Tool:** [`scripts/hdrcap.swift`](../scripts/hdrcap.swift) captures a player window with ScreenCaptureKit's HDR preset and reads linear values, where 1.0 is SDR white. An ordinary screenshot cannot be used, because it is always tone-mapped to SDR.
+
+**Grey ramp (PQ, 0 to 10 000 nits).** PQ 203 nits is shown at 1.0, the BT.2408 reference white, and the brightest steps reach 2.71, the screen's EDR headroom at that brightness setting. With **Settings → Playback → HDR** turned off (macOS 26), the same ramp stops at 1.0. Dolby Vision Profile 5 gives the same values on the hardware path and on the software path (GPU conversion).
+
+**Luce and QuickTime.** The same HDR10 frame gives the same picture in both players: screenshots match to within one code value (median luma 67 and 67, 95th percentile 85 and 85, out of 255).
+
+**Luce and IINA.** Mean of the centre of one frame, linear:
+
+| Film (HDR10, mastered at 1000 nits) | Luce | IINA 1.5.2 | IINA / Luce |
+|---|:-:|:-:|:-:|
+| Heat (1995) | 0.022 | 0.084 | 3.8× |
+| Blade Runner (1982) | 0.184 | 0.598 | 3.3× |
+| The Matrix Revolutions (2003) | 0.022 | 0.047 | 2.1× |
+
+IINA lifts dark scenes the most, so the darkest film differs the most. The metadata of the three films is almost the same; the difference comes from the grading. Sampled over 24 frames, the average Heat frame is about 0.9 nits, against 2.2 nits for The Matrix Revolutions and 4.5 nits for Blade Runner.
+
+**What this shows:** Luce shows HDR at the brightness it was mastered for, viewed in a dark room, as QuickTime and the TV app do. In a lit room some films look dark. Luce does not brighten them, because that would mean replacing the system's tone mapping with its own.

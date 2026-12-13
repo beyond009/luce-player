@@ -69,6 +69,16 @@ Leaving the work to fixed-function hardware is also why Luce draws about as much
 
 **Requirements:** an Apple silicon Mac (M1 or later) running macOS 14 Sonoma or later. To see HDR you need an HDR display (the built-in XDR, or an external HDR monitor); on SDR screens the system tone-maps the video down.
 
+**With Homebrew:**
+
+```sh
+brew install --cask beyond009/tap/luce
+```
+
+The cask comes from [beyond009/homebrew-tap](https://github.com/beyond009/homebrew-tap) and is updated with every release. It clears the quarantine flag after installing, so Luce opens normally; `brew upgrade --cask luce` updates it.
+
+**By hand:**
+
 1. Download `Luce-x.y.z.dmg` from [Releases](https://github.com/beyond009/luce-player/releases) and drag Luce to Applications.
 2. The build is not notarized yet, so macOS blocks the first launch. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Alternatively, run:
 
@@ -287,6 +297,12 @@ Luce relies on the system's hardware decoders and EDR pipeline, and it is develo
 <summary><b>How can I tell whether Dolby Vision is working?</b></summary>
 
 Press <kbd>I</kbd>. The info panel shows the HDR format (for example `IPTPQc2 (DV)` and `Dolby Vision P5.0`), whether the system hardware path is in use, and the current EDR headroom.
+</details>
+
+<details>
+<summary><b>Why does HDR look brighter in IINA or Infuse?</b></summary>
+
+Luce leaves HDR tone mapping to macOS, so the picture has the same brightness as in QuickTime and the TV app: HDR is shown as it was mastered, for a dark room. IINA and some other players render HDR themselves and lift dark and mid tones, by 2 to 4 times in our measurements, most of all in darkly graded films such as Heat. Neither is broken; they make different choices. Luce has no brightness boost, because it would mean replacing the system's tone mapping. Measurements: [docs/performance.md](docs/performance.md#hdr-brightness).
 </details>
 
 ## Known limitations

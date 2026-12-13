@@ -69,6 +69,16 @@ Luce 的取舍来自下面几条原则。它们说明了 Luce 做什么，也说
 
 **系统要求**：Apple 芯片的 Mac（M1 及以后），macOS 14 Sonoma 或更新版本。要看到 HDR 效果，需要 HDR 屏幕（内置 XDR 屏或外接 HDR 显示器）；普通屏幕上系统会自动映射成 SDR。
 
+**用 Homebrew 安装：**
+
+```sh
+brew install --cask beyond009/tap/luce
+```
+
+安装源在 [beyond009/homebrew-tap](https://github.com/beyond009/homebrew-tap)，每次发版都会更新。安装后会自动清除隔离标记，Luce 可以直接打开；以后用 `brew upgrade --cask luce` 更新。
+
+**手动安装：**
+
 1. 从 [Releases](https://github.com/beyond009/luce-player/releases) 下载 `Luce-x.y.z.dmg`，把 Luce 拖进"应用程序"。
 2. 发布版还没有经过公证，第一次打开会被 macOS 拦下。先打开一次，然后到 **系统设置 → 隐私与安全性**，点 **仍要打开**。也可以在终端运行：
 
@@ -287,6 +297,12 @@ Luce 依赖系统的硬件解码器和 EDR 管线，开发和测试都只在 App
 <summary><b>怎么确认杜比视界生效了？</b></summary>
 
 按 <kbd>I</kbd>。信息面板会显示 HDR 格式（例如 `IPTPQc2 (DV)` 和 `Dolby Vision P5.0`）、是否走系统硬件解码，以及当前的 EDR 余量。
+</details>
+
+<details>
+<summary><b>为什么 IINA、Infuse 里的 HDR 看起来更亮？</b></summary>
+
+Luce 把 HDR 的色调映射交给 macOS，所以亮度和 QuickTime、TV app 一样：按母版调色时的样子显示，标准假设在暗室里观看。IINA 等播放器自己渲染 HDR，会把暗部和中间调提亮，我们实测提亮了 2 到 4 倍，在《盗火线》这类调色偏暗的影片上最明显。两种做法都不算错，只是取舍不同。Luce 不做提亮，因为那需要用自己的色调映射替换系统的。测量数据见 [docs/performance.md](docs/performance.md#hdr-brightness)。
 </details>
 
 ## 已知限制
