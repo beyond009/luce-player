@@ -92,7 +92,7 @@ Command-line flags for scripted runs:
 |---|---|
 | `--seconds N` | Quit after N seconds |
 | `--info` | Show the info panel and print it on exit |
-| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2`. Input without a menu item has test actions: `testScrollUp`, `testScrollDown`, `testScrollRight`, `testPinch`, `testHoverPreview` |
+| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2`. Input without a menu item has test actions: `testScrollUp`, `testScrollDown`, `testScrollRight`, `testPinch`, `testHoverPreview`, `testBlockMain` (3 s main-thread stall for the hang watch) |
 | `--sw` | Force software decoding |
 | `--audio N`, `--sub N`, `--sub2 N` | Pick the N-th audio track, subtitle track, or second subtitle (N-th entry of the subtitle menu, external files included); 0 turns it off |
 | `-screenshotFolder DIR` | Save screenshots there (any setting can be overridden this way), e.g. with `--do takeScreenshot@3` |
@@ -108,7 +108,8 @@ The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary di
 |---|---|
 | `App/Tests/run.sh` | Headless tests, no window: file-name parser, and the engine against FFmpeg (decode path choice, seeking, audio, subtitles, Dolby Vision signalling, software fallback, volume gain, scroll rules, scrub previews, proxy settings, Blu-ray folders, files left open), plus seeded fuzzing of every parser of outside data (MPLS, SEI / AV1 metadata, NAL splitting, parameter sets, Dolby Vision RPUs, subtitle markup, typed addresses) |
 | `App/Tests/run.sh --asan` | The same under the address sanitizer. `LUCE_FUZZ_SCALE=20` and `LUCE_FUZZ_SEED=n` make the fuzzing longer or different |
-| `scripts/tsan_run.sh` | Builds Luce with the thread sanitizer and drives it through scripted sessions (seeks, frame steps, speed, track switches, damaged input); data races land in the session logs |
+| `scripts/tsan_run.sh` | Builds Luce with the thread sanitizer and drives it through scripted sessions (seeks, frame steps, speed, track switches, second subtitle, damaged input); data races land in the session logs. `ONLY=name … --no-build` reruns one session |
+| `scripts/soak.sh [minutes]` | Long playback (a looped Dolby Vision clip, with seeks) and then about 30 files in a row, sampling memory footprint, open files and threads every 10 s; fails on steady growth. `APP=…` picks the build |
 | `scripts/corrupt_test.sh` | Plays the damaged files from `scripts/make_corrupt.py` with a seek during playback; reports crashes, hangs and spinning |
 | `scripts/regress.sh` | Runtime cases: codecs, Dolby Vision, subtitles, aspect ratio, PiP, auto-advance |
 | `scripts/format_sweep.sh` | Plays every format sample, saving a screenshot, the info panel and CPU |
@@ -117,6 +118,8 @@ The environment variable `LUCE_LIBRARY_DIR` points the library at a temporary di
 | `scripts/http_test_server.py`, `net_outage_test.sh`, `net_error_test.sh` | HTTP Range, rate limits, disconnects, auth, stalls and errors |
 | `scripts/power_bench.sh` | Whole-system power against other players. Run it with the Mac otherwise idle |
 | `scripts/hdrcap.swift` | HDR brightness of one window, in linear values (1.0 = SDR white). Build with `swiftc -O scripts/hdrcap.swift -o /tmp/hdrcap`, run `/tmp/hdrcap <window id>`. Used for [HDR brightness](performance.md#hdr-brightness) |
+
+The scripts start their own Luce process and stop only that one, so a Luce you are watching keeps playing. Screenshots are window captures only.
 
 The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/winid.swift -o scripts/winid`. If a capture comes out black, the display is asleep: run `caffeinate -u -t 3` first.
 

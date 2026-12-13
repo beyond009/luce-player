@@ -106,9 +106,7 @@ CLIP=$ROOT/testsuite/F5-DV81_color.mkv
 if [[ -f $CLIP ]]; then
   step "Smoke test"
   MNT=$(hdiutil attach -nobrowse -readonly $DMG | tail -1 | cut -f3)
-  pkill -x Luce 2>/dev/null || true; sleep 1
   OUT=$("$MNT/Luce.app/Contents/MacOS/Luce" --info --seconds 5 $CLIP 2>&1 || true)
-  pkill -x Luce 2>/dev/null || true; sleep 1
   hdiutil detach -quiet "$MNT"
   print -r -- "$OUT" | grep -E "Video|HDR |Dolby|Decode" | sed 's/^/  /'
   print -r -- "$OUT" | grep -q "P8.1" || die "smoke test: Dolby Vision 8.1 not detected"

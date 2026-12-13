@@ -484,6 +484,8 @@ final class PlayerView: NSView {
         infoLabel.sizeToFit()
         infoLabel.frame.origin = CGPoint(x: 16, y: bounds.height - infoLabel.frame.height - 40)
         infoCopyButton.sizeToFit()
+        // Nothing open: the panel is empty, and a lone button would look stray
+        infoCopyButton.isHidden = infoLabel.isHidden || infoLabel.stringValue.isEmpty
         infoCopyButton.frame.origin = CGPoint(x: 16, y: infoLabel.frame.minY - infoCopyButton.frame.height - 6)
         toastLabel.sizeToFit()
         toastLabel.frame.size.width += 24
@@ -630,8 +632,7 @@ final class PlayerView: NSView {
 
     func setInfoVisible(_ visible: Bool) {
         infoLabel.isHidden = !visible
-        infoCopyButton.isHidden = !visible
-        needsLayout = true
+        needsLayout = true   // layout() shows the copy button with a non-empty panel
     }
 
     func showToast(_ text: String, seconds: TimeInterval = 2.5) {

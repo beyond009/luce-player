@@ -7,7 +7,7 @@
 #           spin    still running at the limit and using > 50% CPU (stuck in a loop)
 # Usage: scripts/corrupt_test.sh [files...]   Records: testsuite/records/<date>-corrupt/
 cd "${0:A:h}/.."
-APP=App/build/Build/Products/Release/Luce.app/Contents/MacOS/Luce
+APP=${APP:-App/build/Build/Products/Release/Luce.app/Contents/MacOS/Luce}
 [[ -n $LUCE_APP ]] && APP=$LUCE_APP
 OUT=testsuite/records/$(date +%Y%m%d-%H%M)-corrupt; mkdir -p $OUT
 FILES=(${@:-testsuite/corrupt/*(.)})
@@ -16,7 +16,6 @@ print -r -- $'file\tverdict\texit\tcpu%\tnote' > $TSV
 DIAG=~/Library/Logs/DiagnosticReports
 for f in $FILES; do
   n=${f:t}; b=${n//./_}
-  pkill -x Luce; sleep 0.3
   before=$(ls $DIAG 2>/dev/null | grep -c '^Luce')
   $APP $f --info --seconds 7 --seek-test 2.5:0.5 > $OUT/$b.log 2>&1 &
   p=$!

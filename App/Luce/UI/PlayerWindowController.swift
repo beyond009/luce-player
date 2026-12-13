@@ -51,6 +51,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var opening: IOInterrupt?      // Network connection being opened, cancelled on close
     /// Called after every successful open (for command-line tests)
     var onOpened: (() -> Void)?
+    /// Scripted runs: the file could not be opened (an alert is up)
+    var onOpenFailed: (() -> Void)?
 
     // Network status
     private var rateSamples: [(t: CFAbsoluteTime, bytes: Int64)] = []
@@ -160,6 +162,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         let ext = url.pathExtension.isEmpty ? "" : " (.\(url.pathExtension.lowercased()))"
         logEvent("open failed\(ext): " + anonymous.replacingOccurrences(of: "\n", with: " · "))
+        onOpenFailed?()
         let a = NSAlert()
         a.messageText = String(localized: "无法播放“\(NetSource.title(url))”")
         a.informativeText = text
@@ -336,6 +339,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.hasMedia = false
         playerView.setArtwork(nil, title: "", show: false)
         playerView.infoLabel.stringValue = ""
+        playerView.needsLayout = true
         playerView.title = ""
         playerView.chapterMarks = []
         window?.title = "Luce"
@@ -617,7 +621,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var events: [String] = []
 
     private func logEvent(_ text: String) {
-        let t = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        let t = Diagnostics.clock.string(from: Date())
         // Errors can quote paths and addresses; the report keeps neither
         let clean = text
             .replacingOccurrences(of: #"[A-Za-z][A-Za-z0-9+.-]*://\S+"#, with: "<address>", options: .regularExpression)
@@ -1188,6 +1192,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.testScroll(up: 0, right: 200)
         print(String(format: "[test] scroll seek %.1f → %.1f", before, engine?.currentTime ?? 0))
     }
+    /// Testing: stall the main thread for 3 s, so HangWatch has something to report
+    @objc func testBlockMain(_ sender: Any?) { Thread.sleep(forTimeInterval: 3) }
+
     @objc func testPinch(_ sender: Any?) {
         let before = window?.frame.width ?? 0
         playerViewMagnify(by: 0.8)

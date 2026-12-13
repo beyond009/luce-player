@@ -32,6 +32,8 @@ for c in $CLIPS; do
   (( code == 0 )) || ok=0
   [[ $out == *"[info]"* ]] || ok=0
   if [[ $c == a_* ]]; then (( ${audio:-0} > 0 )) || ok=0; else (( ${video:-0} > 0 )) || ok=0; fi
+  # A blocked main thread is reported but does not fail the run: CI machines are slow and shared
+  print -r -- "$out" | grep '^\[hang\]' | sed "s/^/warning  $c  /"
   if (( ok )); then
     print "ok       $c  (video ${video:-0} frames, audio ${audio:-0} blocks; $decode)"
   else
@@ -41,6 +43,16 @@ for c in $CLIPS; do
   fi
   print -r -- "$out" | grep -F "[fallback]" | sed 's/^/    /'
 done
+
+# Second subtitle: Chinese as the main subtitle, English as the second, both shown in the info panel
+if [[ -f $DIR/s_dual.mkv ]]; then
+  out=$("$BIN" -AppleLanguages '(en)' --info --seconds 3 --sub 1 --sub2 2 "$DIR/s_dual.mkv" 2>&1 < /dev/null)
+  line=$(print -r -- "$out" | grep -m1 '^ *Subtitles')
+  if [[ $line == *"[chi]"*"second"*"[eng]"* ]]; then print "ok       second subtitle  ($line)"
+  else print "FAILED   second subtitle  (${line:-no info panel})"; fail=1; fi
+else
+  print "MISSING  s_dual.mkv"; fail=1
+fi
 
 # "Copy Diagnostics" on one file. It writes to the clipboard, so only in CI (GitHub sets CI=true)
 if [[ -n ${CI:-} && -f $DIR/h_hevc10_pq_sei.mkv ]]; then

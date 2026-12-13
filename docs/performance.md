@@ -32,6 +32,22 @@ All 36 short format samples (720p and below) play at 2–6 % player CPU, whether
 
 Multichannel TrueHD needed one fix: it decodes into 40-sample frames, about 1200 per second. Luce now merges the decoded PCM into blocks of at least 1024 frames. That brought CPU from 105 % to about 12 %.
 
+## Memory
+
+Memory footprint during playback, from `scripts/soak.sh` and single runs, on an M-series Mac (December 2026):
+
+| Content | Decoding | Footprint |
+|---|---|---|
+| 4K Dolby Vision 8.1, 33 Mbit/s | hardware | 320–410 MB |
+| 720p / 1080p HEVC, H.264, AV1 | hardware | 60–85 MB |
+| 720p MPEG-4 Part 2 | software | about 230 MB |
+| 1080i H.264, deinterlaced | software | about 770 MB |
+| 4K 60 fps 10-bit VP9 | software | about 1.4 GB |
+
+Software-decoded pictures are held uncompressed, both in the read-ahead buffer (at most 256 MB) and in the queue the system display layer accepts. That is why the software cases use more. The figures level off within seconds and stay there.
+
+Over 14 minutes of 4K Dolby Vision playback with seeks, the footprint did not grow (lowest value 356 MB in the first third, 324 MB in the last). Open files and threads stayed the same. Playing 50 short files in a row in one window gave the same result: lowest footprint 112 → 88 MB, open files 94 → 94.
+
 ## HDR brightness
 
 Luce does not choose how bright HDR looks: macOS does, exactly as for QuickTime. Players that render HDR themselves apply their own tone curve and can look much brighter.

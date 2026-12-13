@@ -100,6 +100,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.mainMenu = buildMenu()
         player = PlayerWindowController()
+        HangWatch.shared.context = { [weak self] in
+            guard let self else { return "" }
+            if NSApp.keyWindow === self.library.window { return "library" }
+            guard let p = self.player, p.window?.isVisible == true else { return "" }
+            return p.engine == nil ? "opening" : (p.engine?.playing == true ? "playing" : "paused")
+        }
+        HangWatch.shared.start()
         PlayerTarget.shared.player = player
         library = LibraryWindowController { [weak self] url, start in self?.player.open(url, startAt: start) }
         player.libraryNeighbor = { [weak self] url, offset in
@@ -115,6 +122,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, !self.testOptionsApplied else { return }
             self.testOptionsApplied = true
             self.applyTestOptions()
+        }
+        // A file that fails to open ends the test on time too (the 45 s fallback below is for slow network addresses)
+        player.onOpenFailed = { [weak self] in
+            guard let self, let q = self.quitAfter, !self.testOptionsApplied else { return }
+            self.testOptionsApplied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + q) { Self.scriptedQuit() }
         }
         // Play the file if one was opened, otherwise show the library
         if let url = pendingURLs.first { openURL(url) } else { showLibraryAtLaunch = true }
@@ -200,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Tests must still end when nothing opens (e.g. the network is unreachable)
-        if let q = quitAfter { DispatchQueue.main.asyncAfter(deadline: .now() + q + (pendingURLs.isEmpty ? 0 : 45)) { NSApp.terminate(nil) } }
+        if let q = quitAfter { DispatchQueue.main.asyncAfter(deadline: .now() + q + (pendingURLs.isEmpty ? 0 : 45)) { Self.scriptedQuit() } }
         pendingURLs.removeAll()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -235,9 +248,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + q) { [weak self] in
                 // Testing: with --info, print the info panel before quitting (for the format test script)
                 if let self, self.showInfo { print("[info]\n" + self.player.playerView.infoLabel.stringValue + "\n[/info]"); fflush(stdout) }
-                NSApp.terminate(nil)
+                Self.scriptedQuit()
             }
         }
+    }
+
+    /// End of a --seconds run. An alert (e.g. a file that can't be played) holds the quit back, so it is closed first
+    private static func scriptedQuit() {
+        for w in NSApp.windows { if let s = w.attachedSheet { w.endSheet(s) } }
+        if NSApp.modalWindow != nil { NSApp.abortModal() }
+        DispatchQueue.main.async { NSApp.terminate(nil) }
     }
 
     // Finder "Open With", dropping on the Dock icon, Open Recent

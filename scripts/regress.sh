@@ -33,7 +33,6 @@ CASES=(
 for c in $CASES; do
   IFS='|' read name at title args <<< "$c"
   if (( $# )); then ok=0; for p in "$@"; do [[ $name == $p* ]] && ok=1; done; (( ok )) || continue; fi
-  pkill -x Luce; sleep 0.5
   ${=APP} ${(z)args} > $OUT/$name.log 2>&1 &
   pid=$!
   sleep $((at - 2))
@@ -41,7 +40,7 @@ for c in $CASES; do
   wid=$(scripts/winpick Luce "$title" 2>/dev/null)
   if [[ $name == fill_fullscreen* || $name == pip ]]; then screencapture -x $OUT/$name.png
   elif [[ -n $wid ]]; then screencapture -x -o -l$wid $OUT/$name.png
-  else screencapture -x $OUT/$name.png; fi
+  fi   # no window found: no picture (a whole-screen capture would show whatever else is open)
   echo "$name cpu=${cpu}% wid=${wid:-none}"
   kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null
 done

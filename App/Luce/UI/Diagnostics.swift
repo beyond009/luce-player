@@ -4,6 +4,13 @@ import AppKit
 /// never sent anywhere by Luce. It holds no file names, paths, addresses or account details.
 enum Diagnostics {
     /// Shown with the report so people know what they are pasting
+    /// Times in the report: 24-hour and plain ASCII (localized times can hold narrow spaces that paste badly)
+    static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
     static let issuesURL = URL(string: "https://github.com/beyond009/luce-player/issues/new/choose")!
 
     static func report(player: PlayerWindowController?) -> String {
@@ -14,6 +21,10 @@ enum Diagnostics {
             out += playback
         } else {
             out.append("Nothing playing")
+        }
+        let hangs = HangWatch.shared.recent
+        if !hangs.isEmpty {
+            out += ["", "Unresponsive moments (main thread blocked over \(Int(HangWatch.threshold)) s):"] + hangs.map { "  " + $0 }
         }
         return out.joined(separator: "\n")
     }
