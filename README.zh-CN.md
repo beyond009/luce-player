@@ -300,6 +300,12 @@ Luce 依赖系统的硬件解码器和 EDR 管线，开发和测试都只在 App
 </details>
 
 <details>
+<summary><b>怎么报告问题？</b></summary>
+
+在 Luce 里打开出问题的文件，选 **帮助 → 报告问题…**，在打开的页面里直接粘贴：诊断信息已经复制好了。内容是格式、解码路径、HDR 状态和系统信息，不含文件名、路径和网络地址。**复制诊断信息** 也在帮助菜单里和信息面板（<kbd>I</kbd>）下方。如果 Luce 崩溃了，请附上 `~/Library/Logs/DiagnosticReports` 里最新的 `Luce-….ips`。
+</details>
+
+<details>
 <summary><b>为什么 IINA、Infuse 里的 HDR 看起来更亮？</b></summary>
 
 Luce 把 HDR 的色调映射交给 macOS，所以亮度和 QuickTime、TV app 一样：按母版调色时的样子显示，标准假设在暗室里观看。IINA 等播放器自己渲染 HDR，会把暗部和中间调提亮，我们实测提亮了 2 到 4 倍，在《盗火线》这类调色偏暗的影片上最明显。两种做法都不算错，只是取舍不同。Luce 不做提亮，因为那需要用自己的色调映射替换系统的。测量数据见 [docs/performance.md](docs/performance.md#hdr-brightness)。

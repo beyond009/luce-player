@@ -267,6 +267,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// About: TMDB requires credit as the source of the film data
+    @objc func copyDiagnostics(_ sender: Any?) { player.copyDiagnostics(sender) }
+
+    /// Copies the diagnostics first, so the report can be pasted straight into the new issue
+    @objc func reportIssue(_ sender: Any?) {
+        player.copyDiagnostics(sender)
+        NSWorkspace.shared.open(Diagnostics.issuesURL)
+    }
+
+    @objc func openWebsite(_ sender: Any?) { NSWorkspace.shared.open(URL(string: "https://luce.d0d0d9.org/")!) }
+
     @objc func showAbout(_ sender: Any?) {
         let credits = NSMutableAttributedString(string: String(localized: "电影和剧集资料、图片来自 TMDB。\n"), attributes: [.font: NSFont.systemFont(ofSize: 11)])
         credits.append(NSAttributedString(string: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
@@ -432,6 +442,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.addItem(item(String(localized: "片库"), #selector(showLibrary(_:)), "l", target: self))
         main.addItem(submenu: win, title: String(localized: "窗口"))
         NSApp.windowsMenu = win
+
+        // Help
+        let help = NSMenu(title: String(localized: "帮助"))
+        help.addItem(item(String(localized: "复制诊断信息"), #selector(copyDiagnostics(_:)), "", target: self))
+        help.addItem(item(String(localized: "报告问题…"), #selector(reportIssue(_:)), "", target: self))
+        help.addItem(.separator())
+        help.addItem(item(String(localized: "Luce 网站"), #selector(openWebsite(_:)), "", target: self))
+        main.addItem(submenu: help, title: String(localized: "帮助"))
+        NSApp.helpMenu = help
         return main
     }
 

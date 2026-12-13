@@ -1,4 +1,6 @@
 # Headless tests and a Release build on every push and pull request.
+# The build happens once, on the newest macOS (the app uses macOS 26 APIs behind availability checks, so it needs the
+# newest SDK). The same test binaries and app then run on macOS 14 and 15, the older versions Luce supports.
 # The dependencies (FFmpeg etc., about 10 minutes to build) and the generated test media are cached.
 # Tests that need real-world samples (testsuite/real, not redistributable in CI) are skipped here; run them locally.
 name: Tests
@@ -74,7 +76,71 @@ jobs:
           key: ${{ steps.media.outputs.cache-primary-key }}
 
       - name: Headless tests
-        run: App/Tests/run.sh
+        run: LUCE_TEST_BIN=$RUNNER_TEMP/testbin App/Tests/run.sh
 
       - name: Release build
         run: App/build.sh
+
+      - name: App smoke test
+        run: scripts/smoke_app.sh App/build/Build/Products/Release/Luce.app
+
+      - name: Keep the build for older macOS
+        run: |
+          mkdir -p $RUNNER_TEMP/out
+          cp $RUNNER_TEMP/testbin/npt $RUNNER_TEMP/testbin/engt $RUNNER_TEMP/out/
+          ditto -c -k --keepParent App/build/Build/Products/Release/Luce.app $RUNNER_TEMP/out/Luce.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+
+  older-macos:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System
+        run: |
+          sw_vers
+          uname -m
+
+      # The engine test binary links FFmpeg from deps/prefix (same checkout path, so the same rpath)
+      - name: Restore dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: deps/prefix
+          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_deps.sh', 'scripts/patches/**') }}
+          fail-on-cache-miss: true
+
+      - name: Restore test media
+        uses: actions/cache/restore@v4
+        with:
+          path: testsuite/formats
+          key: media-${{ hashFiles('scripts/make_formats.sh') }}
+          fail-on-cache-miss: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: ${{ runner.temp }}/build
+
+      - name: Headless tests
+        run: |
+          B=$RUNNER_TEMP/build
+          chmod +x $B/npt $B/engt
+          $B/npt
+          $B/engt testsuite
+          defaults delete engt 2>/dev/null || true
+
+      - name: App smoke test
+        run: |
+          ditto -x -k $RUNNER_TEMP/build/Luce.zip $RUNNER_TEMP/app
+          scripts/smoke_app.sh $RUNNER_TEMP/app/Luce.app

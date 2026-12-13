@@ -1,0 +1,33 @@
+name: Problem report / 问题报告
+description: A file that does not play, wrong colours, a crash, or something else that does not work. 播放失败、颜色不对、崩溃或其他问题。
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 发生了什么
+      description: What you did, what you expected, and what you saw instead. 做了什么，期望看到什么，实际看到什么。
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / 诊断信息
+      description: |
+        In Luce, open the file, then choose **Help → Copy Diagnostics** (or press I and click **Copy Diagnostics**), and paste here. It holds format, decoding and system details, no file names or paths.
+        在 Luce 里打开这个文件，选 **帮助 → 复制诊断信息**（或按 I 后点 **复制诊断信息**），粘贴到这里。内容是格式、解码和系统信息，不含文件名和路径。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash log / 崩溃日志 (if Luce crashed / 如果崩溃了)
+      description: |
+        Open Console → Crash Reports, or the folder ~/Library/Logs/DiagnosticReports, and attach the newest Luce-….ips file.
+        打开「控制台」→ 崩溃报告，或文件夹 ~/Library/Logs/DiagnosticReports，附上最新的 Luce-….ips 文件。
+  - type: textarea
+    id: probe
+    attributes:
+      label: ffprobe output / ffprobe 输出 (optional / 可选)
+      description: "If you have FFmpeg: ffprobe -hide_banner \"file\". 装了 FFmpeg 的话可以附上。"
+      render: text

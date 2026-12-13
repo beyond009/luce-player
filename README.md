@@ -300,6 +300,12 @@ Press <kbd>I</kbd>. The info panel shows the HDR format (for example `IPTPQc2 (D
 </details>
 
 <details>
+<summary><b>How do I report a problem?</b></summary>
+
+Open the file in Luce, choose **Help → Report a Problem…** and paste into the issue that opens: the diagnostics are already on the clipboard. They hold the format, decoding path, HDR state and system details, with no file names, paths or addresses. **Copy Diagnostics** is also in the Help menu and under the info panel (<kbd>I</kbd>). If Luce crashed, attach the newest `Luce-….ips` from `~/Library/Logs/DiagnosticReports`.
+</details>
+
+<details>
 <summary><b>Why does HDR look brighter in IINA or Infuse?</b></summary>
 
 Luce leaves HDR tone mapping to macOS, so the picture has the same brightness as in QuickTime and the TV app: HDR is shown as it was mastered, for a dark room. IINA and some other players render HDR themselves and lift dark and mid tones, by 2 to 4 times in our measurements, most of all in darkly graded films such as Heat. Neither is broken; they make different choices. Luce has no brightness boost, because it would mean replacing the system's tone mapping. Measurements: [docs/performance.md](docs/performance.md#hdr-brightness).

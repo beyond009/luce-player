@@ -74,6 +74,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         super.init(window: w)
         w.delegate = self
         playerView.delegate = self
+        playerView.infoCopyButton.target = self
+        playerView.infoCopyButton.action = #selector(copyDiagnostics(_:))
         // Lid closed / sleep: pause (as AVPlayer does); do not resume automatically on wake
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, let e = self.engine, e.playing else { return }
@@ -138,11 +140,23 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     private func showOpenError(_ url: URL, _ text: String) {
         window?.title = "Luce"
+        // The error text starts with the file name; the report must not carry it
+        var anonymous = text
+        for n in [NetSource.title(url), url.lastPathComponent] where !n.isEmpty {
+            anonymous = anonymous.replacingOccurrences(of: n, with: "<file>")
+        }
+        let ext = url.pathExtension.isEmpty ? "" : " (.\(url.pathExtension.lowercased()))"
+        logEvent("open failed\(ext): " + anonymous.replacingOccurrences(of: "\n", with: " · "))
         let a = NSAlert()
         a.messageText = String(localized: "无法播放“\(NetSource.title(url))”")
         a.informativeText = text
         a.alertStyle = .warning
-        if let w = window { showWindow(nil); a.beginSheetModal(for: w) } else { a.runModal() }
+        a.addButton(withTitle: String(localized: "确定"))
+        a.addButton(withTitle: String(localized: "复制诊断信息"))
+        let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in
+            if r == .alertSecondButtonReturn { self?.copyDiagnostics(nil) }
+        }
+        if let w = window { showWindow(nil); a.beginSheetModal(for: w, completionHandler: done) } else { done(a.runModal()) }
     }
 
     /// smb:// etc.: mount the share first (the system shows a login dialog when needed), then open as a local file; a folder brings up a file picker
@@ -195,6 +209,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         engine = e
         e.onRecover = { [weak self] reason, gaveUp in
             guard let self else { return }
+            self.logEvent((gaveUp ? "playback error, paused: " : "recovered from: ") + reason)
             if gaveUp {
                 self.playerView.showToast(String(localized: "播放出错, 已暂停: \(reason)"), seconds: 5)
                 self.tick()
@@ -204,6 +219,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         e.onSystemDecoderFailed = { [weak self] reason in
             guard let self, let u = self.url, let pos = self.engine?.currentTime else { return }
             print("[fallback] system decoder failed (\(reason)); reopening with software decoding"); fflush(stdout)
+            self.logEvent("system decoder failed (\(reason)); reopened with software decoding")
             self.open(u, startAt: pos, softwareVideo: true)
             self.playerView.showToast(String(localized: "系统解码失败, 已改用软件解码"), seconds: 4)
         }
@@ -558,8 +574,60 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     }
 
     @objc func toggleInfo(_ sender: Any?) {
-        playerView.infoLabel.isHidden.toggle()
+        playerView.setInfoVisible(playerView.infoLabel.isHidden)
         tick()
+    }
+
+    // MARK: Diagnostics
+
+    /// Recent errors and fallbacks of this session (newest last), for "Copy Diagnostics"
+    private var events: [String] = []
+
+    private func logEvent(_ text: String) {
+        let t = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        // Errors can quote paths and addresses; the report keeps neither
+        let clean = text
+            .replacingOccurrences(of: #"[A-Za-z][A-Za-z0-9+.-]*://\S+"#, with: "<address>", options: .regularExpression)
+            .replacingOccurrences(of: #"/(Users|Volumes|private|tmp|var)/[^\n·]*"#, with: "<path>", options: .regularExpression)
+        events.append("\(t)  \(clean)")
+        if events.count > 20 { events.removeFirst(events.count - 20) }
+    }
+
+    @objc func copyDiagnostics(_ sender: Any?) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(Diagnostics.report(player: self), forType: .string)
+        if window?.isVisible == true { playerView.showToast(String(localized: "已复制诊断信息，可以粘贴到 GitHub 问题里"), seconds: 3) }
+    }
+
+    /// The playback part of the report: what is open and how it plays, with no file name, path or address
+    func diagnostics() -> [String]? {
+        var lines: [String] = []
+        if let e = engine, let d = demuxer, let u = url {
+            var source = u.isFileURL ? "local file" : "\(u.scheme ?? "?") stream"
+            if RemotePlayback.shared.isRemote(u) { source = "Jellyfin/Emby" }
+            else if u.isFileURL, let local = try? u.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal, !local {
+                source = "file on a network volume"
+            }
+            if d.disc != nil { source += ", Blu-ray folder" }
+            var head = "Playing: \(source)"
+            if !u.pathExtension.isEmpty { head += ", .\(u.pathExtension.lowercased())" }
+            if u.isFileURL, let size = try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                head += String(format: ", %.2f GB", Double(size) / 1e9)
+            }
+            head += String(format: ", at %.0f s", e.currentTime)
+            lines.append(head)
+            lines += infoText(e, d, forReport: true).split(separator: "\n").map { String($0) }
+            lines.append("")
+            lines.append("Streams")
+            lines += d.streamSummary.map { "  " + $0 }
+        }
+        if !events.isEmpty {
+            if !lines.isEmpty { lines.append("") }
+            lines.append("Events")
+            lines += events.map { "  " + $0 }
+        }
+        return lines.isEmpty ? nil : lines
     }
 
     @objc func cycleAudio(_ sender: Any?) {
@@ -761,7 +829,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         return mbps >= 10 ? String(format: "%.0f Mbps", mbps) : String(format: "%.1f Mbps", mbps)
     }
 
-    private func infoText(_ e: PlaybackEngine, _ d: Demuxer) -> String {
+    /// forReport: for "Copy Diagnostics", without the source line (it holds the path or address)
+    private func infoText(_ e: PlaybackEngine, _ d: Demuxer, forReport: Bool = false) -> String {
         let i = d.info
         let screen = window?.screen ?? NSScreen.main
         let edrNow = screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1
@@ -813,16 +882,16 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
          速度 \(Self.speedLabel(e.rate))  音频延迟 \(String(format: "%+.2f", e.audioDelay))s  字幕延迟 \(String(format: "%+.1f", subDelay))s
          章节 \(chapters.count)  文件夹 \(playlistIndex.map { "\($0 + 1)/\(playlist.count)" } ?? "-")
          已送入  视频 \(e.videoEnqueued) 帧  音频 \(e.audioEnqueued) 块
-         \(bufferLine(e))
+         \(bufferLine(e, source: !forReport))
         """)
     }
 
-    private func bufferLine(_ e: PlaybackEngine) -> String {
+    private func bufferLine(_ e: PlaybackEngine, source: Bool = true) -> String {
         let st = e.stats
         var s = String(format: String(localized: "缓冲  已预读 %.1f 秒 / %d MB"), st.aheadSeconds, st.bufferedBytes >> 20)
         if e.demuxer.isNetwork {
             s += String(localized: "  读取 \(Self.formatRate(downloadRate))  卡顿 \(st.stalls) 次")
-            if let u = url { s += String(localized: "\n 来源  \(u.isFileURL ? String(localized: "网络磁盘 ") + u.path : NetSource.displayString(u))") }
+            if source, let u = url { s += String(localized: "\n 来源  \(u.isFileURL ? String(localized: "网络磁盘 ") + u.path : NetSource.displayString(u))") }
         }
         return s
     }

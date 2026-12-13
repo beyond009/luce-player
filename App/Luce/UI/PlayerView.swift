@@ -65,6 +65,8 @@ final class PlayerView: NSView {
     }
 
     let infoLabel = NSTextField(labelWithString: "")
+    /// Under the info panel; shown and hidden with it (setInfoVisible)
+    let infoCopyButton = NSButton(title: String(localized: "复制诊断信息"), target: nil, action: nil)
     private let toastLabel = NSTextField(labelWithString: "")
     private let emptyLabel = NSTextField(labelWithString: String(localized: "将视频文件拖到这里，或按 ⌘O 打开\n按 ⇧⌘O 打开网络地址"))
     private let busyBox = NSVisualEffectView()   // Spinner + text on a dark rounded background, readable on bright pictures too
@@ -180,6 +182,13 @@ final class PlayerView: NSView {
         infoLabel.maximumNumberOfLines = 0
         infoLabel.isHidden = true
         addSubview(infoLabel)
+        infoCopyButton.bezelStyle = .inline
+        infoCopyButton.controlSize = .small
+        infoCopyButton.font = .systemFont(ofSize: 11)
+        infoCopyButton.appearance = NSAppearance(named: .darkAqua)
+        infoCopyButton.toolTip = String(localized: "复制格式、解码和系统信息，用于报告问题。不含文件名和路径。")
+        infoCopyButton.isHidden = true
+        addSubview(infoCopyButton)
 
         toastLabel.font = .systemFont(ofSize: 14, weight: .medium)
         toastLabel.textColor = .white
@@ -472,6 +481,8 @@ final class PlayerView: NSView {
 
         infoLabel.sizeToFit()
         infoLabel.frame.origin = CGPoint(x: 16, y: bounds.height - infoLabel.frame.height - 40)
+        infoCopyButton.sizeToFit()
+        infoCopyButton.frame.origin = CGPoint(x: 16, y: infoLabel.frame.minY - infoCopyButton.frame.height - 6)
         toastLabel.sizeToFit()
         toastLabel.frame.size.width += 24
         toastLabel.frame.size.height += 8
@@ -613,6 +624,12 @@ final class PlayerView: NSView {
             emptyLabel.isHidden = hasMedia; emptyIcon.isHidden = hasMedia
             needsLayout = true
         }
+    }
+
+    func setInfoVisible(_ visible: Bool) {
+        infoLabel.isHidden = !visible
+        infoCopyButton.isHidden = !visible
+        needsLayout = true
     }
 
     func showToast(_ text: String, seconds: TimeInterval = 2.5) {

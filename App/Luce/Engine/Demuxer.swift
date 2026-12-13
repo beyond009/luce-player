@@ -167,6 +167,57 @@ final class Demuxer {
     /// File metadata (title / artist / album …, lower-case keys) for the system's Now Playing
     private(set) var tags: [String: String] = [:]
 
+    /// The container and every stream as FFmpeg sees them, one line each, for "Copy Diagnostics". Built at open, so it
+    /// can be read from the main thread while the demux thread runs.
+    private(set) var streamSummary: [String] = []
+
+    private static func describeStreams(_ ctx: UnsafeMutablePointer<AVFormatContext>) -> [String] {
+        func name(_ p: UnsafePointer<CChar>?) -> String? { p.map { String(cString: $0) } }
+        let fmtName = name(ctx.pointee.iformat?.pointee.name) ?? "?"
+        let dur = ctx.pointee.duration > 0 ? String(format: "%.0f s", Double(ctx.pointee.duration) / Double(AV_TIME_BASE)) : "?"
+        let rate = ctx.pointee.bit_rate > 0 ? "\(ctx.pointee.bit_rate / 1000) kb/s" : "?"
+        var lines = ["container \(fmtName), \(dur), \(rate), \(ctx.pointee.nb_streams) streams, \(ctx.pointee.nb_chapters) chapters"]
+        for k in 0..<Int(ctx.pointee.nb_streams) {
+            guard let st = ctx.pointee.streams[k], let par = st.pointee.codecpar else { continue }
+            let p = par.pointee
+            var f = ["#\(k)", name(av_get_media_type_string(p.codec_type)) ?? "?", String(cString: avcodec_get_name(p.codec_id))]
+            if let prof = name(avcodec_profile_name(p.codec_id, p.profile)) { f.append(prof) }
+            if p.codec_tag != 0 {   // FFmpeg tags are little-endian: the first character is the low byte
+                let chars = (0..<4).map { UInt8((p.codec_tag >> ($0 * 8)) & 0xff) }
+                if chars.allSatisfy({ $0 >= 0x20 && $0 < 0x7f }) { f.append("tag " + String(decoding: chars, as: UTF8.self)) }
+            }
+            switch p.codec_type {
+            case AVMEDIA_TYPE_VIDEO:
+                f.append("\(p.width)x\(p.height)")
+                if let pix = name(av_get_pix_fmt_name(AVPixelFormat(rawValue: p.format))) { f.append(pix) }
+                if p.sample_aspect_ratio.num > 0 && p.sample_aspect_ratio.num != p.sample_aspect_ratio.den {
+                    f.append("SAR \(p.sample_aspect_ratio.num):\(p.sample_aspect_ratio.den)")
+                }
+                let fr = st.pointee.avg_frame_rate
+                if fr.num > 0 && fr.den > 0 { f.append(String(format: "%.3g fps", Double(fr.num) / Double(fr.den))) }
+                f.append([name(av_color_range_name(p.color_range)), name(av_color_space_name(p.color_space)),
+                          name(av_color_primaries_name(p.color_primaries)), name(av_color_transfer_name(p.color_trc))]
+                    .map { $0 ?? "?" }.joined(separator: "/"))
+                if p.field_order != AV_FIELD_PROGRESSIVE && p.field_order != AV_FIELD_UNKNOWN { f.append("interlaced") }
+                var sd = [String]()
+                for j in 0..<Int(p.nb_coded_side_data) {
+                    if let n = name(av_packet_side_data_name(p.coded_side_data[j].type)) { sd.append(n) }
+                }
+                if !sd.isEmpty { f.append("side data: " + sd.joined(separator: ", ")) }
+                if st.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0 { f.append("cover art") }
+            case AVMEDIA_TYPE_AUDIO:
+                f.append("\(p.sample_rate) Hz, \(p.ch_layout.nb_channels) ch")
+            default:
+                break
+            }
+            if p.extradata_size > 0 { f.append("extradata \(p.extradata_size) B") }
+            if let lang = av_dict_get(st.pointee.metadata, "language", nil, 0).flatMap({ name($0.pointee.value) }) { f.append(lang) }
+            if st.pointee.disposition & AV_DISPOSITION_DEFAULT != 0 { f.append("default") }
+            lines.append(f.joined(separator: ", "))
+        }
+        return lines
+    }
+
     /// True when the video goes to the system decoder (compressed samples); false for FFmpeg software decoding or audio-only
     var usesSystemDecoder: Bool { formatDescription != nil }
     /// Frames from the renderer or decoder are still IPT and need DoviMapper (screenshots, covers).
@@ -627,6 +678,7 @@ final class Demuxer {
     }
 
     private func finishSetup(_ ctx: UnsafeMutablePointer<AVFormatContext>) {
+        streamSummary = Self.describeStreams(ctx)
         // Metadata: the container first (MP3 ID3); for audio-only files, what is missing is filled from the audio stream (MKV / MP4 / FLAC sometimes write it only there).
         // Video files do not read the stream's: its title is the track name (e.g. "DTS-HD MA 5.1"), not the film's
         func readTags(_ dict: OpaquePointer?) {
