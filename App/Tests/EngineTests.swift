@@ -675,6 +675,102 @@ do {
     check(mountedImages().count == before, "ISO: nothing mounted after a failed attach")
 }
 
+// MARK: Disc images: mounts owned by others, ejected mounts, leftovers of dead processes
+
+func hdiutil(_ args: [String]) -> String {
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+    p.arguments = args
+    p.standardOutput = out; p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return "" }
+    let d = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return String(data: d, encoding: .utf8) ?? ""
+}
+/// hdiutil attach -nobrowse under dir; the mount point
+func attachISO(_ iso: URL, under dir: URL) -> String? {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let out = hdiutil(["attach", "-readonly", "-nobrowse", "-noautoopen", "-noverify", "-mountroot", dir.path, "-plist", iso.path])
+    guard let d = out.data(using: .utf8),
+          let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { return nil }
+    return (pl["system-entities"] as? [[String: Any]])?.compactMap { $0["mount-point"] as? String }.first
+}
+if let root = file("bluray/Fixture Film (2019)") {
+    DiscImage.detachDelay = 0.3
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent("LuceISOOwners-\(getpid())", isDirectory: true)
+    try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: dir) }
+    func attachedHere() -> [String] { DiscImage.attachedImages(under: dir) }
+    if let iso = makeISO(root, "OWNERS_TEST", in: dir) {
+        // Mounted by the user first (as Finder would): Luce plays from that mount and leaves it mounted
+        if let userMount = attachISO(iso, under: dir.appendingPathComponent("user")) {
+            do {
+                let d = try Demuxer(url: iso)
+                check(d.disc != nil, "ISO: an image the user mounted plays from that mount")
+            } catch { check(false, "ISO: an image the user mounted plays from that mount", "\(error)") }
+            spin(3)
+            check(fm.fileExists(atPath: (userMount as NSString).appendingPathComponent("BDMV")),
+                  "ISO: the user's own mount is not detached by Luce")
+            _ = hdiutil(["detach", userMount, "-force"])
+        } else { check(false, "ISO: attach as the user") }
+        spin(10) { attachedHere().isEmpty }
+
+        // Ejected outside Luce while open, then opened again: the old holder's release must not unmount the new one
+        do {
+            var d1: Demuxer? = try Demuxer(url: iso)
+            let first = d1?.disc?.root.path ?? ""
+            _ = hdiutil(["detach", first, "-force"])
+            let d2 = try Demuxer(url: iso)
+            d1 = nil
+            spin(2)
+            check(fm.fileExists(atPath: d2.disc!.root.appendingPathComponent("BDMV").path),
+                  "ISO: after an outside eject, the old holder's release leaves the new mount alone")
+            _ = d1
+        } catch { check(false, "ISO: reopen after an outside eject", "\(error)") }
+        spin(25) { attachedHere().isEmpty }
+        check(attachedHere().isEmpty, "ISO: unmounted once the new holder closes too", "\(attachedHere())")
+
+        // Left mounted by a Luce process that is gone: detached at launch; this process's own mounts stay
+        let deadPID = "99999"   // above the default pid range used on macOS
+        if let stale = attachISO(iso, under: DiscImage.mountBase.appendingPathComponent(deadPID)) {
+            DiscImage.detachLeftovers()
+            check(!fm.fileExists(atPath: (stale as NSString).appendingPathComponent("BDMV")),
+                  "ISO: a dead process's leftover mount is detached at launch")
+            check(!fm.fileExists(atPath: DiscImage.mountBase.appendingPathComponent(deadPID).path), "ISO: its empty folder is removed")
+        } else { check(false, "ISO: attach as a dead process") }
+        spin(10) { attachedHere().isEmpty }
+    }
+}
+
+// MARK: ASS: the lower block, for placing the second subtitle
+
+if let a = AssRenderer(fonts: []) {
+    let ass = """
+    [Script Info]
+    ScriptType: v4.00+
+    PlayResX: 1920
+    PlayResY: 1080
+
+    [V4+ Styles]
+    Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+    Style: Default,Helvetica,60,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,40,1
+
+    [Events]
+    Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+    Dialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,{\\an8}SIGN AT THE TOP
+    Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,Dialogue line one\\NDialogue line two
+    """
+    a.setTrack(file: Data(ass.utf8), source: "lower.ass")
+    let size = CGSize(width: 1920, height: 1080)
+    let both = a.render(at: 1, frame: size, video: size, force: true)
+    let lt = a.lowerTop ?? -1
+    check(both?.image != nil && (both?.rect.minY ?? 999) < 200, "ASS lower block: the image covers the sign at the top")
+    check(lt > 540 && lt < 1080 - 60, "ASS lower block: its top is that of the dialogue, not of the sign", "\(lt)")
+    _ = a.render(at: 3, frame: size, video: size, force: true)
+    check(a.lowerTop == nil, "ASS lower block: none while only the sign shows", "\(a.lowerTop ?? -1)")
+} else { check(false, "ASS lower block: renderer") }
+
 // MARK: Folder playlist (previous / next, auto-advance)
 
 do {

@@ -9,7 +9,7 @@
 #  5. DMG: Luce.app, an Applications link, LICENSE.txt, THIRD_PARTY_NOTICES.txt, "打不开？Can't open.txt"
 #     (scripts/release/cant-open.txt). APFS, UDZO, verified.
 #  6. gh release create v<version> (a pre-release unless --final, which also marks it Latest), with the DMG and the unchanged LGPL sources (FFmpeg, FriBidi).
-#  7. Homebrew: points Casks/luce.rb in beyond009/homebrew-tap at the new DMG (version and SHA-256), pushed.
+#  7. Homebrew (with --final only): points Casks/luce.rb in beyond009/homebrew-tap at the new DMG (version and SHA-256), pushed.
 # --dry-run changes nothing: the version bump is applied in the clone only, and nothing is committed or published.
 #
 # Release notes: bilingual, neutral technical wording (see earlier releases). Network: set PROXY=http://host:port
@@ -126,13 +126,17 @@ gh release create $TAG --repo $REPO --target $SHA $KIND --title "Luce $VER" --no
 gh release view $TAG --repo $REPO --json url,assets -q '.url, (.assets[] | "  " + .name + " " + (.size|tostring))'
 git fetch -q --tags origin
 
-# 7. Homebrew tap
-step "Homebrew tap"
-SUM=$(shasum -a 256 $DMG | cut -d' ' -f1)
-git clone -q https://github.com/$TAP.git $W/tap
-CASK=$W/tap/Casks/luce.rb
-sed -i '' -E "s/^  version \".*\"/  version \"$VER\"/; s/^  sha256 \".*\"/  sha256 \"$SUM\"/" $CASK
-grep -q "version \"$VER\"" $CASK && grep -q "sha256 \"$SUM\"" $CASK || die "could not update $CASK"
-git -C $W/tap commit -q -am "luce $VER"
-git -C $W/tap push -q origin main
-print "  $TAP: luce $VER ($SUM)"
+# 7. Homebrew tap: regular releases only (brew install should not hand out a pre-release)
+if (( FINAL )); then
+  step "Homebrew tap"
+  SUM=$(shasum -a 256 $DMG | cut -d' ' -f1)
+  git clone -q https://github.com/$TAP.git $W/tap
+  CASK=$W/tap/Casks/luce.rb
+  sed -i '' -E "s/^  version \".*\"/  version \"$VER\"/; s/^  sha256 \".*\"/  sha256 \"$SUM\"/" $CASK
+  grep -q "version \"$VER\"" $CASK && grep -q "sha256 \"$SUM\"" $CASK || die "could not update $CASK"
+  git -C $W/tap commit -q -am "luce $VER"
+  git -C $W/tap push -q origin main
+  print "  $TAP: luce $VER ($SUM)"
+else
+  print "  Homebrew tap left alone (pre-release; --final updates it)"
+fi

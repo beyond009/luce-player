@@ -758,7 +758,15 @@ final class PlayerView: NSView {
                 }
                 l.frame = f
                 subLayer.addSublayer(l)
-                noteLower(f)
+                if let lt = ev.lowerTop {
+                    // ASS: only the lower block counts (a sign at the top of the picture is part of the same image)
+                    let sy = area.height / ev.canvas.height
+                    primaryTop = max(primaryTop ?? 0, area.maxY - lt * sy)
+                } else if ev.canvasIsVisibleArea {
+                    // ASS with nothing in the lower half: only signs, the second subtitle keeps its usual place
+                } else {
+                    noteLower(f)
+                }
             }
             // Text subtitles: bottom centre, size scales with video height; size, colour, effects and position are in SubtitleStyle (changed in settings)
             if let text = ev.text {

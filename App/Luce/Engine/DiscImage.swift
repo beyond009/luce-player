@@ -1,6 +1,7 @@
 // Blu-ray disc images (.iso): mounted read-only with hdiutil(1), the documented disk-image tool that ships with macOS,
-// then played as a BDMV folder (BluRay.swift). Mounts are hidden from Finder (-nobrowse) and live under a folder of our
-// own, so ones left behind by a crash can be found and detached at the next launch.
+// then played as a BDMV folder (BluRay.swift). Mounts are hidden from Finder (-nobrowse) and live under a folder per
+// Luce process, so ones left behind by a crash can be found and detached at the next launch without touching another
+// running Luce. An image the user already mounted (in Finder) is used where it is and left mounted.
 // Each Demuxer holds the image while it is open; the image is detached a few seconds after the last one lets go,
 // so reopening (software fallback, the scrub preview, the next probe) does not mount it again.
 
@@ -28,16 +29,22 @@ enum DiscImage {
         }
     }
 
-    /// Where images are mounted: inside the per-user temporary folder
+    /// Where images are mounted: a folder per process inside the per-user temporary folder, so one Luce never
+    /// detaches what another running Luce has mounted
+    static let mountBase = FileManager.default.temporaryDirectory.appendingPathComponent("LuceDiscImages", isDirectory: true)
     static let mountRoot: URL = {
-        let u = FileManager.default.temporaryDirectory.appendingPathComponent("LuceDiscImages", isDirectory: true)
+        let u = mountBase.appendingPathComponent("\(getpid())", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }()
 
-    private struct Mount { var point: URL; var users: Int; var generation: Int }
+    /// owned: mounted by us under mountRoot. An image the user had already mounted (in Finder) is borrowed: hdiutil
+    /// hands back its existing mount, which is used but never detached by Luce
+    private struct Mount { var point: URL; var users: Int; var generation: Int; var owned: Bool }
     private static let lock = NSLock()          // guards mounts
-    private static let attachLock = NSLock()    // one hdiutil attach at a time, so one image is never mounted twice
+    /// Held around every hdiutil attach and detach: one image is never mounted twice, and a delayed detach cannot
+    /// unmount an image that a new open has just picked up
+    private static let attachLock = NSLock()
     private static var mounts: [String: Mount] = [:]
     private static var generation = 0
     static var detachDelay: Double = 8
@@ -54,12 +61,15 @@ enum DiscImage {
             lock.unlock()
             return try checked(m.point, key)
         }
+        // An entry whose volume is gone (ejected outside Luce): its holders will still release, so their count is kept
+        let earlier = mounts[key]?.users ?? 0
         lock.unlock()
         if cancelled() { throw Failure.cancelled }
         let point = try attach(key, cancelled: cancelled)
+        let owned = isUnder(point, mountRoot)
         lock.lock()
         generation += 1
-        mounts[key] = Mount(point: point, users: 1, generation: generation)
+        mounts[key] = Mount(point: point, users: earlier + 1, generation: generation, owned: owned)
         lock.unlock()
         return try checked(point, key)
     }
@@ -83,37 +93,60 @@ enum DiscImage {
         lock.unlock()
         guard m.users <= 0 else { return }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + detachDelay) {
+            attachLock.lock(); defer { attachLock.unlock() }
             lock.lock()
             // Still unused, and not unmounted and mounted again meanwhile
             guard let m = mounts[key], m.users <= 0, m.generation == gen else { lock.unlock(); return }
             mounts[key] = nil
             lock.unlock()
-            detach(m.point, force: false)
+            if m.owned { detach(m.point, force: false) }
         }
     }
 
-    /// At quit: everything we mounted
+    /// At quit: everything we mounted (not images the user had mounted)
     static func detachAll() {
         lock.lock()
-        let points = mounts.values.map(\.point)
+        let points = mounts.values.filter(\.owned).map(\.point)
         mounts.removeAll()
         lock.unlock()
         for p in points { detach(p, force: true) }
     }
 
-    /// At launch: images left mounted under our folder by a previous run that did not quit normally
+    /// At launch: images left mounted by Luce processes that are no longer running (a crash, a forced quit)
     static func detachLeftovers() {
-        let root = mountRoot.resolvingSymlinksInPath().path
+        let base = mountBase.resolvingSymlinksInPath().path
+        for (_, point) in attached() {
+            let real = URL(fileURLWithPath: point).resolvingSymlinksInPath().path
+            guard real.hasPrefix(base + "/") else { continue }
+            // LuceDiscImages/<pid>/<volume>: kept while that process lives
+            let owner = real.dropFirst(base.count + 1).split(separator: "/").first.flatMap { Int32($0) }
+            if let pid = owner, pid == getpid() || kill(pid, 0) == 0 || errno == EPERM { continue }
+            detach(URL(fileURLWithPath: point), force: true)
+        }
+        // Empty folders of processes that are gone
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: mountBase.path)) ?? [] {
+            guard let pid = Int32(name), pid != getpid(), kill(pid, 0) != 0, errno == ESRCH else { continue }
+            rmdir(mountBase.appendingPathComponent(name).path)
+        }
+    }
+
+    /// (image path, mount point) of every attached image
+    private static func attached() -> [(String, String)] {
         guard let out = run(["info", "-plist"]).out,
               let plist = try? PropertyListSerialization.propertyList(from: out, format: nil) as? [String: Any],
-              let images = plist["images"] as? [[String: Any]] else { return }
+              let images = plist["images"] as? [[String: Any]] else { return [] }
+        var r: [(String, String)] = []
         for img in images {
+            let path = img["image-path"] as? String ?? ""
             for e in img["system-entities"] as? [[String: Any]] ?? [] {
-                guard let p = e["mount-point"] as? String else { continue }
-                let real = URL(fileURLWithPath: p).resolvingSymlinksInPath().path
-                if real.hasPrefix(root + "/") { detach(URL(fileURLWithPath: p), force: true) }
+                if let p = e["mount-point"] as? String { r.append((path, p)) }
             }
         }
+        return r
+    }
+
+    private static func isUnder(_ point: URL, _ dir: URL) -> Bool {
+        point.resolvingSymlinksInPath().path.hasPrefix(dir.resolvingSymlinksInPath().path + "/")
     }
 
     // MARK: hdiutil
@@ -122,8 +155,21 @@ enum DiscImage {
         let r = run(["attach", "-readonly", "-nobrowse", "-noautoopen", "-noverify",
                      "-mountroot", mountRoot.path, "-plist", path], cancelled: cancelled)
         if r.cancelled {
-            // It may have mounted just before being stopped: nothing will use it
+            // It may have mounted just before being stopped: nothing will use it, so it goes now
+            let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            for (image, point) in attached()
+            where URL(fileURLWithPath: image).resolvingSymlinksInPath().path == real && isUnder(URL(fileURLWithPath: point), mountRoot) {
+                detach(URL(fileURLWithPath: point), force: true)
+            }
             throw Failure.cancelled
+        }
+        // Already attached elsewhere (the user opened it in Finder): hdiutil refuses a second attach ("Resource busy"),
+        // so that mount is used as it is. It is not under mountRoot, so Luce never detaches it
+        if r.status != 0 {
+            let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            if let (_, point) = attached().first(where: { URL(fileURLWithPath: $0.0).resolvingSymlinksInPath().path == real }) {
+                return URL(fileURLWithPath: point, isDirectory: true)
+            }
         }
         guard r.status == 0, let out = r.out,
               let plist = try? PropertyListSerialization.propertyList(from: out, format: nil) as? [String: Any],

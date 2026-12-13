@@ -19,6 +19,9 @@ struct SubEvent {
     var canvasIsVisibleArea = false
     /// Place the canvas at its own aspect ratio instead of stretching it to the picture (PGS canvases are 1920×1080 while many encodes crop to 2.40:1)
     var keepCanvasAspect = false
+    /// ASS: top (canvas y, origin top left) of the bitmaps in the lower half of the canvas. The image covers every
+    /// bitmap, signs at the top included; the second subtitle goes above this instead
+    var lowerTop: CGFloat?
 }
 
 /// Style markers in text subtitles (private-use characters that never appear in normal text). SubEvent.text carries them; remove them with SubMark.plain before display, or split into runs with SubMark.runs

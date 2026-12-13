@@ -127,7 +127,21 @@ final class AssRenderer {
         var changed: Int32 = 0
         let head = ass_render_frame(renderer, track, Int64(time * 1000), &changed)
         if changed == 0 && !force && !sizeChanged { return nil }
+        lowerTop = Self.lowerTop(head, height: Int(frame.height))
         return Self.composite(head)
+    }
+
+    /// Of the last render: top of the bitmaps whose middle lies in the lower half of the frame (nil when none)
+    private(set) var lowerTop: CGFloat?
+
+    private static func lowerTop(_ head: UnsafeMutablePointer<ASS_Image>?, height: Int) -> CGFloat? {
+        var top = Int.max
+        var p = head
+        while let img = p?.pointee {
+            if img.w > 0, img.h > 0, Int(img.dst_y) + Int(img.h) / 2 > height / 2 { top = min(top, Int(img.dst_y)) }
+            p = img.next
+        }
+        return top == Int.max ? nil : CGFloat(top)
     }
 
     /// libass bitmap list -> one premultiplied RGBA image (covering only the bounding box of all bitmaps)

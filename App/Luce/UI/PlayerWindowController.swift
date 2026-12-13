@@ -1011,13 +1011,25 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         var audio = d.audioTracks.isEmpty ? String(localized: "无音轨") : String(localized: "关闭")
         let sel = d.selection
         if let a = sel.audioLabel { audio = a }
+        if forReport, let ai = sel.audioIndex, let t = d.audioTracks.first(where: { $0.index == ai }), !t.title.isEmpty {
+            audio = audio.replacingOccurrences(of: " " + t.title, with: "")   // track titles come from the file: left out
+        }
         if let ar = e.audioRenderer, ar.status == .failed { audio += String(localized: "  失败: \(ar.error?.localizedDescription ?? "?")") }
         var sub = d.subtitleTracks.isEmpty && externalSubs.isEmpty ? String(localized: "无字幕轨") : String(localized: "关闭")
-        if let k = activeExternal { sub = externalSubs[k].name + String(localized: " (\(externalSubs[k].events.count) 条)") }
+        // The report keeps no names: an external file appears by its extension, a track without its title
+        let external = { (k: Int) in forReport ? "external .\(self.externalSubs[k].url.pathExtension.lowercased())" : self.externalSubs[k].name }
+        let track = { (t: Track) in forReport && !t.title.isEmpty ? t.label.replacingOccurrences(of: " " + t.title, with: "") : t.label }
+        if let k = activeExternal { sub = external(k) + String(localized: " (\(externalSubs[k].events.count) 条)") }
         if let si = sel.subtitleIndex, let t = d.subtitleTracks.first(where: { $0.index == si }) {
-            sub = t.label + (sel.subtitleIsBitmap ? String(localized: " (图形)") : String(localized: " (文本)"))
+            sub = track(t) + (sel.subtitleIsBitmap ? String(localized: " (图形)") : String(localized: " (文本)"))
         }
-        if let s2 = secondLabel {
+        if let src = second {
+            var s2 = secondLabel ?? "?"
+            switch src {
+            case .external(let k) where externalSubs.indices.contains(k): s2 = external(k)
+            case .stream(let i): if let t = d.subtitleTracks.first(where: { $0.index == i }) { s2 = track(t) }
+            default: break
+            }
             sub += String(localized: "  ·  第二字幕 \(s2) (延迟 \(String(format: "%+.1f", subDelay2))s)")
         }
         // Whether HDR actually reaches the screen: HDR content and the system giving the window headroom above SDR white
@@ -1178,6 +1190,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 var ev = SubEvent(start: 0, end: .infinity, text: nil, canvas: frame)
                 ev.canvasIsVisibleArea = true
                 if let img = r.image { ev.images = [(img, r.rect)] }
+                ev.lowerTop = a.lowerTop
                 shownAss = r.image == nil ? [] : [ev]
             } else if wasAss && !force && secondKey == shownSecondKey {
                 return   // nothing changed
