@@ -1,6 +1,7 @@
 # Headless tests and a Release build on every push and pull request.
 # The build happens once, on the newest macOS (the app uses macOS 26 APIs behind availability checks, so it needs the
-# newest SDK). The same test binaries and app then run on macOS 14 and 15, the older versions Luce supports.
+# newest SDK). The same test binaries and app then run on macOS 15. GitHub no longer offers macOS 14 runners, so
+# macOS 14 is covered only by the macOS 14 deployment target of the app and the test binaries.
 # The dependencies (FFmpeg etc., about 10 minutes to build) and the generated test media are cached.
 # Tests that need real-world samples (testsuite/real, not redistributable in CI) are skipped here; run them locally.
 name: Tests
@@ -85,10 +86,6 @@ jobs:
         timeout-minutes: 8
         run: scripts/smoke_app.sh App/build/Build/Products/Release/Luce.app < /dev/null
 
-      - name: Processes left after the smoke test
-        if: always()
-        run: ps -axo pid,ppid,pgid,etime,command | grep -viE "^ *[0-9]+ +1 .*(/System/|/usr/libexec/|/usr/sbin/)" | tail -40
-
       - name: Keep the build for older macOS
         run: |
           mkdir -p $RUNNER_TEMP/out
@@ -106,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

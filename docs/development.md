@@ -71,7 +71,7 @@ Things macOS insists on:
 
 ## Testing
 
-- **CI:** `.github/workflows/tests.yml` runs the headless tests, a Release build and `scripts/smoke_app.sh` (nine samples played in the built app) on every push to `main` and on pull requests. It builds once on the newest macOS, then runs the same test binaries and app on macOS 14 and 15. The test binaries are built for macOS 14 (`-target …-apple-macos14.0`), so a newer API used without an availability check fails to compile. Dependencies and generated media are cached. Cases that need real-world samples are skipped there.
+- **CI:** `.github/workflows/tests.yml` runs the headless tests, a Release build and `scripts/smoke_app.sh` (nine samples played in the built app) on every push to `main` and on pull requests. It builds once on the newest macOS, then runs the same test binaries and app on macOS 15 (GitHub no longer has macOS 14 runners). The test binaries are built for macOS 14 (`-target …-apple-macos14.0`), so a newer API used without an availability check fails to compile. Dependencies and generated media are cached. Cases that need real-world samples are skipped there.
 - **Before pushing:** `git config core.hooksPath scripts/hooks` (once per clone) makes `git push` run the headless tests first when the push touches `App/`. `git push --no-verify` skips it.
 
 Test media is generated, never committed (`testsuite/` is git-ignored):
