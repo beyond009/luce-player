@@ -251,6 +251,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             self?.refreshSubtitles(force: true)
         }
         engine = e
+        e.onAudioShort = { [weak self] text in self?.logEvent(text) }
         e.onRecover = { [weak self] reason, gaveUp in
             guard let self else { return }
             self.logEvent((gaveUp ? "playback error, paused: " : "recovered from: ") + reason)

@@ -108,6 +108,11 @@ final class PlaybackEngine {
     var onSystemDecoderFailed: ((_ reason: String) -> Void)?
     private var probe: FrameProbe?   // diagnostics: LUCE_FRAME_PROBE=1
 
+    /// Called on the main thread when the audio queued in the renderer ran nearly dry during playback without a stall
+    /// being declared (a short dropout may be heard). Diagnostics only: nothing is changed
+    var onAudioShort: ((String) -> Void)?
+    private var audioShortNoted = false   // queue: one report per dip
+
     /// Subtitle callback (main thread)
     var onSubtitle: ((SubEvent) -> Void)?
     var onSubtitleReset: (() -> Void)?
@@ -553,6 +558,7 @@ final class PlaybackEngine {
         cond.unlock()
         // Playing: the renderers are nearly out of data and nothing new is coming -> pause and buffer
         guard !eof, wantPlaying else { return }
+        noteAudioLead()
         // After setRate(_:time:) currentTime() keeps the old value for a short while (e.g. the pre-seek time after seeking back):
         // no check in the first second after starting, and readings before the start point do not count
         guard CFAbsoluteTimeGetCurrent() - clockStartedAt > 1 else { return }
@@ -572,6 +578,34 @@ final class PlaybackEngine {
         setShared { $0.buffering = true; $0.stalls += 1; $0.targetAhead = limits.resumeAhead }
         cond.lock(); playheadOverride = now.seconds; cond.unlock()
         log(String(format: "[buffer] 数据不够, 在 %.2f 秒处暂停缓冲", now.seconds))
+    }
+
+    /// Seconds of audio queued in the renderer ahead of the clock (diagnostics; nil when none is queued)
+    var audioQueuedSeconds: Double? {
+        queue.sync {
+            guard audioBufferedUntil.isValid else { return nil }
+            return (audioBufferedUntil - synchronizer.currentTime()).seconds
+        }
+    }
+
+    /// Queue, while playing. Reports a dip of the queued audio below 0.2 s; re-armed once it is back above 0.5 s (normally 0.5–1 s is queued)
+    private func noteAudioLead() {
+        guard audioExpected, audioRenderer != nil, audioBufferedUntil.isValid,
+              CFAbsoluteTimeGetCurrent() - clockStartedAt > 2 else { return }
+        let now = synchronizer.currentTime()
+        guard now >= startTime else { return }
+        let lead = (audioBufferedUntil - now).seconds
+        if lead > 0.5 { audioShortNoted = false; return }
+        guard lead < 0.2, !audioShortNoted else { return }
+        audioShortNoted = true
+        let videoLead = videoBufferedUntil.isValid ? (videoBufferedUntil - now).seconds : -1
+        let (count, bytes, ahead): (Int, Int, Double) = { cond.lock(); defer { cond.unlock() }
+            return (bufferedCount, bufferBytes, readAheadUntil - now.seconds) }()
+        let text = String(format: "audio ran short at %.1f s: %.2f s queued (video %.2f s), pending %d video / %d audio, "
+                          + "read-ahead %d packets %.1f MB %.1f s", now.seconds, lead, videoLead, pendingVideo.count,
+                          pendingAudio.count, count, Double(bytes) / 1e6, ahead)
+        log("[audio] " + text)
+        DispatchQueue.main.async { self.onAudioShort?(text) }
     }
 
     // MARK: Upcoming presentation time hints
