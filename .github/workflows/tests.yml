@@ -82,7 +82,12 @@ jobs:
         run: App/build.sh
 
       - name: App smoke test
-        run: scripts/smoke_app.sh App/build/Build/Products/Release/Luce.app
+        timeout-minutes: 8
+        run: scripts/smoke_app.sh App/build/Build/Products/Release/Luce.app < /dev/null
+
+      - name: Processes left after the smoke test
+        if: always()
+        run: ps -axo pid,ppid,pgid,etime,command | grep -viE "^ *[0-9]+ +1 .*(/System/|/usr/libexec/|/usr/sbin/)" | tail -40
 
       - name: Keep the build for older macOS
         run: |
@@ -141,6 +146,7 @@ jobs:
           defaults delete engt 2>/dev/null || true
 
       - name: App smoke test
+        timeout-minutes: 8
         run: |
           ditto -x -k $RUNNER_TEMP/build/Luce.zip $RUNNER_TEMP/app
-          scripts/smoke_app.sh $RUNNER_TEMP/app/Luce.app
+          scripts/smoke_app.sh $RUNNER_TEMP/app/Luce.app < /dev/null

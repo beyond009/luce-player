@@ -54,4 +54,5 @@ if [[ -n ${CI:-} && -f $DIR/h_hevc10_pq_sei.mkv ]]; then
   fi
   print -r -- "$report" | sed 's/^/    /'
 fi
+print "smoke test finished (exit $fail)"
 exit $fail
