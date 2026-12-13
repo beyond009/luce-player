@@ -771,6 +771,55 @@ if let a = AssRenderer(fonts: []) {
     check(a.lowerTop == nil, "ASS lower block: none while only the sign shows", "\(a.lowerTop ?? -1)")
 } else { check(false, "ASS lower block: renderer") }
 
+// MARK: Audio replay after the system flushes the renderer (AirPods reconnecting)
+
+do {
+    /// A silent PCM buffer of 1024 frames (about 21 ms) at 48 kHz starting at sample `at`
+    func pcm(_ at: Int64) -> CMSampleBuffer {
+        var asbd = AudioStreamBasicDescription(mSampleRate: 48000, mFormatID: kAudioFormatLinearPCM,
+                                               mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                                               mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8,
+                                               mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+        var fd: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
+                                       magicCookie: nil, extensions: nil, formatDescriptionOut: &fd)
+        var bb: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: 8192, blockAllocator: nil,
+                                           customBlockSource: nil, offsetToData: 0, dataLength: 8192,
+                                           flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &bb)
+        var sb: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: bb!, formatDescription: fd!,
+                                                             sampleCount: 1024, presentationTimeStamp: CMTime(value: at, timescale: 48000),
+                                                             packetDescriptions: nil, sampleBufferOut: &sb)
+        return sb!
+    }
+    var r = AudioReplay()
+    // 10.7 s handed over while the clock runs 1 s behind the newest buffer (the renderer's usual lead)
+    for k in 0..<500 {
+        let sb = pcm(Int64(k) * 1024)
+        r.append(sb, now: AudioReplay.end(sb) - CMTime(seconds: 1, preferredTimescale: 48000))
+    }
+    let endTime = CMTime(value: 500 * 1024, timescale: 48000)
+    let clock = endTime - CMTime(seconds: 1, preferredTimescale: 48000)
+    let lost = r.from(clock) ?? []
+    check(!lost.isEmpty && CMSampleBufferGetPresentationTimeStamp(lost[0]) <= clock && AudioReplay.end(lost[0]) > clock,
+          "audio replay: starts with the buffer playing at the flush time")
+    check(lost.last.map(AudioReplay.end) == endTime, "audio replay: runs to the end of what was handed over")
+    check(abs(Double(lost.count) - 48000.0 / 1024) <= 1, "audio replay: the second the renderer held", "\(lost.count)")
+    check(r.from(clock - CMTime(seconds: 0.4, preferredTimescale: 48000)) != nil, "audio replay: a margin behind the clock is kept")
+    check(r.from(CMTime(seconds: 5, preferredTimescale: 48000)) == nil, "audio replay: older than what is kept -> nil (refill in place)")
+    // A lead of several seconds (the renderer took more after an earlier refill): still covered
+    var big = AudioReplay()
+    for k in 0..<500 {
+        let sb = pcm(Int64(k) * 1024)
+        big.append(sb, now: AudioReplay.end(sb) - CMTime(seconds: 4, preferredTimescale: 48000))
+    }
+    check(big.from(endTime - CMTime(seconds: 4, preferredTimescale: 48000)) != nil, "audio replay: covers a 4 s lead too")
+    check(r.from(.invalid) == nil, "audio replay: no flush time -> nil")
+    r.clear()
+    check(r.from(clock) == nil, "audio replay: nothing after a seek")
+}
+
 // MARK: Folder playlist (previous / next, auto-advance)
 
 do {

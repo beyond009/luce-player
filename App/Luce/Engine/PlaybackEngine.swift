@@ -108,6 +108,11 @@ final class PlaybackEngine {
     var onSystemDecoderFailed: ((_ reason: String) -> Void)?
     private var probe: FrameProbe?   // diagnostics: LUCE_FRAME_PROBE=1
 
+    /// Called on the main thread after the system flushed the audio renderer (an output reconnecting) and the audio was
+    /// handed over again from that time, with the picture left alone
+    var onAudioRefed: ((Double) -> Void)?
+    private var replay = AudioReplay()   // queue
+
     /// Called on the main thread when the audio queued in the renderer ran nearly dry during playback without a stall
     /// being declared (a short dropout may be heard). Diagnostics only: nothing is changed
     var onAudioShort: ((String) -> Void)?
@@ -297,6 +302,7 @@ final class PlaybackEngine {
             self.videoRenderer.flush()
             self.resetUpcomingTimes()
             self.audioRenderer?.flush()
+            self.replay.clear()
             self.gainObservers.forEach { self.synchronizer.removeTimeObserver($0) }
             self.gainObservers.removeAll()
             self.pendingVideo.removeAll()
@@ -498,6 +504,7 @@ final class PlaybackEngine {
                     if audioShift != .zero, let shifted = Self.shifted(sb, by: audioShift) { sb = shifted }
                     if gainEnqueue != 1, let louder = Self.amplified(sb, by: gainEnqueue) { sb = louder }
                     a.enqueue(sb)
+                    replay.append(sb, now: synchronizer.currentTime())
                     countLock.withLock { _audioEnqueued += 1 }
                     audioBufferedUntil = CMSampleBufferGetPresentationTimeStamp(sb) + CMSampleBufferGetDuration(sb)
                 }
@@ -580,6 +587,18 @@ final class PlaybackEngine {
         log(String(format: "[buffer] 数据不够, 在 %.2f 秒处暂停缓冲", now.seconds))
     }
 
+    /// Queue. After an automatic flush: hands the renderer again what it lost, as it was enqueued (delay and gain
+    /// already applied), ahead of the pending audio, which comes later in time.
+    /// false when the kept audio does not reach back to that time (then the caller refills in place)
+    private func refeedAudio(from time: CMTime) -> Bool {
+        guard !stopped, !waiting, let a = audioRenderer, let lost = replay.from(time) else { return false }
+        for sb in lost { a.enqueue(sb) }   // what the renderer held, whether or not it asks for more
+        log(String(format: "[audio] renderer flushed by the system at %.2f s: %d buffers handed over again", time.seconds, lost.count))
+        if starved { starved = false; beginFeeding() }
+        pump()
+        return true
+    }
+
     /// Seconds of audio queued in the renderer ahead of the clock (diagnostics; nil when none is queued)
     var audioQueuedSeconds: Double? {
         queue.sync {
@@ -643,8 +662,17 @@ final class PlaybackEngine {
     private func installObservers() {
         let nc = NotificationCenter.default
         if let a = audioRenderer {
-            observers.append(nc.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: a, queue: .main) { [weak self] _ in
-                self?.recover(String(localized: "音频输出设备变了"), skipAhead: false)
+            observers.append(nc.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: a, queue: .main) { [weak self] n in
+                guard let self else { return }
+                let at = (n.userInfo?[AVSampleBufferAudioRendererFlushTimeKey] as? NSValue)?.timeValue ?? .invalid
+                // Audio alone handed over again from the flush time; the picture keeps playing. Otherwise a refill in place
+                self.queue.async {
+                    let refed = self.refeedAudio(from: at)
+                    DispatchQueue.main.async {
+                        if refed { self.onAudioRefed?(at.seconds) }
+                        else { self.recover(String(localized: "音频输出设备变了"), skipAhead: false) }
+                    }
+                }
             })
         }
         observers.append(nc.addObserver(forName: AVSampleBufferVideoRenderer.requiresFlushToResumeDecodingDidChangeNotification,
@@ -827,6 +855,7 @@ final class PlaybackEngine {
             self.videoRenderer.flush()
             self.resetUpcomingTimes()
             self.audioRenderer?.flush()
+            self.replay.clear()
             self.resetGainSwitches()
             self.pendingVideo.removeAll()
             self.pendingAudio.removeAll()

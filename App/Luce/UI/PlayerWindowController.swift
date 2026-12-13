@@ -252,6 +252,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         engine = e
         e.onAudioShort = { [weak self] text in self?.logEvent(text) }
+        e.onAudioRefed = { [weak self] t in
+            self?.logEvent(String(format: "audio output flushed by the system at %.1f s; audio handed over again, picture untouched", t))
+        }
         e.onRecover = { [weak self] reason, gaveUp in
             guard let self else { return }
             self.logEvent((gaveUp ? "playback error, paused: " : "recovered from: ") + reason)
