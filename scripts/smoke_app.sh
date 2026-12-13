@@ -19,7 +19,8 @@ for c in $CLIPS; do
   if [[ ! -f $f ]]; then print "MISSING  $c"; fail=1; continue; fi
   # A run that does not quit by itself within 40 s counts as a hang (macOS has no timeout command)
   log=$(mktemp)
-  "$BIN" -AppleLanguages '(en)' --info --seconds 5 "$f" > $log 2>&1 &
+  # Auto-advance off: a 4 s clip that ends before the 5 s are up would move on to the next file in the folder
+  "$BIN" -AppleLanguages '(en)' -autoPlayNext NO --info --seconds 5 "$f" > $log 2>&1 &
   pid=$!
   for _ in {1..80}; do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
   if kill -0 $pid 2>/dev/null; then kill -9 $pid; print "hung: killed after 40 s" >> $log; fi
@@ -46,12 +47,24 @@ done
 
 # Second subtitle: Chinese as the main subtitle, English as the second, both shown in the info panel
 if [[ -f $DIR/s_dual.mkv ]]; then
-  out=$("$BIN" -AppleLanguages '(en)' --info --seconds 3 --sub 1 --sub2 2 "$DIR/s_dual.mkv" 2>&1 < /dev/null)
+  out=$("$BIN" -AppleLanguages '(en)' -autoPlayNext NO --info --seconds 3 --sub 1 --sub2 2 "$DIR/s_dual.mkv" 2>&1 < /dev/null)
   line=$(print -r -- "$out" | grep -m1 '^ *Subtitles')
   if [[ $line == *"[chi]"*"second"*"[eng]"* ]]; then print "ok       second subtitle  ($line)"
   else print "FAILED   second subtitle  (${line:-no info panel})"; fail=1; fi
 else
   print "MISSING  s_dual.mkv"; fail=1
+fi
+
+# Auto-advance past a file that can't be played: episode 2 is a data disc image, so 1 is followed by 3, without an alert
+if [[ -f $DIR/s_srt.mkv && -f $DIR/s_dual.mkv ]]; then
+  adv=$(mktemp -d); mkdir -p $adv/src && print x > $adv/src/setup.exe
+  cp $DIR/s_srt.mkv "$adv/Show S01E01.mkv"; cp $DIR/s_dual.mkv "$adv/Show S01E03.mkv"
+  hdiutil makehybrid -quiet -udf -o "$adv/Show S01E02.iso" $adv/src
+  out=$("$BIN" -AppleLanguages '(en)' --info --seconds 10 "$adv/Show S01E01.mkv" 2>&1 < /dev/null)
+  folder=$(print -r -- "$out" | sed -nE 's/.*Folder ([0-9]+\/[0-9]+).*/\1/p' | tail -1)
+  if [[ $out == *"[advance] skipped"* && $folder == 3/3 ]]; then print "ok       auto-advance skips an unplayable file"
+  else print "FAILED   auto-advance skips an unplayable file  (folder ${folder:-?})"; fail=1; fi
+  rm -rf $adv
 fi
 
 # "Copy Diagnostics" on one file. It writes to the clipboard, so only in CI (GitHub sets CI=true)

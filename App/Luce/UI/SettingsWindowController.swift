@@ -29,6 +29,12 @@ final class SettingsWindowController: NSWindowController {
         return t
     }
 
+    /// page: 0 Playback, 1 Audio & Subtitles, 2 Library
+    func show(page: Int) {
+        (window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = page
+        show()
+    }
+
     func show() {
         if window?.isVisible != true { window?.center() }
         showWindow(nil)

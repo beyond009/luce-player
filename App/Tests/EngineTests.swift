@@ -675,6 +675,43 @@ do {
     check(mountedImages().count == before, "ISO: nothing mounted after a failed attach")
 }
 
+// MARK: Folder playlist (previous / next, auto-advance)
+
+do {
+    let fm = FileManager.default
+    // Under $TMPDIR, which lives in /var/folders: /var is a symlink to /private/var, so the folder listing comes back
+    // with another path prefix than the file that was opened
+    let dir = fm.temporaryDirectory.appendingPathComponent("LucePlaylist-\(getpid())", isDirectory: true)
+    try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: dir) }
+    for n in ["Show S01E10.mkv", "Show S01E2.mkv", "Show S01E01.mkv", "Show S01E03.iso", "cover.jpg", "notes.txt",
+              "Show S01E01.srt", ".hidden.mkv", "album 2.flac", "album 1.flac"] {
+        fm.createFile(atPath: dir.appendingPathComponent(n).path, contents: Data())
+    }
+    let opened = URL(fileURLWithPath: dir.path + "/Show S01E2.mkv")
+    let list = MediaFiles.folderPlaylist(for: opened)
+    check(list.map(\.lastPathComponent) == ["Show S01E01.mkv", "Show S01E2.mkv", "Show S01E03.iso", "Show S01E10.mkv"],
+          "playlist: videos only, Finder order, ISO included, hidden files left out", "\(list.map(\.lastPathComponent))")
+    check(list.firstIndex { $0.path == opened.path } == 1, "playlist: the opened file is found by path (symlinked folder)",
+          "\(opened.path) vs \(list.first?.path ?? "-")")
+    let album = MediaFiles.folderPlaylist(for: dir.appendingPathComponent("album 2.flac"))
+    check(album.map(\.lastPathComponent) == ["album 1.flac", "album 2.flac"], "playlist: audio lists the folder's audio")
+}
+
+// MARK: Open-error alert text: the title names the file, the body says why
+
+do {
+    let f = URL(fileURLWithPath: "/Volumes/NAS/Films/Some Film (2001).iso")
+    let e = DemuxError.notVideoDisc("Some Film (2001).iso\nDVD images are not supported")
+    check(DemuxError.reason("\(e)", f) == "DVD images are not supported", "error reason: file name line dropped", DemuxError.reason("\(e)", f))
+    let plain = "\(DemuxError.noVideo)"
+    check(DemuxError.reason(plain, f) == plain, "error reason: text without the name unchanged")
+    let net = URL(string: "https://example.com/live/stream.m3u8")!
+    let t = "\(DemuxError.open("\(NetSource.displayString(net))\nConnection timed out"))"
+    check(DemuxError.reason(t, net) == "Connection timed out", "error reason: network address line dropped", DemuxError.reason(t, net))
+    check(DemuxError.reason("Some Film (2001).iso\n", f) == "Some Film (2001).iso\n", "error reason: nothing after the name keeps the text")
+}
+
 // MARK: Network share addresses
 
 do {

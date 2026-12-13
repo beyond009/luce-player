@@ -92,7 +92,7 @@ Command-line flags for scripted runs:
 |---|---|
 | `--seconds N` | Quit after N seconds |
 | `--info` | Show the info panel and print it on exit |
-| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2`. Input without a menu item has test actions: `testScrollUp`, `testScrollDown`, `testScrollRight`, `testPinch`, `testHoverPreview`, `testBlockMain` (3 s main-thread stall for the hang watch) |
+| `--do action@sec` | Trigger a menu action at that time, e.g. `--do nextChapter@2`. Input without a menu item has test actions: `testScrollUp`, `testScrollDown`, `testScrollRight`, `testPinch`, `testHoverPreview`, `testBlockMain` (3 s main-thread stall for the hang watch), `testSettingsAudio` (Settings on the Audio & Subtitles page) |
 | `--sw` | Force software decoding |
 | `--audio N`, `--sub N`, `--sub2 N` | Pick the N-th audio track, subtitle track, or second subtitle (N-th entry of the subtitle menu, external files included); 0 turns it off |
 | `-screenshotFolder DIR` | Save screenshots there (any setting can be overridden this way), e.g. with `--do takeScreenshot@3` |
@@ -136,6 +136,7 @@ The screenshot scripts use `scripts/winid`. Build it with `swiftc -O scripts/win
 ```sh
 scripts/release.sh 0.1.5 notes.md --dry-run   # build, check and package only; changes nothing
 PROXY=http://host:port scripts/release.sh 0.1.5 notes.md
+scripts/release.sh 1.0.0 notes.md --final      # a regular release (Latest) instead of a pre-release
 ```
 
 The script checks that `main` is clean and pushed, bumps the version in `App/project.yml` (a "Luce 0.1.5" commit), builds in a clean clone under `/tmp/luce-release-<version>` with the git-ignored TMDB key copied in, checks the version and that every linked library is embedded, makes the DMG (with `scripts/release/cant-open.txt`), plays a Dolby Vision 8.1 clip from the mounted DMG, publishes a GitHub pre-release with the DMG and the unchanged FFmpeg and FriBidi sources, and points the Homebrew cask (`Casks/luce.rb` in [beyond009/homebrew-tap](https://github.com/beyond009/homebrew-tap)) at the new DMG. Write the notes in both languages, in neutral technical wording, like the earlier releases.

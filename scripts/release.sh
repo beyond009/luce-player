@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build and publish a release: scripts/release.sh <version> <notes.md> [--dry-run]
+# Build and publish a release: scripts/release.sh <version> <notes.md> [--dry-run] [--final]
 #
 #  1. Checks: on main, clean tree, in sync with origin, tag not taken, the TMDB key file present.
 #  2. Bumps MARKETING_VERSION / CURRENT_PROJECT_VERSION in App/project.yml if needed ("Luce <version>" commit, pushed).
@@ -8,7 +8,7 @@
 #  4. Checks the app: version, every @rpath library embedded, a short playback run from the mounted DMG.
 #  5. DMG: Luce.app, an Applications link, LICENSE.txt, THIRD_PARTY_NOTICES.txt, "打不开？Can't open.txt"
 #     (scripts/release/cant-open.txt). APFS, UDZO, verified.
-#  6. gh release create v<version> --prerelease, with the DMG and the unchanged LGPL sources (FFmpeg, FriBidi).
+#  6. gh release create v<version> (a pre-release unless --final, which also marks it Latest), with the DMG and the unchanged LGPL sources (FFmpeg, FriBidi).
 #  7. Homebrew: points Casks/luce.rb in beyond009/homebrew-tap at the new DMG (version and SHA-256), pushed.
 # --dry-run changes nothing: the version bump is applied in the clone only, and nothing is committed or published.
 #
@@ -20,7 +20,8 @@ ROOT=$PWD
 
 VER=${1:?usage: scripts/release.sh <version> <notes.md> [--dry-run]}
 NOTES=${2:?usage: scripts/release.sh <version> <notes.md> [--dry-run]}
-DRY=0; [[ ${3:-} == --dry-run ]] && DRY=1
+DRY=0; FINAL=0
+for a in ${@:3}; do case $a in --dry-run) DRY=1 ;; --final) FINAL=1 ;; *) print -u2 "error: unknown option $a"; exit 1 ;; esac; done
 NOTES=${NOTES:A}
 TAG=v$VER
 REPO=beyond009/luce-player
@@ -120,7 +121,8 @@ if (( DRY )); then
   exit 0
 fi
 step "Publishing $TAG"
-gh release create $TAG --repo $REPO --target $SHA --prerelease --title "Luce $VER" --notes-file $NOTES $DMG ${LGPL[@]}
+KIND=(--prerelease); (( FINAL )) && KIND=(--latest)
+gh release create $TAG --repo $REPO --target $SHA $KIND --title "Luce $VER" --notes-file $NOTES $DMG ${LGPL[@]}
 gh release view $TAG --repo $REPO --json url,assets -q '.url, (.assets[] | "  " + .name + " " + (.size|tostring))'
 git fetch -q --tags origin
 

@@ -64,11 +64,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     // Folder playlist
     private var playlist: [URL] = []
     private var advancing = false
-    static let videoExtensions: Set<String> = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts",
-                                               "wmv", "flv", "mpg", "mpeg", "vob", "ogv", "3gp", "mk3d",
-                                               "rmvb", "rm", "asf", "divx", "f4v", "mxf", "m2v", "dv", "iso"]
-    static let audioExtensions: Set<String> = ["mp3", "flac", "m4a", "aac", "wav", "aiff", "aif", "ogg", "oga", "opus",
-                                               "wma", "ape", "wv", "alac", "ac3", "eac3", "dts", "mka", "dsf", "dff", "tta"]
+    /// Auto-advance: the files after the one being opened, tried in turn when it can't be played (no alert in between)
+    private var advanceRest: [URL] = []
+    /// The file being opened was chosen by auto-advance, not by the user
+    private var openingAutomatically = false
+    static let videoExtensions = MediaFiles.video
+    static let audioExtensions = MediaFiles.audio
 
     init() {
         playerView = PlayerView(frame: NSRect(x: 0, y: 0, width: 960, height: 540))
@@ -120,6 +121,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     /// softwareVideo: decode video with FFmpeg even if the system could (used after the system decoder failed on this file)
     func open(_ url: URL, startAt: Double? = nil, softwareVideo: Bool = false) {
+        open(url, startAt: startAt, softwareVideo: softwareVideo, automatically: false)
+    }
+
+    private func open(_ url: URL, startAt: Double? = nil, softwareVideo: Bool = false, automatically: Bool) {
+        openingAutomatically = automatically
+        if !automatically { advanceRest = [] }
         // A subtitle file was dropped/opened: add it to the current video
         if url.isFileURL && ExternalSubtitle.extensions.contains(url.pathExtension.lowercased()) {
             addExternalSubtitle(url, select: true)
@@ -147,25 +154,45 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 switch r {
                 case .success(let d): self.didOpen(url, d, startAt: startAt)
                 case .failure(DemuxError.cancelled): break
+                case .failure(let e) where self.openingAutomatically: self.skipUnplayable(url, "\(e)")
                 case .failure(let e): self.showOpenError(url, "\(e)")
                 }
             }
         }
     }
 
-    private func showOpenError(_ url: URL, _ text: String) {
-        window?.title = "Luce"
-        // The error text starts with the file name; the report must not carry it
+    /// For Copy Diagnostics: the failure without the file name
+    private func logOpenFailure(_ url: URL, _ text: String) {
         var anonymous = text
         for n in [NetSource.title(url), url.lastPathComponent] where !n.isEmpty {
             anonymous = anonymous.replacingOccurrences(of: n, with: "<file>")
         }
         let ext = url.pathExtension.isEmpty ? "" : " (.\(url.pathExtension.lowercased()))"
         logEvent("open failed\(ext): " + anonymous.replacingOccurrences(of: "\n", with: " · "))
+    }
+
+    /// Auto-advance reached a file that can't be played (a broken download, a DVD or installer image in the folder):
+    /// say so briefly and go on with the next one, instead of stopping the evening with an alert
+    private func skipUnplayable(_ url: URL, _ text: String) {
+        logOpenFailure(url, text)
+        print("[advance] skipped unplayable file"); fflush(stdout)
+        window?.title = "Luce"
+        if let next = advanceRest.first {
+            advanceRest.removeFirst()
+            playerView.showToast(String(localized: "已跳过无法播放的“\(NetSource.title(url))”"), seconds: 4)
+            open(next, automatically: true)
+        } else {
+            playerView.showToast(String(localized: "“\(NetSource.title(url))”无法播放, 自动播放已停止"), seconds: 5)
+        }
+    }
+
+    private func showOpenError(_ url: URL, _ text: String) {
+        window?.title = "Luce"
+        logOpenFailure(url, text)
         onOpenFailed?()
         let a = NSAlert()
         a.messageText = String(localized: "无法播放“\(NetSource.title(url))”")
-        a.informativeText = text
+        a.informativeText = DemuxError.reason(text, url)
         a.alertStyle = .warning
         a.addButton(withTitle: String(localized: "确定"))
         a.addButton(withTitle: String(localized: "复制诊断信息"))
@@ -206,6 +233,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     }
 
     private func didOpen(_ url: URL, _ d: Demuxer, startAt explicitStart: Double? = nil) {
+        advanceRest = []
         self.url = url
         demuxer = d
         let i = d.info
@@ -403,15 +431,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // MARK: Playlist (same folder)
 
-    static func folderPlaylist(for url: URL) -> [URL] {
-        let dir = url.deletingLastPathComponent()
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
-                                                                   options: [.skipsHiddenFiles])) ?? []
-        // For audio, list the folder's audio (an album); otherwise only videos
-        let kinds = audioExtensions.contains(url.pathExtension.lowercased()) ? audioExtensions : videoExtensions
-        return files.filter { kinds.contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    }
+    static func folderPlaylist(for url: URL) -> [URL] { MediaFiles.folderPlaylist(for: url) }
 
     private var playlistIndex: Int? { url.flatMap { u in playlist.firstIndex { $0.path == u.path } } }
     /// Previous / next episode from the library (arguments: current URL, -1 or 1): used when the folder has none, e.g. server episodes, or the next season in another folder
@@ -919,8 +939,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             if let url { ResumeStore.save(engine.duration, duration: engine.duration, for: url) }   // Finished: clear the resume position, mark watched in the library
             if Prefs.autoPlayNext, let n = nextURL, !advancing {
                 advancing = true   // Play the next item in the folder automatically
+                // The ones after it are tried if it can't be played (at most five)
+                let rest = playlistIndex.map { Array(playlist.dropFirst($0 + 2).prefix(5)) } ?? []
                 DispatchQueue.main.async { [weak self] in
-                    self?.open(n)
+                    self?.open(n, automatically: true)
+                    self?.advanceRest = rest
                     self?.playerView.showToast(String(localized: "下一个: \(NetSource.title(n))"))
                 }
                 return

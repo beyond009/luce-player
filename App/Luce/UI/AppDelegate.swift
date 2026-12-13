@@ -344,6 +344,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor @objc func showLibrary(_ sender: Any?) { library.showAndRefresh() }
 
     @MainActor @objc func showSettings(_ sender: Any?) { SettingsWindowController.shared.show() }
+    /// Testing (--do testSettingsAudio@1): the Audio & Subtitles page, for screenshots
+    @MainActor @objc func testSettingsAudio(_ sender: Any?) { SettingsWindowController.shared.show(page: 1) }
     @MainActor @objc func checkForUpdates(_ sender: Any?) { UpdateChecker.shared.check(manual: true) }
 
     @MainActor @objc func addLibraryFolder(_ sender: Any?) {

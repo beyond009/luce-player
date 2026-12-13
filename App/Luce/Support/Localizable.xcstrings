@@ -9065,6 +9065,50 @@
         }
       }
     },
+    "已跳过无法播放的“%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped “%@”, which can't be played"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已跳过无法播放的“%@”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已略過無法播放的「%@」"
+          }
+        }
+      }
+    },
+    "“%@”无法播放, 自动播放已停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” can't be played; auto-advance stopped"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”无法播放, 自动播放已停止"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」無法播放, 自動播放已停止"
+          }
+        }
+      }
+    },
     "去隔行 (bwdif)" : {
       "localizations" : {
         "en" : {

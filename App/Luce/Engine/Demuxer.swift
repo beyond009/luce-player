@@ -64,6 +64,20 @@ struct StreamInfo {
     }
 }
 
+extension DemuxError {
+    /// For an alert whose title already names the file: only why it failed
+    /// ("Can't open: Film.iso\nNo Blu-ray…" → "No Blu-ray…"); text without the name comes back unchanged
+    static func reason(_ text: String, _ url: URL) -> String {
+        for n in [url.lastPathComponent, NetSource.displayString(url), NetSource.title(url)] where !n.isEmpty {
+            if let r = text.range(of: n + "\n") {
+                let rest = text[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !rest.isEmpty { return rest }
+            }
+        }
+        return text
+    }
+}
+
 enum DemuxError: Error, CustomStringConvertible {
     case open(String), noVideo, unsupported(String), cancelled
     /// A disc image that holds no Blu-ray (a DVD, software or data disc); the library leaves these out
