@@ -24,6 +24,10 @@ final class AudioDecoder {
     private var nextPts: CMTime = .invalid
     private var outChannels = 2
     private var outLayoutName = ""
+    // What swr was set up for: the frame's own channel layout, sample format and rate
+    private var inLayout = AVChannelLayout()
+    private var inFormat: Int32 = -1
+    private var inRate: Int32 = 0
     // Merging small frames: a TrueHD frame has only 40 samples (about 1200 frames a second); handing them over one by one makes the renderer's data callback fire every millisecond (100% CPU).
     // Samples are collected up to minChunk before output; on a time gap, a seek or the end of the file, what has been collected is sent first.
     private static let minChunk = 1024
@@ -67,6 +71,7 @@ final class AudioDecoder {
         av_frame_free(&f)
         avcodec_free_context(&ctx)
         swr_free(&swr)
+        av_channel_layout_uninit(&inLayout)
     }
 
     var label: String {
@@ -91,6 +96,14 @@ final class AudioDecoder {
         guard avcodec_send_packet(ctx, pkt) >= 0 || pkt == nil else { return out }
         while avcodec_receive_frame(ctx, frame) >= 0 {
             defer { av_frame_unref(frame) }
+            if inputChanged() {
+                // The stream switched layout, sample format or rate mid-way (broadcast recordings switch between 2.0 and 5.1
+                // around adverts): send what was collected in the old format, then set up again for the new one
+                if let sb = emitAccumulated() { out.append(sb) }
+                if frame.pointee.sample_rate != inRate { nextPts = .invalid }   // its timescale is the old rate
+                swr_free(&swr)
+                formatDescription = nil
+            }
             guard let (bytes, pts, n) = convert(skipUntil: skipUntil) else { continue }
             // Discontinuous with the pending run (convert() already absorbed millisecond jitter, so this is a real jump): flush the pending run first
             let gap = (pts - (accPts + CMTime(value: Int64(accFrames), timescale: pts.timescale))).seconds
@@ -150,7 +163,19 @@ final class AudioDecoder {
         }
     }
 
+    /// The decoded frame differs from what swr was set up for (converting it with the old setup would read the wrong
+    /// number of channel planes)
+    private func inputChanged() -> Bool {
+        guard swr != nil else { return false }
+        return frame.pointee.format != inFormat || frame.pointee.sample_rate != inRate
+            || av_channel_layout_compare(&inLayout, &frame.pointee.ch_layout) != 0
+    }
+
     private func setup(rate: Int) -> Bool {
+        av_channel_layout_uninit(&inLayout)
+        av_channel_layout_copy(&inLayout, &frame.pointee.ch_layout)
+        inFormat = frame.pointee.format
+        inRate = frame.pointee.sample_rate
         var inL = AVChannelLayout()
         av_channel_layout_copy(&inL, &frame.pointee.ch_layout)
         if inL.order != AV_CHANNEL_ORDER_NATIVE {

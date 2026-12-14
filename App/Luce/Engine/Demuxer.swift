@@ -582,10 +582,12 @@ final class Demuxer {
             if codec == "h264" { return extradata.count < 6 || extradata[5] & 0x1f == 0 }
             return false
         }()
+        // NAL length prefix size from the hvcC / avcC header; 4 when the header is too short to say (truncated files)
+        let boxLengthSize = codec == "hevc" ? (extradata.count > 21 ? Int(extradata[21] & 3) + 1 : 4)
+                                            : (extradata.count > 4 ? Int(extradata[4] & 3) + 1 : 4)
         var inBandAnnexB: Data?
         if inBandSets {
-            let lengthSize = codec == "hevc" ? (extradata.count > 21 ? Int(extradata[21] & 3) + 1 : 4)
-                                             : (extradata.count > 4 ? Int(extradata[4] & 3) + 1 : 4)
+            let lengthSize = boxLengthSize
             var first = preread.first { $0.pointee.stream_index == idx }
             while first == nil, preread.count < 500, let p = av_packet_alloc() {
                 if av_read_frame(ctx, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); break }
@@ -612,7 +614,7 @@ final class Demuxer {
                 // Annex-B: the format description is built from the parameter sets (VPS/SPS/PPS) in the bitstream; packet data is then converted to 4-byte length prefixes.
                 // In-band sets: the same, from the first packet; the packets stay length-prefixed
                 annexB = isAnnexB
-                nalLenSize = isAnnexB ? 4 : (codec == "hevc" ? Int(extradata[21] & 3) + 1 : Int(extradata[4] & 3) + 1)
+                nalLenSize = isAnnexB ? 4 : boxLengthSize
                 // Dolby Vision in TS/M2TS: the configuration box and the dvh1 tag (Profile 5) must be carried over too,
                 // or the system plays it as plain HDR10 (P8, converted P7) or with wrong colours (P5)
                 var dvAtoms: [String: Any] = [:]

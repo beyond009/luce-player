@@ -161,12 +161,7 @@ final class PlaybackEngine {
             guard audioRenderer != nil else { return }
             let needPCM = v > 1 && demuxer.selection.audioPassthrough
             let t = currentTime
-            if needPCM {
-                command { d in
-                    d.preferPassthrough = false
-                    if let idx = d.audio?.index { d.selectAudio(idx) }
-                }
-            }
+            if needPCM { reselectAudioAsPCM() }
             queue.async {
                 self.volumeTarget = v
                 // In steps of 0.1, so dragging does not schedule a switch for every pixel; the renderer's volume does the fine part
@@ -776,12 +771,7 @@ final class PlaybackEngine {
         rate = r
         audioRenderer?.audioTimePitchAlgorithm = .spectral
         let t = currentTime
-        if needPCM {
-            command { d in
-                d.preferPassthrough = false
-                if let idx = d.audio?.index { d.selectAudio(idx) }
-            }
-        }
+        if needPCM { reselectAudioAsPCM() }
         queue.async {
             self.wantRate = r
             if !needPCM && !self.waiting && self.wantPlaying { self.synchronizer.rate = r }
@@ -824,9 +814,27 @@ final class PlaybackEngine {
     /// Switches audio/subtitle track (stream index, -1 turns off): swaps the decoder on the read thread, then seeks in place to refill the buffer
     func selectAudio(_ index: Int32) {
         let t = currentTime
-        command { $0.selectAudio(index) }
-        queue.async { self.audioExpected = index >= 0 }
+        command { [weak self] d in
+            d.selectAudio(index)
+            self?.noteAudioDecoder(d)
+        }
         seek(to: t)
+    }
+
+    /// Passthrough audio cannot change speed or be amplified: the same track again, decoded to PCM (the caller then seeks in place)
+    private func reselectAudioAsPCM() {
+        command { [weak self] d in
+            d.preferPassthrough = false
+            if let idx = d.audio?.index { d.selectAudio(idx) }
+            self?.noteAudioDecoder(d)
+        }
+    }
+
+    /// Read thread, after the audio decoder was replaced. Audio is waited for only if a decoder was actually made:
+    /// a track FFmpeg cannot decode leaves demuxer.audio nil, and waiting for it would keep the clock in buffering for good
+    private func noteAudioDecoder(_ d: Demuxer) {
+        let expected = d.audio != nil
+        queue.async { self.audioExpected = expected }
     }
 
     func selectSubtitle(_ index: Int32) {
