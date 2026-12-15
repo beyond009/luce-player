@@ -1011,7 +1011,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if i.hasCLL { hdr += " + CLL" }
         if i.hdrInBitstream { hdr += String(localized: " (来自码流)") }
         var dv = i.dovi?.label ?? String(localized: "无")
-        if !i.doviNote.isEmpty { dv += String(localized: " (\(i.doviNote), RPU 已转 \(d.rpuConverted) 失败 \(d.rpuFailed))") }
+        if !i.doviNote.isEmpty { dv += String(localized: " (\(i.doviNote), RPU 已转 \(d.rpuConverted) 失败 \(d.rpuFailed + d.rpuMissing))") }
         var audio = d.audioTracks.isEmpty ? String(localized: "无音轨") : String(localized: "关闭")
         let sel = d.selection
         if let a = sel.audioLabel { audio = a }

@@ -577,6 +577,69 @@ if let u = file("formats/v_rotate90.mp4"), let d = open("formats/v_rotate90.mp4"
     p.close()
 }
 
+// MARK: Dolby Vision P7 (scripts/make_p7.sh, scripts/make_p7_m2ts.sh)
+
+/// The RPU NALs (type 62) of a video sample, by presentation time
+func rpus(_ d: Demuxer, limit: Int = .max) -> [(Double, [UInt8])] {
+    var out: [(Double, [UInt8])] = []
+    while out.count < limit, let p = d.readPacket() {
+        guard case .video(let sb) = p, let bb = CMSampleBufferGetDataBuffer(sb) else { continue }
+        var bytes = [UInt8](repeating: 0, count: CMBlockBufferGetDataLength(bb))
+        CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: bytes.count, destination: &bytes)
+        var o = 0, found: [UInt8] = []
+        while o + 4 <= bytes.count {
+            let l = bytes[o..<o + 4].reduce(0) { $0 << 8 | Int($1) }
+            o += 4
+            guard l >= 2, o + l <= bytes.count else { break }
+            if (bytes[o] >> 1) & 0x3f == 62 { found = Array(bytes[o..<o + l]) }
+            o += l
+        }
+        out.append((CMSampleBufferGetPresentationTimeStamp(sb).seconds, found))
+    }
+    return out
+}
+for t in ["FEL", "MEL"] {
+    guard let ref = open("p7/P7-\(t)_ref81.mkv") else { continue }
+    let want = rpus(ref).map(\.1)
+    // Single track (MKV from MakeMKV and the like): RPU converted in place
+    if let d = open("p7/P7-\(t).mkv") {
+        check(d.info.dovi?.profile == 8 && !d.info.doviNote.isEmpty, "P7 \(t) MKV → 8.1", d.info.dovi?.label ?? "-")
+        let got = rpus(d).map(\.1)
+        check(got.count == want.count && got == want, "P7 \(t) MKV: RPUs match dovi_tool's 8.1", "\(got.count) vs \(want.count)")
+    }
+    // Two PIDs, as on UHD Blu-ray: the enhancement layer's RPUs go onto the base layer's frames
+    if let d = open("p7/P7-\(t)-dual.m2ts") {
+        check(d.info.dovi?.profile == 8 && d.info.dovi?.compat == 1 && d.info.dovi?.level == 9 && !d.info.doviNote.isEmpty,
+              "P7 \(t) two PIDs → 8.1, level from 4K60", d.info.dovi.map { "\($0.label) L\($0.level)" } ?? "-")
+        let got = rpus(d)
+        check(got.count == want.count && got.map(\.1) == want, "P7 \(t) two PIDs: every frame has dovi_tool's 8.1 RPU",
+              "\(got.count) vs \(want.count), missing \(d.rpuMissing), failed \(d.rpuFailed)")
+        check(d.rpuMissing == 0 && d.rpuFailed == 0, "P7 \(t) two PIDs: none missing or failed", "\(d.rpuMissing) \(d.rpuFailed)")
+        // After a seek the frames still get their RPUs
+        d.seek(to: 10)
+        let after = rpus(d, limit: 120)
+        check(after.count == 120 && after.allSatisfy { !$0.1.isEmpty } && d.rpuBorrowed <= 1, "P7 \(t) two PIDs: RPUs after a seek",
+              "\(after.filter { $0.1.isEmpty }.count) of \(after.count) without, \(d.rpuBorrowed) borrowed")
+    }
+}
+if let u = file("p7/P7-FEL-dual.m2ts") {
+    // The software path plays the HDR10 base layer, as for single-track P7
+    let d = try? Demuxer(url: u, softwareVideo: true)
+    check(d != nil && d?.info.dovi == nil && d?.info.doviNote == "", "P7 two PIDs, software path → HDR10 base layer",
+          d?.info.dovi?.label ?? "-")
+}
+// A disc folder with two P7 clips (scripts/make_bluray_fixture.py --dv): the concat demuxer keeps neither PIDs nor groups
+if let d = open("bluray/DV Fixture (2020)") {
+    check(d.disc != nil && d.info.dovi?.profile == 8, "BD DV: two-clip title → 8.1", d.info.dovi?.label ?? "-")
+    let got = rpus(d)
+    check(got.count == 2400 && got.allSatisfy { !$0.1.isEmpty }, "BD DV: every frame of both clips has an RPU",
+          "\(got.count) frames, \(got.filter { $0.1.isEmpty }.count) without")
+}
+for (w, h, fps, want) in [(1920, 1080, 23.976, 3), (1920, 1080, 60.0, 5), (3840, 2160, 23.976, 6), (3840, 2160, 30.0, 7), (3840, 2160, 60.0, 9)] {
+    let lv = DoViConfig.level(width: w, height: h, fps: fps)
+    check(lv == want, "DV level for \(w)x\(h)@\(fps)", "\(lv)")
+}
+
 // MARK: Blu-ray folders (scripts/make_bluray_fixture.py)
 
 if let root = file("bluray/Fixture Film (2019)") {

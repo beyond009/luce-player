@@ -19,7 +19,7 @@
 
 Luce uses FFmpeg to open the file, then hands the video to Apple's own display pipeline (`AVSampleBufferDisplayLayer`). macOS does the hardware decoding, HDR/EDR tone mapping and Dolby Vision processing, exactly as it does for QuickTime. Unlike QuickTime, Luce also opens MKV, TS/M2TS, AVI, WebM and more.
 
-- **Dolby Vision in MKV:** Profiles 5, 8.1 and 8.4, plus Profile 7 converted to 8.1 on the fly.
+- **Dolby Vision in MKV and on UHD Blu-ray:** Profiles 5, 8.1 and 8.4, plus Profile 7 converted to 8.1 on the fly, including disc folders and `.iso` images.
 - **System-quality HDR:** HDR10, HLG and HDR10+ use the display's full EDR headroom.
 - **Light on power:** 6–7 % of one core for 4K60 Dolby Vision, the same whole-system power as QuickTime.
 - **Small:** about 25 MB installed, a download of about 13 MB. IINA, VLC and Infuse take 150–320 MB.

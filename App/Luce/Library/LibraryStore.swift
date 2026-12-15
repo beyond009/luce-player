@@ -222,6 +222,19 @@ final class LibraryStore {
                     """)
             }
         }
+        // Version 7: UHD Blu-ray Dolby Vision (enhancement layer in its own stream) is recognised now; probe again the
+        // 4K HEVC HDR10 items that are not MKV / MP4 / MOV (disc folders, .iso, .m2ts / .ts)
+        if version < 7 {
+            try db.transaction {
+                try db.exec("""
+                    UPDATE items SET probed = 0
+                     WHERE hdr = 'HDR10' AND codec = 'hevc' AND width >= 3840 AND remote_id IS NULL
+                       AND lower(path) NOT LIKE '%.mkv' AND lower(path) NOT LIKE '%.mp4'
+                       AND lower(path) NOT LIKE '%.mov' AND lower(path) NOT LIKE '%.m4v';
+                    PRAGMA user_version = 7;
+                    """)
+            }
+        }
     }
 
     private static func folder(_ r: SQLRow) -> LibraryFolder {
@@ -410,12 +423,16 @@ final class LibraryStore {
     }
 
     func saveProbe(_ id: Int, _ p: ProbeInfo) {
-        sync {
+        let replaced: String? = sync {
+            let old = try db.query("SELECT thumb FROM items WHERE id = ?", id) { $0.text(0) }.first ?? nil
             try db.run("""
                 UPDATE items SET probed = 1, duration = ?, width = ?, height = ?, codec = ?, hdr = ?, dv = ?, audio = ?,
                        thumb = COALESCE(?, thumb), probe_error = ? WHERE id = ?
                 """, p.duration, p.width, p.height, p.codec, p.hdr, p.dv, p.audio, p.thumb, p.error, id)
-        }
+            // A probe run again makes a new cover file; the one it replaces is no longer used
+            return p.thumb != nil && old != p.thumb ? old : nil
+        } ?? nil
+        if let replaced { try? FileManager.default.removeItem(at: thumbsDirectory.appendingPathComponent(replaced)) }
     }
 
     // MARK: Browsing

@@ -19,7 +19,7 @@
 
 Luce 用 FFmpeg 打开文件，视频交给苹果自己的显示管线（`AVSampleBufferDisplayLayer`）。硬件解码、HDR/EDR 映射和杜比视界处理都由 macOS 完成，效果和 QuickTime 一样。不同的是，QuickTime 打不开的 MKV、TS/M2TS、AVI、WebM 等格式，Luce 也能播。
 
-- **MKV 里的杜比视界**：Profile 5、8.1、8.4；Profile 7 实时转成 8.1。
+- **MKV 和 UHD 蓝光里的杜比视界**：Profile 5、8.1、8.4；Profile 7 实时转成 8.1，原盘文件夹和 `.iso` 也一样。
 - **系统级 HDR**：HDR10、HLG、HDR10+ 用满屏幕的 EDR 亮度余量。
 - **省电**：播放 4K60 杜比视界只占单核 6–7% 的 CPU，整机功耗和 QuickTime 相当。
 - **体积小**：安装后约 25 MB，下载约 13 MB。IINA、VLC、Infuse 需要 150–320 MB。

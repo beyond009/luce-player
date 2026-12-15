@@ -23,7 +23,7 @@ cd App && xcodegen generate && open Luce.xcodeproj   # to work in Xcode
 
 | File | What it does |
 |---|---|
-| `Engine/Demuxer.swift` | FFmpeg demuxing, choosing the decode path, building the system format description (HDR / Dolby Vision signalling), Annex-B (TS/M2TS) conversion, live P7 → 8.1 conversion |
+| `Engine/Demuxer.swift` | FFmpeg demuxing, choosing the decode path, building the system format description (HDR / Dolby Vision signalling), Annex-B (TS/M2TS) conversion, live P7 → 8.1 conversion, pairing a separate enhancement-layer stream (UHD Blu-ray) with the base layer |
 | `Engine/BluRay.swift` | Blu-ray folders: MPLS parsing, main-title choice, concat list for multi-clip titles, stream languages |
 | `Engine/HDRMetadata.swift` | HDR10 static metadata read from the bitstream (HEVC / H.264 SEI, AV1 metadata OBUs) when the container has none |
 | `Engine/SoftwareVideoDecoder.swift` | Software fallback: FFmpeg / dav1d → NV12/P010 → system display layer, with colour and HDR info still attached |
@@ -81,9 +81,10 @@ python3 scripts/gen_testsuite.py        # HDR / DV test patterns; `import` cuts 
 scripts/make_formats.sh                 # short codec / container / subtitle samples → testsuite/formats/
 scripts/make_codecs.sh                  # codec compatibility files → testsuite/codecs/
 scripts/make_p7.sh                      # Profile 7 FEL/MEL files (needs MKVToolNix and dovi_tool)
+scripts/make_p7_m2ts.sh                 # the same as UHD Blu-ray lays them out: base and enhancement layer in two PIDs of one M2TS
 scripts/make_demo_clip.py SRC.exr OUT   # real-content HDR10 + DV 8.1 clip from a CC0 HDRI (README screenshot; see the script header)
 scripts/make_library_fixture.sh         # a fake library with real-world file names (APFS clones)
-scripts/make_bluray_fixture.py          # a small BDMV folder (two-clip main title, decoy playlists) → testsuite/bluray/
+scripts/make_bluray_fixture.py          # a small BDMV folder (two-clip main title, decoy playlists) → testsuite/bluray/; --dv: a two-clip Profile 7 disc
 ```
 
 Command-line flags for scripted runs:
@@ -146,7 +147,7 @@ The script checks that `main` is clean and pushed, bumps the version in `App/pro
 ## Known limitations
 
 - The software path ignores HDR10+ dynamic metadata and Dolby Vision. It uses HDR10 static metadata only.
-- In M2TS, a Profile 7 enhancement layer in its own stream (UHD Blu-ray originals) is ignored, so the file plays as HDR10. This applies to Blu-ray folders too.
+- **UHD Blu-ray Dolby Vision:** the enhancement layer is its own stream (PID 0x1015), with no Dolby Vision descriptor. With two or more HEVC streams, the one whose first packet holds a Profile 7 RPU is the enhancement layer and the largest other one is the picture (FFmpeg may rank the 1080p enhancement layer first). Its RPUs are converted to 8.1 and appended to the base-layer frame with the same presentation time. After a seek, the keyframe's own RPU may lie before where reading started; it then gets the next frame's. The software path plays the HDR10 base layer.
 - **Blu-ray folders:** only the main title plays (`Engine/BluRay.swift`); no menus, angles, playlist chapters or encrypted discs. The scanner turns each `BDMV` folder into one item at the folder above it. `.iso` images are mounted with `hdiutil` (`Engine/DiscImage.swift`) under `$TMPDIR/LuceDiscImages/<pid>`, or used where they are if the user already mounted them, shared by every demuxer that opens them and detached a few seconds after the last one closes; mounts left by a crash are detached at the next launch. Images without a Blu-ray get `probe_error = 'not-video'` and are hidden.
 - TrueHD and DTS:X object audio is decoded to the channel bed.
 - **Library refresh:** while the library window is open, local folders are watched with FSEvents, and mounted network shares and media servers are rescanned every 15 minutes (`Library/LibraryWatcher.swift`). A share that is not mounted is not remounted by the timer. With the window closed nothing is watched; opening it rescans everything.

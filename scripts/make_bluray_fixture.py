@@ -10,13 +10,19 @@ Default output: testsuite/bluray/Fixture Film (2019)/BDMV/...
 - PLAYLIST/00801.mpls: a decoy repeating 00003 six times (60 s, longer than the film, but only 10 s of unique clips).
 - PLAYLIST/00900.mpls: 2 hours over a clip that is not there (must be ignored).
 Needs ffmpeg with the hevc_mp4toannexb filter and an AC-3 encoder, and testsuite/F1-HDR10_*.mkv, F0-SDR_dark.mkv.
+
+With --dv: testsuite/bluray/DV Fixture (2020)/, a UHD-style disc with Dolby Vision Profile 7 in two PIDs
+(base layer 0x1011, enhancement layer 0x1015). Its main title 00800.mpls is P7-FEL-dual.m2ts + P7-MEL-dual.m2ts
+(20 s each, from scripts/make_p7_m2ts.sh), so it plays through the concat demuxer.
 MPLS layout follows libbluray's mpls_parse.c.
 """
 import os, struct, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUITE = os.path.join(ROOT, "testsuite")
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(SUITE, "bluray", "Fixture Film (2019)")
+dv = "--dv" in sys.argv[1:]
+args = [a for a in sys.argv[1:] if a != "--dv"]
+out = args[0] if args else os.path.join(SUITE, "bluray", "DV Fixture (2020)" if dv else "Fixture Film (2019)")
 bdmv = os.path.join(out, "BDMV")
 for d in ("PLAYLIST", "STREAM", "CLIPINF"):
     os.makedirs(os.path.join(bdmv, d), exist_ok=True)
@@ -79,10 +85,17 @@ def mpls(name, items):
     open(os.path.join(bdmv, "PLAYLIST", name + ".mpls"), "wb").write(data)
 
 
+langs = ["eng", "jpn"]
+if dv:
+    import shutil
+    for src, name in (("P7-FEL-dual.m2ts", "00001"), ("P7-MEL-dual.m2ts", "00002")):
+        shutil.copyfile(os.path.join(SUITE, "p7", src), os.path.join(bdmv, "STREAM", name + ".m2ts"))
+    mpls("00800", [("00001", 20, langs), ("00002", 20, langs)])
+    print(out)
+    sys.exit(0)
 m2ts("F1-HDR10_color.mkv", "00001", [440, 880])
 m2ts("F1-HDR10_gray.mkv", "00002", [440, 880])
 m2ts("F0-SDR_dark.mkv", "00003", [440])
-langs = ["eng", "jpn"]
 mpls("00000", [("00003", 10, ["eng"])])
 mpls("00800", [("00001", 10, langs), ("00002", 10, langs)])
 mpls("00801", [("00003", 10, ["eng"])] * 6)

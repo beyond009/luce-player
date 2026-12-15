@@ -34,6 +34,15 @@ struct DoViConfig {
         return Data(b)
     }
 
+    /// The Dolby Vision level for a picture size and frame rate (the lowest whose maximum pixel rate covers it), for
+    /// streams that do not state one (UHD Blu-ray carries no DOVI descriptor)
+    static func level(width: Int, height: Int, fps: Double) -> Int {
+        let maxRates: [Double] = [22_118_400, 27_648_000, 49_766_400, 62_208_000, 124_416_000, 199_065_600, 248_832_000,
+                                  398_131_200, 497_664_000, 995_328_000, 1_990_656_000, 3_981_312_000, 7_962_624_000]
+        let rate = Double(width * height) * max(fps, 1) / 1.01   // 23.976 / 29.97 fall under the 24 / 30 levels
+        return (maxRates.firstIndex { rate <= $0 } ?? maxRates.count - 1) + 1
+    }
+
     var boxName: String { profile <= 7 ? "dvcC" : "dvvC" }
     var label: String { "P\(profile).\(compat)" + (el ? " +EL" : "") }
 }
@@ -171,6 +180,22 @@ final class Demuxer {
     /// Dolby Vision P5: each frame's RPU, kept so stills can be converted to RGB (see DoviMapper)
     let rpuLog = RPULog()
     private var keepRPUs = false
+    /// UHD Blu-ray Dolby Vision (P7 in two PIDs): the enhancement layer is its own stream. Its RPUs are converted to 8.1
+    /// and appended to the base layer's frames with the same presentation time; the rest of the enhancement layer is dropped.
+    private var elIndex: Int32 = -1
+    private var elTimeBase = AVRational(num: 1, den: 90000)
+    /// NAL length prefix size of the enhancement layer's packets; 0 = Annex-B (TS / M2TS)
+    private var elLengthSize = 0
+    /// Converted RPU NALs waiting for their base-layer frame, by presentation time in the base layer's time base
+    private var elRPUs: [(pts: Int64, nal: [UInt8])] = []
+    /// Base-layer packets waiting for their RPU (the two layers are interleaved, so either can come first)
+    private var heldBL: [UnsafeMutablePointer<AVPacket>] = []
+    /// Decode time of the last enhancement-layer packet (base layer's time base); a frame presented before it has had its RPU go by
+    private var elLastDTS = Int64.min
+    /// Base-layer frames sent without an RPU (none matched)
+    private(set) var rpuMissing = 0
+    /// Base-layer frames whose own RPU went by before reading started (the keyframe a seek lands on), given the nearest later one
+    private(set) var rpuBorrowed = 0
     let timeBase: AVRational
     /// Hardware path: the format description given to the system; nil on the software path
     let formatDescription: CMVideoFormatDescription?
@@ -336,6 +361,11 @@ final class Demuxer {
         }
         var idx = av_find_best_stream(ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nil, 0)
         if idx >= 0, ctx.pointee.streams[Int(idx)]!.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0 { idx = -1 }
+        // Packets read during setup (enhancement-layer check, HDR metadata, in-band parameter sets); played from the replay queue
+        var preread: [UnsafeMutablePointer<AVPacket>] = []
+        // Dolby Vision P7 in two streams (UHD Blu-ray): the picture is the base layer, whichever stream FFmpeg ranks first
+        let dualLayer = idx >= 0 ? Self.findEnhancementLayer(ctx, preread: &preread) : nil
+        if let dualLayer { idx = dualLayer.base }
         guard idx >= 0, let st = ctx.pointee.streams[Int(idx)] else {
             // No video: play as audio-only if there is an audio track
             let aidx = av_find_best_stream(ctx, AVMEDIA_TYPE_AUDIO, -1, -1, nil, 0)
@@ -420,6 +450,18 @@ final class Demuxer {
             && [AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_VC1].contains(par.codec_id)
         if deinterlaceEnabled && interlaced { native = false }
         if forceSoftwareDecode || softwareVideo || !hardwareDecodeEnabled { native = false }
+        // UHD Blu-ray: Dolby Vision P7 whose enhancement layer is a separate stream. The base layer carries no
+        // configuration; take each frame's RPU from the enhancement layer and play as 8.1, like single-track P7 above.
+        // The software path plays the HDR10 base layer, as it does for single-track P7.
+        if native && codec == "hevc" && dovi == nil, let el = dualLayer {
+            elIndex = el.index
+            elTimeBase = ctx.pointee.streams[Int(el.index)]!.pointee.time_base
+            elLengthSize = el.lengthSize
+            let fr = st.pointee.avg_frame_rate.num > 0 ? st.pointee.avg_frame_rate : st.pointee.r_frame_rate
+            dovi = DoViConfig(profile: 8, level: el.level ?? DoViConfig.level(width: Int(par.width), height: Int(par.height),
+                                                                                fps: fr.den > 0 ? av_q2d(fr) : 24),
+                              rpu: true, el: false, bl: true, compat: 1, mdCompression: 0)
+        }
         // Software decoding keeps the Dolby Vision configuration only for P5 (converted on the GPU); other profiles play their HDR10 base layer
         let softwareP5 = !native && codec == "hevc" && dovi?.profile == 5
         if !native { if !softwareP5 { dovi = nil }; p7Convert = false }
@@ -546,7 +588,6 @@ final class Demuxer {
         }
         // Not in the container: look in the first video packet (SEI / AV1 metadata OBU), see HDRMetadata.swift.
         // The packets read on the way are played from the replay queue, so nothing is lost.
-        var preread: [UnsafeMutablePointer<AVPacket>] = []
         var hdrFromBitstream = false
         if (transfer == "PQ" || transfer == "HLG") && (!hasMDCV || !hasCLL) && ["hevc", "h264", "av1"].contains(codec) {
             let lengthSize: Int
@@ -555,11 +596,13 @@ final class Demuxer {
             case "h264": lengthSize = isAnnexB ? 0 : (extradata.count > 4 ? Int(extradata[4] & 3) + 1 : 4)
             default: lengthSize = 0
             }
-            for _ in 0..<500 {
-                guard let p = av_packet_alloc() else { break }
+            var first = preread.first { $0.pointee.stream_index == idx }
+            while first == nil, preread.count < 500, let p = av_packet_alloc() {
                 if av_read_frame(ctx, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); break }
                 preread.append(p)
-                guard p.pointee.stream_index == idx else { continue }
+                if p.pointee.stream_index == idx { first = p }
+            }
+            if let p = first {
                 if p.pointee.size > 0, let data = p.pointee.data {
                     let found = BitstreamHDR.find(in: data, count: Int(p.pointee.size), codec: codec, lengthSize: lengthSize)
                     if !hasMDCV, let d = found.mdcv {
@@ -571,7 +614,6 @@ final class Demuxer {
                         hasCLL = true; hdrFromBitstream = true
                     }
                 }
-                break
             }
         }
         // MKV/MP4 that keep the parameter sets in-band (hev1/avc3 style): the hvcC/avcC is only a header with no VPS/SPS/PPS,
@@ -671,7 +713,7 @@ final class Demuxer {
         info = StreamInfo(codec: codec, tag: tag, width: Int(par.width), height: Int(par.height),
                           fps: fr.den > 0 ? av_q2d(fr) : 0, dovi: dovi, transfer: transfer,
                           hasMDCV: hasMDCV, hasCLL: hasCLL, duration: dur,
-                          doviNote: p7Convert ? String(localized: "源文件 P7 双层 → 实时转为 8.1") : "",
+                          doviNote: p7Convert || elIndex >= 0 ? String(localized: "源文件 P7 双层 → 实时转为 8.1") : "",
                           decoder: decoderLabel)
         info.hdrInBitstream = hdrFromBitstream
         let sar = av_guess_sample_aspect_ratio(ctx, st, nil)
@@ -843,7 +885,7 @@ final class Demuxer {
     private func updateDiscard() {
         guard let ctx = fmt else { return }
         for k in 0..<Int(ctx.pointee.nb_streams) {
-            let keep = Int32(k) == streamIndex || Int32(k) == audio?.index || Int32(k) == subtitle?.index
+            let keep = Int32(k) == streamIndex || Int32(k) == elIndex || Int32(k) == audio?.index || Int32(k) == subtitle?.index
                 || Int32(k) == subtitle2?.index
             ctx.pointee.streams[k]!.pointee.discard = keep ? AVDISCARD_DEFAULT : AVDISCARD_ALL
         }
@@ -851,6 +893,7 @@ final class Demuxer {
 
     deinit {
         clearReplay()
+        clearEnhancementLayer()
         var p: UnsafeMutablePointer<AVPacket>? = pkt
         av_packet_free(&p)
         avformat_close_input(&fmt)
@@ -862,6 +905,7 @@ final class Demuxer {
 
     /// Seeks to t seconds (lands on the nearest keyframe before t; skipUntil then makes it exact)
     func seek(to t: Double) {
+        clearEnhancementLayer()
         if streamIndex >= 0 {
             seekToKeyframe(t)
         } else {
@@ -939,6 +983,7 @@ final class Demuxer {
     func reconnect(at t: Double) {
         let ts = Int64(t * Double(AV_TIME_BASE))
         clearReplay()
+        clearEnhancementLayer()
         avformat_flush(fmt)
         let r = av_seek_frame(fmt, -1, ts, AVSEEK_FLAG_BACKWARD)
         if r < 0 { readError = r }
@@ -1007,6 +1052,11 @@ final class Demuxer {
             if r < 0 {
                 // Interrupted or network error: do not flush the decoder; reading will continue later (or seek)
                 if r != AVERROR_EOF_ { return nil }
+                // End of file: base-layer frames still waiting for an RPU go out without one
+                if !heldBL.isEmpty {
+                    releaseBaseLayer(flush: true)
+                    if !pendingVideo.isEmpty { return .video(pendingVideo.removeFirst()) }
+                }
                 // End of file: flush the frames held in the software decoder
                 if let sw = swDecoder, !swDrained {
                     swDrained = true
@@ -1030,13 +1080,26 @@ final class Demuxer {
                 if let ev = sd.decode(pkt) { return .subtitle(ev) }
                 continue
             }
+            if elIndex >= 0, pkt.pointee.stream_index == elIndex {
+                takeEnhancementLayer(pkt)
+                releaseBaseLayer()
+                if !pendingVideo.isEmpty { return .video(pendingVideo.removeFirst()) }
+                continue
+            }
             guard pkt.pointee.stream_index == streamIndex, pkt.pointee.size > 0 else { continue }
+            if elIndex >= 0 {
+                guard let held = av_packet_clone(pkt) else { continue }
+                heldBL.append(held)
+                releaseBaseLayer()
+                if !pendingVideo.isEmpty { return .video(pendingVideo.removeFirst()) }
+                continue
+            }
             if let sw = swDecoder {
                 pendingVideo = sw.decode(pkt, skipUntil: skipUntil)
                 if !pendingVideo.isEmpty { return .video(pendingVideo.removeFirst()) }
                 continue
             }
-            if let sb = makeVideoSample() { return .video(sb) }
+            if let sb = makeVideoSample(pkt) { return .video(sb) }
         }
     }
 
@@ -1162,14 +1225,9 @@ final class Demuxer {
             let layer = ((nal[0] & 1) << 5) | (nal[1] >> 3)
             if type == 63 || layer != 0 { continue }          // Enhancement layer
             if type == 62 {                                   // RPU
-                guard let rpu = dovi_parse_unspec62_nalu(nal, n) else { rpuFailed += 1; continue }
-                defer { dovi_rpu_free(rpu) }
-                if dovi_rpu_get_error(rpu) != nil || dovi_convert_rpu_with_mode(rpu, 2) != 0 { rpuFailed += 1; continue }
-                guard let d = dovi_write_unspec62_nalu(rpu) else { rpuFailed += 1; continue }
-                defer { dovi_data_free(d) }
-                putLen(Int(d.pointee.len))
-                out.append(contentsOf: UnsafeBufferPointer(start: d.pointee.data, count: Int(d.pointee.len)))
-                rpuConverted += 1
+                guard let r = convertRPU(nal, n) else { continue }
+                putLen(r.count)
+                out.append(contentsOf: r)
                 continue
             }
             putLen(n)
@@ -1178,7 +1236,139 @@ final class Demuxer {
         return out
     }
 
-    private func makeVideoSample() -> CMSampleBuffer? {
+    /// A P7 RPU NAL (header included) converted to 8.1 by libdovi, nil (counted as failed) when it cannot be
+    private func convertRPU(_ nal: UnsafePointer<UInt8>, _ n: Int) -> [UInt8]? {
+        guard let rpu = dovi_parse_unspec62_nalu(nal, n) else { rpuFailed += 1; return nil }
+        defer { dovi_rpu_free(rpu) }
+        if dovi_rpu_get_error(rpu) != nil || dovi_convert_rpu_with_mode(rpu, 2) != 0 { rpuFailed += 1; return nil }
+        guard let d = dovi_write_unspec62_nalu(rpu) else { rpuFailed += 1; return nil }
+        defer { dovi_data_free(d) }
+        rpuConverted += 1
+        return Array(UnsafeBufferPointer(start: d.pointee.data, count: Int(d.pointee.len)))
+    }
+
+    // MARK: Enhancement layer in its own stream (UHD Blu-ray)
+
+    /// The NALs of one packet, as (start, length) with the header included: Annex-B when lengthSize is 0
+    private static func nals(_ p: UnsafePointer<UInt8>, _ n: Int, lengthSize: Int) -> [(Int, Int)] {
+        if lengthSize == 0 { return annexBNALs(p, n) }
+        var out: [(Int, Int)] = []
+        var o = 0
+        while o + lengthSize <= n {
+            var l = 0
+            for i in 0..<lengthSize { l = (l << 8) | Int(p[o + i]) }
+            o += lengthSize
+            guard l > 0, l <= n - o else { break }
+            out.append((o, l))
+            o += l
+        }
+        return out
+    }
+
+    /// The first RPU NAL (type 62) in a packet
+    private static func rpuNAL(_ p: UnsafePointer<UInt8>, _ n: Int, lengthSize: Int) -> (Int, Int)? {
+        nals(p, n, lengthSize: lengthSize).first { o, l in l >= 2 && (p[o] >> 1) & 0x3f == 62 }
+    }
+
+    /// Looks for a Dolby Vision P7 enhancement layer carried as its own HEVC stream, and the base layer it belongs to.
+    /// UHD Blu-ray signals the pair only loosely (FFmpeg groups PID 0x1011 with 0x1015; the concat demuxer used for
+    /// multi-clip discs keeps neither the group nor the PIDs), and FFmpeg may rank the 1080p enhancement layer as the best
+    /// video stream. So with two or more HEVC video streams, a stream is the enhancement layer once its first packet
+    /// holds an RPU that libdovi reads as Profile 7; the base layer is the largest of the others. Packets read here go to `preread`.
+    private static func findEnhancementLayer(_ ctx: UnsafeMutablePointer<AVFormatContext>,
+                                             preread: inout [UnsafeMutablePointer<AVPacket>])
+        -> (base: Int32, index: Int32, lengthSize: Int, level: Int?)? {
+        var candidates: [Int32: (lengthSize: Int, level: Int?)] = [:]
+        var area: [Int32: Int] = [:]
+        for k in 0..<Int(ctx.pointee.nb_streams) {
+            let s = ctx.pointee.streams[k]!.pointee
+            let p = s.codecpar.pointee
+            guard p.codec_type == AVMEDIA_TYPE_VIDEO, p.codec_id == AV_CODEC_ID_HEVC,
+                  s.disposition & AV_DISPOSITION_ATTACHED_PIC == 0 else { continue }
+            let ex = p.extradata.map { Data(bytes: $0, count: Int(p.extradata_size)) } ?? Data()
+            let lengthSize = ex.first == 1 && ex.count > 21 ? Int(ex[21] & 3) + 1 : 0
+            var level: Int?
+            if let sd = av_packet_side_data_get(p.coded_side_data, p.nb_coded_side_data, AV_PKT_DATA_DOVI_CONF) {
+                let r = UnsafeRawPointer(sd.pointee.data).assumingMemoryBound(to: AVDOVIDecoderConfigurationRecord.self).pointee
+                if r.dv_level > 0 { level = Int(r.dv_level) }
+            }
+            candidates[Int32(k)] = (lengthSize, level)
+            area[Int32(k)] = Int(p.width) * Int(p.height)
+        }
+        guard candidates.count >= 2 else { return nil }
+        func check(_ p: UnsafeMutablePointer<AVPacket>) -> (base: Int32, index: Int32, lengthSize: Int, level: Int?)? {
+            let k = p.pointee.stream_index
+            guard let c = candidates.removeValue(forKey: k), p.pointee.size > 0, let data = p.pointee.data,
+                  let (o, l) = rpuNAL(data, Int(p.pointee.size), lengthSize: c.lengthSize),
+                  let rpu = dovi_parse_unspec62_nalu(data + o, l) else { return nil }
+            defer { dovi_rpu_free(rpu) }
+            guard dovi_rpu_get_error(rpu) == nil, let h = dovi_rpu_get_header(rpu) else { return nil }
+            defer { dovi_rpu_free_header(h) }
+            guard h.pointee.guessed_profile == 7,
+                  let base = area.filter({ $0.key != k }).max(by: { $0.value < $1.value })?.key,
+                  area[base]! > area[k]! else { return nil }
+            return (base, k, c.lengthSize, c.level)
+        }
+        for p in preread { if let found = check(p) { return found } }
+        while !candidates.isEmpty, preread.count < 2000, let p = av_packet_alloc() {
+            if av_read_frame(ctx, p) < 0 { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q); break }
+            preread.append(p)
+            if let found = check(p) { return found }
+        }
+        return nil
+    }
+
+    /// An enhancement-layer packet: keeps its RPU, converted to 8.1, for the base-layer frame with the same presentation time
+    private func takeEnhancementLayer(_ p: UnsafeMutablePointer<AVPacket>) {
+        let tb = timeBase
+        func rescale(_ v: Int64) -> Int64 { v == AV_NOPTS ? AV_NOPTS : av_rescale_q(v, elTimeBase, tb) }
+        let dts = rescale(p.pointee.dts != AV_NOPTS ? p.pointee.dts : p.pointee.pts)
+        if dts != AV_NOPTS { elLastDTS = max(elLastDTS, dts) }
+        let pts = rescale(p.pointee.pts)
+        guard pts != AV_NOPTS, p.pointee.size > 0, let data = p.pointee.data,
+              let (o, l) = Self.rpuNAL(data, Int(p.pointee.size), lengthSize: elLengthSize),
+              let rpu = convertRPU(data + o, l) else { return }
+        elRPUs.append((pts, rpu))
+        // RPUs whose base-layer frame never comes (dropped before a keyframe after a seek) must not pile up
+        if elRPUs.count > 120 { elRPUs.removeFirst(elRPUs.count - 120) }
+    }
+
+    /// Sends the held base-layer frames, in order, that have their RPU, or whose RPU can no longer come: the enhancement
+    /// layer has passed their presentation time (a frame is decoded before it is shown), too many are waiting, or `flush`
+    private func releaseBaseLayer(flush: Bool = false) {
+        while let p = heldBL.first {
+            let pts = p.pointee.pts != AV_NOPTS ? p.pointee.pts : p.pointee.dts
+            var rpu: [UInt8]?
+            if pts != AV_NOPTS, let k = elRPUs.firstIndex(where: { $0.pts == pts }) {
+                rpu = elRPUs.remove(at: k).nal
+            } else {
+                let passed = pts != AV_NOPTS && elLastDTS != Int64.min && elLastDTS > pts
+                guard flush || passed || heldBL.count > 48 else { break }
+                // Its RPU came before the point reading started. A keyframe opens a shot, so the next frame's metadata
+                // is the closest match; a frame without any would make the system leave Dolby Vision for a moment.
+                if pts != AV_NOPTS, let next = elRPUs.filter({ $0.pts > pts }).min(by: { $0.pts < $1.pts }) {
+                    rpu = next.nal
+                    rpuBorrowed += 1
+                } else {
+                    rpuMissing += 1
+                }
+            }
+            heldBL.removeFirst()
+            if let sb = makeVideoSample(p, rpu: rpu) { pendingVideo.append(sb) }
+            var q: UnsafeMutablePointer<AVPacket>? = p
+            av_packet_free(&q)
+        }
+    }
+
+    private func clearEnhancementLayer() {
+        for p in heldBL { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q) }
+        heldBL.removeAll()
+        elRPUs.removeAll()
+        elLastDTS = Int64.min
+    }
+
+    /// A video packet as a sample for the system decoder. rpu: an 8.1 RPU NAL (header included) to append to the access unit
+    private func makeVideoSample(_ pkt: UnsafeMutablePointer<AVPacket>, rpu: [UInt8]? = nil) -> CMSampleBuffer? {
         guard let formatDescription else { return nil }
         var converted: [UInt8]?
         if annexB { converted = Self.annexBToLengthPrefixed(pkt.pointee.data, Int(pkt.pointee.size)) }
@@ -1188,6 +1378,12 @@ final class Demuxer {
             } else {
                 converted = convertP7(pkt.pointee.data, Int(pkt.pointee.size))
             }
+        }
+        if let rpu {
+            var c = converted ?? Array(UnsafeBufferPointer(start: pkt.pointee.data, count: Int(pkt.pointee.size)))
+            for k in stride(from: nalLenSize - 1, through: 0, by: -1) { c.append(UInt8((rpu.count >> (8 * k)) & 0xff)) }
+            c.append(contentsOf: rpu)
+            converted = c
         }
         let size = converted?.count ?? Int(pkt.pointee.size)
         if keepRPUs {
