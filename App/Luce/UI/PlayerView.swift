@@ -75,7 +75,14 @@ final class PlayerView: NSView {
     private var busySpinning = true
 
     // Controls: top row progress (time | progress bar | duration/remaining), bottom row buttons (volume | back play forward | audio subtitles PiP full screen)
-    private let bar = NSVisualEffectView()
+    private let bar = ControlBar()
+    /// Where the user dragged the control bar, from its usual place at the bottom centre; kept between launches
+    private var barOffset = NSPointFromString(UserDefaults.standard.string(forKey: "controlBarOffset") ?? "") {
+        didSet { UserDefaults.standard.set(NSStringFromPoint(barOffset), forKey: "controlBarOffset") }
+    }
+    private var barDragStart: CGPoint?
+    /// Where a click hid the controls: small pointer movements near it do not bring them back
+    private var dismissedAt: CGPoint?
     private let playButton = NSButton()
     private let backButton = NSButton()
     private let forwardButton = NSButton()
@@ -277,6 +284,29 @@ final class PlayerView: NSView {
         bar.wantsLayer = true
         bar.layer?.cornerRadius = 14
         bar.layer?.masksToBounds = true
+        // Dragging the bar's background moves it (out of the way of subtitles); a double click puts it back
+        bar.onDrag = { [weak self] delta in
+            guard let self else { return }
+            if let delta {
+                let start = self.barDragStart ?? self.barOffset
+                self.barDragStart = start
+                self.barOffset = CGPoint(x: start.x + delta.x, y: start.y + delta.y)
+            } else {
+                self.barDragStart = nil
+                let f = self.bar.frame, d = self.defaultBarFrame
+                self.barOffset = CGPoint(x: f.minX - d.minX, y: f.minY - d.minY)   // keep only the part that fits
+            }
+            self.needsLayout = true
+            self.layoutSubtreeIfNeeded()
+            self.showSubtitles(self.lastSubs, second: self.lastSecond, primaryOn: self.lastPrimaryOn)
+        }
+        bar.onReset = { [weak self] in
+            guard let self else { return }
+            self.barOffset = .zero
+            self.needsLayout = true
+            self.layoutSubtreeIfNeeded()
+            self.showSubtitles(self.lastSubs, second: self.lastSecond, primaryOn: self.lastPrimaryOn)
+        }
         addSubview(bar)
 
         symbolButton(playButton, "pause.fill", String(localized: "播放/暂停 (空格)"), #selector(playClicked))
@@ -384,14 +414,19 @@ final class PlayerView: NSView {
         hoverBubble.sizeToFit()
         let w = hoverBubble.frame.width + 14, h: CGFloat = 20
         let p = convert(CGPoint(x: x, y: scrub.bounds.maxY), from: scrub)
-        hoverBubble.frame = CGRect(x: max(8, min(bounds.width - w - 8, p.x - w / 2)).rounded(), y: bar.frame.maxY + 6, width: w, height: h)
-        hoverBubble.isHidden = false
-        guard let previewSource else { return }
-        // Preview picture above the bubble, in the video's shape: at most 240 pt wide and 150 pt tall
+        // Preview picture next to the bubble, in the video's shape: at most 240 pt wide and 150 pt tall
         let shape = displaySize ?? videoSize
         let a = shape.width > 0 && shape.height > 0 ? shape.width / shape.height : 16.0 / 9
         let pw = min(240, 150 * a, bounds.width - 16), ph = pw / a
-        hoverPreview.frame = CGRect(x: max(8, min(bounds.width - pw - 8, p.x - pw / 2)).rounded(), y: hoverBubble.frame.maxY + 4,
+        // Above the bar; below it when the bar was dragged up to where there is no room above
+        let above = previewSource == nil ? h + 6 : h + 6 + 4 + ph
+        let up = bar.frame.maxY + above + 8 <= bounds.maxY || bar.frame.minY - above < bounds.minY + 8
+        hoverBubble.frame = CGRect(x: max(8, min(bounds.width - w - 8, p.x - w / 2)).rounded(),
+                                   y: up ? bar.frame.maxY + 6 : bar.frame.minY - 6 - h, width: w, height: h)
+        hoverBubble.isHidden = false
+        guard let previewSource else { return }
+        hoverPreview.frame = CGRect(x: max(8, min(bounds.width - pw - 8, p.x - pw / 2)).rounded(),
+                                    y: (up ? hoverBubble.frame.maxY + 4 : hoverBubble.frame.minY - 4 - ph).rounded(),
                                     width: pw.rounded(), height: ph.rounded())
         previewSource(t) { [weak self] img in
             guard let self, let img, !self.hoverBubble.isHidden else { return }
@@ -456,8 +491,8 @@ final class PlayerView: NSView {
         busyLabel.frame = CGRect(x: lx, y: ((bh - busyLabel.frame.height) / 2).rounded(), width: lw, height: busyLabel.frame.height)
 
         // Controls: two rows, width follows the window, at most 820
-        let w = min(bounds.width - 32, 820), h: CGFloat = 76
-        bar.frame = CGRect(x: ((bounds.width - w) / 2).rounded(), y: 16, width: w, height: h)
+        let w = defaultBarFrame.width, h = defaultBarFrame.height
+        bar.frame = placedBar(offset: barOffset)
         let pad: CGFloat = 16, tw: CGFloat = 64
         // Top row: time | progress bar | duration
         let topY: CGFloat = h - 30
@@ -491,6 +526,21 @@ final class PlayerView: NSView {
         toastLabel.frame.size.width += 24
         toastLabel.frame.size.height += 8
         toastLabel.frame.origin = CGPoint(x: (bounds.width - toastLabel.frame.width) / 2, y: bounds.height - 90)
+    }
+
+    /// The control bar's usual place: bottom centre, width follows the window, at most 820
+    private var defaultBarFrame: CGRect {
+        let w = min(bounds.width - 32, 820), h: CGFloat = 76
+        return CGRect(x: ((bounds.width - w) / 2).rounded(), y: 16, width: w, height: h)
+    }
+
+    /// The bar moved by a drag offset, kept inside the view (and below the title bar)
+    private func placedBar(offset: CGPoint) -> CGRect {
+        var f = defaultBarFrame.offsetBy(dx: offset.x.rounded(), dy: offset.y.rounded())
+        let top = bounds.maxY - (window?.styleMask.contains(.fullScreen) == true ? 8 : 32)
+        f.origin.x = max(bounds.minX + 8, min(f.origin.x, bounds.maxX - 8 - f.width))
+        f.origin.y = max(bounds.minY + 8, min(f.origin.y, top - f.height))
+        return f
     }
 
     func updateTime(current: Double, duration: Double, playing: Bool, bufferedUntil: Double? = nil) {
@@ -554,10 +604,18 @@ final class PlayerView: NSView {
         addTrackingArea(tracking!)
     }
 
-    override func mouseMoved(with e: NSEvent) { showControls() }
+    override func mouseMoved(with e: NSEvent) {
+        if let d = dismissedAt {
+            let p = convert(e.locationInWindow, from: nil)
+            guard hypot(p.x - d.x, p.y - d.y) > 40 else { return }
+            dismissedAt = nil
+        }
+        showControls()
+    }
     override func mouseExited(with e: NSEvent) { scheduleHide(after: 0.6) }
 
     func showControls() {
+        dismissedAt = nil
         setControlsVisible(true, animated: true)
         scheduleHide(after: 2.5)
     }
@@ -691,10 +749,10 @@ final class PlayerView: NSView {
         lastPrimaryOn = primaryOn
         subLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
         subLayer.isHidden = events.isEmpty && second.isEmpty   // No empty layer when there are no subtitles
-        let barTop: CGFloat? = controlsVisible && !bar.isHidden ? bar.frame.maxY : nil
+        let barFrame: CGRect? = controlsVisible && !bar.isHidden ? bar.frame : nil
         let topLimit: CGFloat? = controlsVisible ? bounds.maxY - 44 : nil   // below the title while it shows
         Self.layoutSubtitles(events, second: second, primaryOn: primaryOn, into: subLayer, bounds: bounds, picture: pictureRect,
-                             visible: videoRect, scale: window?.backingScaleFactor ?? 2, barTop: barTop, topLimit: topLimit)
+                             visible: videoRect, scale: window?.backingScaleFactor ?? 2, bar: barFrame, topLimit: topLimit)
         CATransaction.commit()
     }
 
@@ -707,7 +765,7 @@ final class PlayerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layoutSubtitles(events, second: second, primaryOn: primaryOn, into: root, bounds: rect, picture: rect, visible: rect,
-                        scale: 1, barTop: nil, topLimit: nil)
+                        scale: 1, bar: nil, topLimit: nil)
         CATransaction.commit()
         guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -717,11 +775,11 @@ final class PlayerView: NSView {
     }
 
     /// Lays out subtitle layers. bounds: the view; picture: where the whole picture goes; visible: its visible part;
-    /// barTop: top of the control bar when it is showing (text subtitles move above it); topLimit: lowest edge of the
+    /// bar: the control bar when it is showing (text subtitles it would cover move above it); topLimit: lowest edge of the
     /// title area when it is showing (a second subtitle at the top stays below it)
     private static func layoutSubtitles(_ events: [SubEvent], second: [SubEvent], primaryOn: Bool, into subLayer: CALayer,
                                         bounds: CGRect, picture pictureRect: CGRect, visible vr: CGRect, scale: CGFloat,
-                                        barTop: CGFloat?, topLimit: CGFloat?) {
+                                        bar: CGRect?, topLimit: CGFloat?) {
         let st = SubtitleStyle.current
         // Top of the main subtitle's lower block (text lines, and bitmap / ASS images in the lower half): the second
         // subtitle goes above it
@@ -730,7 +788,7 @@ final class PlayerView: NSView {
         // Where a main text line starts: the position setting, kept above the control bar and inside the window
         func baseY(_ h: CGFloat) -> CGFloat {
             var y = vr.minY + vr.height * st.raise / 100
-            if let barTop { y = max(y, barTop + 8) }
+            if let bar, y < bar.maxY + 8, y + h > bar.minY - 4 { y = bar.maxY + 8 }
             return min(max(y, bounds.minY + 4), vr.maxY - h)   // negative positions go into the bar below the picture, not off screen
         }
         for ev in events {
@@ -894,7 +952,16 @@ final class PlayerView: NSView {
     }
 
     override func mouseDown(with e: NSEvent) {
-        if e.clickCount == 2 { delegate?.playerViewToggleFullScreen() }
+        if e.clickCount == 2 { delegate?.playerViewToggleFullScreen(); return }
+        // A click on the picture hides the controls (another click brings them back)
+        guard hasMedia, !holdControls else { return }
+        if controlsVisible {
+            hideTimer?.invalidate()
+            setControlsVisible(false, animated: true)
+            dismissedAt = convert(e.locationInWindow, from: nil)
+        } else {
+            showControls()
+        }
     }
 
     // MARK: Scroll and pinch
@@ -964,4 +1031,26 @@ func formatTime(_ t: Double) -> String {
     let s = max(0, Int(t.isFinite ? t : 0))
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
                      : String(format: "%d:%02d", s / 60, s % 60)
+}
+
+/// The control bar's background: dragging it moves the bar (onDrag gets the distance from where the drag started,
+/// then nil when it ends); a double click puts it back (onReset). Buttons and sliders on it keep their own clicks.
+final class ControlBar: NSVisualEffectView {
+    var onDrag: ((CGPoint?) -> Void)?
+    var onReset: (() -> Void)?
+    private var start: CGPoint?
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with e: NSEvent) {
+        if e.clickCount == 2 { start = nil; onReset?(); return }
+        start = e.locationInWindow
+    }
+    override func mouseDragged(with e: NSEvent) {
+        guard let start else { return }
+        onDrag?(CGPoint(x: e.locationInWindow.x - start.x, y: e.locationInWindow.y - start.y))
+    }
+    override func mouseUp(with e: NSEvent) {
+        if start != nil { onDrag?(nil) }
+        start = nil
+    }
 }

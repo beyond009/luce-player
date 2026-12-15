@@ -85,6 +85,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         w.minSize = NSSize(width: 480, height: 270)
         w.center()
         w.setFrameAutosaveName("PlayerWindow")
+        w.isReleasedWhenClosed = false   // the controller keeps it; ⌘W and the close button only hide it
         super.init(window: w)
         w.delegate = self
         playerView.delegate = self

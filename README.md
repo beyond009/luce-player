@@ -215,6 +215,9 @@ Open a file with <kbd>⌘</kbd><kbd>O</kbd>, by dragging it onto the window or D
 | <kbd>A</kbd> <kbd>S</kbd> | Cycle audio track / subtitles |
 | <kbd>⇧</kbd><kbd>S</kbd> | Cycle the second subtitle |
 | <kbd>F</kbd>, double-click | Full screen |
+| Click the picture | Hide / show the controls |
+| Drag the control bar | Move it (double-click it to put it back) |
+| <kbd>⌘</kbd><kbd>W</kbd> | Close the window (stops playback) |
 | <kbd>R</kbd> | Cycle aspect ratio |
 | <kbd>I</kbd> | Info panel |
 | <kbd>N</kbd> <kbd>P</kbd> | Next / previous file |

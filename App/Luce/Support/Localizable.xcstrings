@@ -1453,24 +1453,24 @@
         }
       }
     },
-    "关闭视频" : {
+    "关闭窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Close Video"
+            "value" : "Close Window"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭视频"
+            "value" : "关闭窗口"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭视频"
+            "value" : "關閉視窗"
           }
         }
       }

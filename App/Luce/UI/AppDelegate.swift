@@ -353,10 +353,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         library.model.addFolder()
     }
 
-    @objc func closePlayer(_ sender: Any?) {
-        player.closeMedia()
-    }
-
     // MARK: Menus
 
     private func buildMenu() -> NSMenu {
@@ -390,7 +386,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         file.addItem(recentItem)
         // The submenu with clearRecentDocuments: is filled with recent files by NSDocumentController
         file.addItem(.separator())
-        file.addItem(item(String(localized: "关闭视频"), #selector(closePlayer(_:)), "w", target: self))
+        // ⌘W closes the front window, as everywhere else; closing the player window stops playback (windowWillClose)
+        file.addItem(withTitle: String(localized: "关闭窗口"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         main.addItem(submenu: file, title: String(localized: "文件"))
 
         // Playback
