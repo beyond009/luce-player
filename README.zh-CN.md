@@ -215,7 +215,6 @@ brew install --cask beyond009/tap/luce
 | <kbd>A</kbd> <kbd>S</kbd> | 切换音轨 / 字幕 |
 | <kbd>⇧</kbd><kbd>S</kbd> | 切换第二字幕 |
 | <kbd>F</kbd>、双击 | 全屏 |
-| 单击画面 | 收起 / 显示控制栏 |
 | 拖动控制栏 | 移到别处（双击控制栏放回原处） |
 | <kbd>⌘</kbd><kbd>W</kbd> | 关闭窗口（停止播放） |
 | <kbd>R</kbd> | 切换画面比例 |

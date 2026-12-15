@@ -81,8 +81,6 @@ final class PlayerView: NSView {
         didSet { UserDefaults.standard.set(NSStringFromPoint(barOffset), forKey: "controlBarOffset") }
     }
     private var barDragStart: CGPoint?
-    /// Where a click hid the controls: small pointer movements near it do not bring them back
-    private var dismissedAt: CGPoint?
     private let playButton = NSButton()
     private let backButton = NSButton()
     private let forwardButton = NSButton()
@@ -604,18 +602,10 @@ final class PlayerView: NSView {
         addTrackingArea(tracking!)
     }
 
-    override func mouseMoved(with e: NSEvent) {
-        if let d = dismissedAt {
-            let p = convert(e.locationInWindow, from: nil)
-            guard hypot(p.x - d.x, p.y - d.y) > 40 else { return }
-            dismissedAt = nil
-        }
-        showControls()
-    }
+    override func mouseMoved(with e: NSEvent) { showControls() }
     override func mouseExited(with e: NSEvent) { scheduleHide(after: 0.6) }
 
     func showControls() {
-        dismissedAt = nil
         setControlsVisible(true, animated: true)
         scheduleHide(after: 2.5)
     }
@@ -952,16 +942,7 @@ final class PlayerView: NSView {
     }
 
     override func mouseDown(with e: NSEvent) {
-        if e.clickCount == 2 { delegate?.playerViewToggleFullScreen(); return }
-        // A click on the picture hides the controls (another click brings them back)
-        guard hasMedia, !holdControls else { return }
-        if controlsVisible {
-            hideTimer?.invalidate()
-            setControlsVisible(false, animated: true)
-            dismissedAt = convert(e.locationInWindow, from: nil)
-        } else {
-            showControls()
-        }
+        if e.clickCount == 2 { delegate?.playerViewToggleFullScreen() }
     }
 
     // MARK: Scroll and pinch
