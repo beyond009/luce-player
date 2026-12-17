@@ -29,11 +29,22 @@ final class SoftwareVideoDecoder {
     private var doviFailures = 0
     var convertsDolbyVision: Bool { dovi != nil }
 
+    /// The colour tags plus the CGColorSpace they describe. The display layer colour-manages a decoded frame by this
+    /// colour space (CoreVideo copies it to the IOSurface as IOSurfaceColorSpace), not by the three tags alone; frames from
+    /// VideoToolbox carry it, and without it the software path showed colours a few levels off the hardware path
+    static func withColorSpace(_ attachments: [String: Any]) -> [String: Any] {
+        var a = attachments
+        if let cs = CVImageBufferCreateColorSpaceFromAttachments(attachments as CFDictionary)?.takeRetainedValue() {
+            a[kCVImageBufferCGColorSpaceKey as String] = cs
+        }
+        return a
+    }
+
     init?(stream: UnsafeMutablePointer<AVStream>, attachments: [String: Any], deinterlace: Bool = false, doviP5: Bool = false) {
         dovi = doviP5 ? DoviGPU() : nil
         let par = stream.pointee.codecpar!
         timeBase = stream.pointee.time_base
-        self.attachments = attachments
+        self.attachments = Self.withColorSpace(attachments)
         frame = av_frame_alloc()
         let fr = stream.pointee.avg_frame_rate
         frameDuration = fr.num > 0 ? CMTime(value: CMTimeValue(fr.den), timescale: fr.num) : .invalid

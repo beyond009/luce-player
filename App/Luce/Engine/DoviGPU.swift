@@ -23,6 +23,12 @@ final class DoviGPU {
     // Parameter buffer layout, shared with the kernel (flat floats keep Swift and Metal layouts trivially in step)
     static let pieceStride = 27     // isMMR, order, poly[3], mmrConstant, mmrCoef[21]
     static let maxPieces = 8
+    /// The output's colour: BT.2020 PQ, with its colour space (see SoftwareVideoDecoder.withColorSpace)
+    private static let pqTags = SoftwareVideoDecoder.withColorSpace([
+        kCVImageBufferColorPrimariesKey as String: kCVImageBufferColorPrimaries_ITU_R_2020,
+        kCVImageBufferTransferFunctionKey as String: kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ,
+        kCVImageBufferYCbCrMatrixKey as String: kCVImageBufferYCbCrMatrix_ITU_R_2020,
+    ])
     static let curveStride = 10 + maxPieces * pieceStride   // pivots[9], pieceCount, pieces
     static let paramCount = 3 * curveStride + 9 + 3 + 9     // curves, ycc_to_rgb, offsets, lms_to_rgb
 
@@ -119,9 +125,7 @@ final class DoviGPU {
         cmd.waitUntilCompleted()
         guard cmd.status == .completed else { return nil }
 
-        CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
-        CVBufferSetAttachment(out, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, .shouldPropagate)
-        CVBufferSetAttachment(out, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
+        CVBufferSetAttachments(out, Self.pqTags as CFDictionary, .shouldPropagate)
         return out
     }
 
