@@ -208,6 +208,8 @@ for rel in ["formats/a_truehd71.mkv", "formats/a_flac51.mkv", "formats/a_aac51.m
         if bufs.count > 60 { break }
     }
     check(bufs.count > 2, "\(rel): audio decoded", "\(bufs.count) buffers")
+    let label = d.selection.audioLabel ?? ""
+    check(label.contains("→ PCM "), "\(rel): the published label carries the output layout", label)
     let small = bufs.dropLast().filter { CMSampleBufferGetNumSamples($0) < 1024 }.count
     check(small == 0, "\(rel): PCM merged to ≥1024 frames", "\(small) small buffers of \(bufs.count)")
     var gaps = 0

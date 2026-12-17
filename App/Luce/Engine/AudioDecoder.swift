@@ -24,6 +24,8 @@ final class AudioDecoder {
     private var nextPts: CMTime = .invalid
     private var outChannels = 2
     private var outLayoutName = ""
+    /// Set when the output layout (part of `label`) changes; the demuxer clears it after republishing the label
+    var labelChanged = false
     // What swr was set up for: the frame's own channel layout, sample format and rate
     private var inLayout = AVChannelLayout()
     private var inFormat: Int32 = -1
@@ -194,7 +196,8 @@ final class AudioDecoder {
         outChannels = Int(outL.nb_channels)
         var nameBuf = [CChar](repeating: 0, count: 64)
         av_channel_layout_describe(&outL, &nameBuf, 64)
-        outLayoutName = String(cString: nameBuf)
+        let name = String(cString: nameBuf)
+        if name != outLayoutName { outLayoutName = name; labelChanged = true }
 
         guard swr_alloc_set_opts2(&swr, &outL, AV_SAMPLE_FMT_FLT, Int32(rate),
                                   &inL, AVSampleFormat(frame.pointee.format), Int32(rate), 0, nil) >= 0,

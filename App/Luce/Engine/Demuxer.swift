@@ -1091,6 +1091,8 @@ final class Demuxer {
             defer { av_packet_unref(pkt) }
             if let a = audio, pkt.pointee.stream_index == a.index {
                 let bufs = a.decode(pkt, skipUntil: skipUntil)
+                // The output layout is known only after the first frame: the label published at selection lacked it
+                if a.labelChanged { a.labelChanged = false; publishSelection() }
                 if !bufs.isEmpty { return .audio(bufs) }
                 continue
             }
