@@ -139,8 +139,8 @@ The player takes `--info`, `--seconds N` and `--do action@seconds` for scripted 
 ### Picture
 - **Dolby Vision** Profiles 5, 8.1 and 8.4. Profile 7 (UHD Blu-ray) is converted to 8.1 with libdovi, using 1–2 % CPU.
 - **HDR10, HLG and HDR10+** with full EDR headroom.
-- **Hardware decoding** for HEVC, H.264, and AV1 on M3 and later.
-- **Software fallback** through FFmpeg: H.264 10-bit, VP9, AV1 on M1/M2 (dav1d), MPEG-2, VC-1/WMV, ProRes and more, with the same HDR output as the hardware path.
+- **Hardware decoding** for HEVC, H.264, ProRes, and AV1 on M3 and later.
+- **Software fallback** through FFmpeg: H.264 10-bit, VP9, AV1 on M1/M2 (dav1d), MPEG-2, VC-1/WMV and more, with the same HDR output as the hardware path.
 - **Correct geometry** for non-square pixels (DVD, HDV) and rotated phone videos.
 - **Deinterlacing** of DVDs and TV recordings with bwdif, at double frame rate (25i → 50p).
 - **Aspect override:** 16:9, 4:3, 1.85, 2.35, or crop to fill.
@@ -318,7 +318,7 @@ Luce leaves HDR tone mapping to macOS, so the picture has the same brightness as
 ## Known limitations
 
 - **Interlaced video** is decoded in software (to deinterlace it), which costs more CPU than the hardware path.
-- **Missing features:** no online subtitle search or ProRes hardware decoding yet. Screenshots need macOS 14.4 or later.
+- **Missing features:** no online subtitle search yet. Screenshots need macOS 14.4 or later.
 - **Profile 7 FEL:** the full enhancement layer is dropped, as almost every player does.
 - **Bitmap subtitles** (PGS/VobSub) can be resized and moved, but not recoloured.
 - **Releases** are not yet signed and notarized.

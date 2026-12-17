@@ -20,7 +20,8 @@ Tested on an M3 Max running macOS 26.5.2.
 | VP9, VP8 | Software | |
 | MPEG-2, MPEG-1, MPEG-4 Part 2 / DivX / Xvid | Software | |
 | VC-1 / WMV | Software | |
-| ProRes, DNxHD/HR, MJPEG | Software | Full-range JPEG colours are kept |
+| ProRes 422 (Proxy, LT, Standard, HQ), 4444, 4444 XQ | System | On the ProRes engine of M1 Pro/Max and later; other chips use Apple's software decoder. MOV and MKV. ProRes RAW is not supported |
+| DNxHD/HR, MJPEG | Software | Full-range JPEG colours are kept |
 
 Untagged video is treated as BT.709 if HD and BT.601 if SD; PQ or HLG video with the primaries or matrix left out is treated as BT.2020. Non-square pixels and rotation metadata are applied.
 
@@ -65,6 +66,5 @@ http(s), ftp, rtsp, rtmp, HLS, and `smb://` (mounted through macOS). Jellyfin an
 
 ## Not supported yet
 
-- **Hardware ProRes decoding:** ProRes is decoded in software for now.
 - **Dolby Vision Profile 7 full enhancement layer (FEL):** the enhancement layer is dropped, as most players do.
 - **Bitmap subtitle restyling:** PGS / VobSub subtitles can be resized and moved, but not recoloured.

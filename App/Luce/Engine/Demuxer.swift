@@ -438,6 +438,14 @@ final class Demuxer {
             native = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) && !extradata.isEmpty
             atomName = "av1C"
             tag = "av01"
+        case AV_CODEC_ID_PRORES:
+            codec = "prores"
+            // Every ProRes frame carries its own header, so the sample entry needs only the four-character code.
+            // The system decodes it on the ProRes engine (M1 Pro/Max and later) or with Apple's own software decoder
+            if let t = Self.proResTag(codecTag: par.codec_tag, profile: par.profile) {
+                tag = t
+                native = true
+            }
         default:
             native = false
         }
@@ -674,9 +682,10 @@ final class Demuxer {
             if fd == nil {
                 if codec == "hevc" && extradata.count > 21 { nalLenSize = Int(extradata[21] & 3) + 1 }
                 if codec == "h264" && extradata.count > 4 { nalLenSize = Int(extradata[4] & 3) + 1 }
-                var atoms: [String: Any] = [atomName!: extradata]
+                var atoms: [String: Any] = [:]
+                if let atomName { atoms[atomName] = extradata }
                 if let d = dovi, codec == "hevc" { atoms[d.boxName] = d.boxPayload }
-                ext[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String] = atoms
+                if !atoms.isEmpty { ext[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String] = atoms }
                 let code = tag.utf8.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
                 let err = CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: code,
                                                          width: par.width, height: par.height,
@@ -684,6 +693,9 @@ final class Demuxer {
                 guard err == noErr else { throw abandon(DemuxError.unsupported(String(localized: "CMVideoFormatDescriptionCreate 失败 \(err)"))) }
             }
             formatDescription = fd
+            if codec == "prores", let fd, !VTIsHardwareDecodeSupported(CMFormatDescriptionGetMediaSubType(fd)) {
+                decoderLabel = String(localized: "系统解码")   // no ProRes engine on this chip: Apple's software decoder
+            }
         } else {
             // Software decoding: colour/HDR information is attached to each frame
             let keys: [CFString] = [kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey,
@@ -732,6 +744,16 @@ final class Demuxer {
             }
         }
         finishSetup(ctx)
+    }
+
+    /// The ProRes sample entry code: the file's own tag (MOV, and MKV which keeps it), else the one for the profile.
+    /// ProRes RAW and unknown tags return nil and stay with FFmpeg
+    static func proResTag(codecTag: UInt32, profile: Int32) -> String? {
+        let known = ["apco", "apcs", "apcn", "apch", "ap4h", "ap4x"]
+        // FFmpeg keeps the tag little-endian: the first character in the low byte
+        let fromTag = String(bytes: (0..<4).map { UInt8((codecTag >> (8 * $0)) & 0xff) }, encoding: .ascii) ?? ""
+        if known.contains(fromTag) { return fromTag }
+        return codecTag == 0 && known.indices.contains(Int(profile)) ? known[Int(profile)] : nil
     }
 
     /// Audio tracks / subtitle tracks / fonts / chapters, and the default audio and subtitle choice (shared by video and audio-only)
