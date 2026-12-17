@@ -115,9 +115,34 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     // MARK: Open / close
 
     /// Reopens the current file at the current position, e.g. after the hardware decoding setting changed
-    func reopenCurrent() {
-        guard let u = url, let pos = engine?.currentTime else { return }
-        open(u, startAt: pos)
+    @objc func reopenCurrent(_ sender: Any? = nil) { reopen(keepPause: true) }
+
+    /// What the viewer chose for the open file, carried over when the same file is reopened (system decoder
+    /// fallback, decoding setting changed, network reconnect): tracks, subtitle files, delays, pause, aspect
+    private struct Carry {
+        let url: URL
+        let audio: Int32?
+        let subtitle: Int32?
+        let externals: [ExternalSubtitle]
+        let activeExternal: Int?
+        let second: SecondSource?
+        let subDelay: Double, subDelay2: Double, audioDelay: Double
+        let paused: Bool
+        let aspect: AspectMode
+    }
+    private var carry: Carry?
+
+    /// Reopens the current file at `t` (default: the current position) and restores the viewer's choices once it is open
+    @discardableResult
+    private func reopen(at t: Double? = nil, softwareVideo: Bool = false, keepPause: Bool = false) -> Bool {
+        guard let u = url, let e = engine, let d = demuxer else { return false }
+        let sel = d.selection
+        let c = Carry(url: u, audio: sel.audioIndex, subtitle: sel.subtitleIndex, externals: externalSubs,
+                      activeExternal: activeExternal, second: second, subDelay: subDelay, subDelay2: subDelay2,
+                      audioDelay: e.audioDelay, paused: keepPause && !e.playing, aspect: playerView.aspectMode)
+        open(u, startAt: t ?? e.currentTime, softwareVideo: softwareVideo)
+        carry = c   // after open(): a fresh open clears it
+        return true
     }
 
     /// softwareVideo: decode video with FFmpeg even if the system could (used after the system decoder failed on this file)
@@ -133,6 +158,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             addExternalSubtitle(url, select: true)
             return
         }
+        carry = nil
         if NetSource.needsMount(url) { mountAndOpen(url); return }
         closeMedia()
         let token = openToken
@@ -238,6 +264,15 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         self.url = url
         demuxer = d
         let i = d.info
+        // Reopening the same file: restore the track choices before the engine starts reading
+        let carried = carry?.url == url ? carry : nil
+        carry = nil
+        if let c = carried {
+            if c.audio != d.selection.audioIndex { d.selectAudio(c.audio ?? -1) }
+            let sub = c.activeExternal == nil ? c.subtitle : nil
+            if sub != d.selection.subtitleIndex { d.selectSubtitle(sub ?? -1) }
+            if case .stream(let k) = c.second { d.selectSecondSubtitle(k) }
+        }
         // Audio-only: no picture size, so the cover is shown in a 16:9 window
         let frameSize = d.audioOnly ? CGSize(width: 720, height: 405) : i.displaySize
         playerView.videoSize = frameSize
@@ -266,10 +301,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         // The system decoder cannot take this stream: reopen at the same position with software decoding
         e.onSystemDecoderFailed = { [weak self] reason in
-            guard let self, let u = self.url, let pos = self.engine?.currentTime else { return }
+            guard let self, self.url != nil else { return }
             print("[fallback] system decoder failed (\(reason)); reopening with software decoding"); fflush(stdout)
             self.logEvent("system decoder failed (\(reason)); reopened with software decoding")
-            self.open(u, startAt: pos, softwareVideo: true)
+            self.reopen(softwareVideo: true)
             self.playerView.showToast(String(localized: "系统解码失败, 已改用软件解码"), seconds: 4)
         }
         e.volume = volume
@@ -282,10 +317,18 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
 
         // External subtitles: same-name subtitles next to the video load automatically and are usually preferred (putting them there usually means wanting them); the trade-off with the preferred subtitle language is in TrackLanguage.pickExternal
-        if url.isFileURL { for u in ExternalSubtitle.candidates(for: url) { addExternalSubtitle(u, select: false) } }
-        if let k = TrackLanguage.pickExternal(externalSubs.map(\.url), embedded: d.subtitleTracks) {
-            d.selectSubtitle(-1)
-            activeExternal = k
+        if let c = carried {
+            externalSubs = c.externals
+            activeExternal = c.activeExternal
+            second = c.second
+            subDelay = c.subDelay
+            subDelay2 = c.subDelay2
+        } else {
+            if url.isFileURL { for u in ExternalSubtitle.candidates(for: url) { addExternalSubtitle(u, select: false) } }
+            if let k = TrackLanguage.pickExternal(externalSubs.map(\.url), embedded: d.subtitleTracks) {
+                d.selectSubtitle(-1)
+                activeExternal = k
+            }
         }
         playlist = url.isFileURL && d.disc == nil ? Self.folderPlaylist(for: url) : []   // a disc folder has no folder playlist
         // Jellyfin / Emby: subtitle files stored next to the video on the server. They arrive after playback has
@@ -299,7 +342,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                     let before = self.externalSubs.count
                     for (f, name) in files { self.addExternalSubtitle(f, select: false, name: name) }
                     let added = Array(self.externalSubs[before...])
-                    guard self.activeExternal == nil, d.selection.subtitleIndex == openedSub, !added.isEmpty,
+                    guard carried == nil, self.activeExternal == nil, d.selection.subtitleIndex == openedSub, !added.isEmpty,
                           let k = TrackLanguage.pickExternal(added.map(\.url), embedded: d.subtitleTracks) else { return }
                     self.selectExternal(before + k)
                 }
@@ -314,7 +357,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         window?.representedURL = url.isFileURL ? url : nil
         if isScriptedRun {}   // test scripts leave no trace in Recent
         else if url.isFileURL { NSDocumentController.shared.noteNewRecentDocumentURL(url) } else { URLHistory.add(url) }
-        fitWindow(to: frameSize)
+        if carried == nil { fitWindow(to: frameSize) }   // a reopen keeps the window as the viewer left it
         playerView.hasMedia = true
         nowPlaying.didOpen(url: url, demuxer: d)
 
@@ -327,6 +370,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         e.start(at: startAt)
         if speed != 1 { e.setRate(speed) }
+        if let c = carried {
+            if c.audioDelay != 0 { e.setAudioDelay(c.audioDelay) }
+            if c.paused { e.togglePause() }
+            playerView.aspectMode = c.aspect
+            onSubtitleChoiceChanged?()
+        }
         if let k = activeExternal, startAt == 0 { playerView.showToast(String(localized: "字幕: \(externalSubs[k].name)")) }
 
         uiTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
@@ -404,11 +453,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     /// Reconnecting after the network gave up: reopen the same address and continue from t (the old demuxer may be in an error state and is not reused)
     private func reconnectIfFailed(at t: Double? = nil) -> Bool {
-        guard let engine, let url, engine.stats.error != nil else { return false }
-        let pos = t ?? engine.currentTime
-        let keepSpeed = speed
-        open(url, startAt: pos)
-        speed = keepSpeed
+        guard let engine, engine.stats.error != nil else { return false }
+        reopen(at: t ?? engine.currentTime)
         playerView.showToast(String(localized: "重新连接…"))
         return true
     }

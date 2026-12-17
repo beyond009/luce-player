@@ -248,7 +248,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let q = quitAfter {
             DispatchQueue.main.asyncAfter(deadline: .now() + q) { [weak self] in
                 // Testing: with --info, print the info panel before quitting (for the format test script)
-                if let self, self.showInfo { print("[info]\n" + self.player.playerView.infoLabel.stringValue + "\n[/info]"); fflush(stdout) }
+                if let self, self.showInfo {
+                    print("[info]\n" + self.player.playerView.infoLabel.stringValue + "\n[/info]")
+                    if let e = self.player.engine {
+                        print(String(format: "[state] position %.1f playing %@ aspect %@", e.currentTime, e.playing ? "yes" : "no",
+                                     self.player.playerView.aspectMode.title))
+                    }
+                    fflush(stdout)
+                }
                 Self.scriptedQuit()
             }
         }
