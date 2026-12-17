@@ -1,12 +1,12 @@
-/* 本地网络权限说明 */
-"NSLocalNetworkUsageDescription" = "用来连接局域网里的 NAS、Jellyfin / Emby 服务器和网络视频。";
-/* 文件类型名 */
-"Video" = "视频";
-"Audio" = "音频";
-"Matroska Video" = "Matroska 视频";
+/* Local network permission prompt */
+"NSLocalNetworkUsageDescription" = "用來連線區域網路中的 NAS、Jellyfin / Emby 伺服器和網路影片。";
+/* Document type names */
+"Video" = "影片";
+"Audio" = "音訊";
+"Matroska Video" = "Matroska 影片";
 /* File access permission prompts */
-"NSDocumentsFolderUsageDescription" = "用來播放「文件」檔案夾裡的影片，以及掃描其中的片庫檔案夾。";
-"NSDownloadsFolderUsageDescription" = "用來播放「下載項目」檔案夾裡的影片，以及掃描其中的片庫檔案夾。";
-"NSDesktopFolderUsageDescription" = "用來播放桌面上的影片，以及掃描其中的片庫檔案夾。";
-"NSRemovableVolumesUsageDescription" = "用來播放外接硬碟上的影片，以及掃描其中的片庫檔案夾。";
-"NSNetworkVolumesUsageDescription" = "用來播放 NAS 等網路磁碟上的影片，以及掃描其中的片庫檔案夾。";
+"NSDocumentsFolderUsageDescription" = "用來播放「文件」資料夾裡的影片，以及掃描其中的片庫資料夾。";
+"NSDownloadsFolderUsageDescription" = "用來播放「下載項目」資料夾裡的影片，以及掃描其中的片庫資料夾。";
+"NSDesktopFolderUsageDescription" = "用來播放桌面上的影片，以及掃描其中的片庫資料夾。";
+"NSRemovableVolumesUsageDescription" = "用來播放外接硬碟上的影片，以及掃描其中的片庫資料夾。";
+"NSNetworkVolumesUsageDescription" = "用來播放 NAS 等網路磁碟上的影片，以及掃描其中的片庫資料夾。";

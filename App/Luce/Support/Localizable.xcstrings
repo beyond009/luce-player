@@ -18,7 +18,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "\n 来源  %@"
+            "value" : "\n 來源  %@"
           }
         }
       }
@@ -40,7 +40,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "  (文件名: %@)"
+            "value" : "  (檔名: %@)"
           }
         }
       }
@@ -62,7 +62,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "  失败: %@"
+            "value" : "  失敗: %@"
           }
         }
       }
@@ -84,7 +84,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "  读取 %1$@  卡顿 %2$lld 次"
+            "value" : "  讀取 %1$@  卡頓 %2$lld 次"
           }
         }
       }
@@ -106,7 +106,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (%1$@, RPU 已转 %2$lld 失败 %3$lld)"
+            "value" : " (%1$@, RPU 已轉 %2$lld 失敗 %3$lld)"
           }
         }
       }
@@ -128,7 +128,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (%lld 条)"
+            "value" : " (%lld 條)"
           }
         }
       }
@@ -150,7 +150,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (图形)"
+            "value" : " (圖形)"
           }
         }
       }
@@ -172,7 +172,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (声音更早)"
+            "value" : " (聲音更早)"
           }
         }
       }
@@ -194,7 +194,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (声音更晚)"
+            "value" : " (聲音更晚)"
           }
         }
       }
@@ -216,7 +216,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (外挂)"
+            "value" : " (外掛)"
           }
         }
       }
@@ -282,7 +282,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (带封面)"
+            "value" : " (帶封面)"
           }
         }
       }
@@ -304,7 +304,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (文本)"
+            "value" : " (文字)"
           }
         }
       }
@@ -326,7 +326,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " → 直通给系统"
+            "value" : " → 直通給系統"
           }
         }
       }
@@ -348,7 +348,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " 视频  %1$@\n HDR   %2$@\n HDR 输出  %3$@\n 杜比视界  %4$@\n 解码  %5$@   渲染  系统 (AVSampleBufferDisplayLayer)  %6$@\n 音频  %7$@\n 字幕  %8$@\n 速度 %9$@  音频延迟 %10$@s  字幕延迟 %11$@s\n 章节 %12$lld  文件夹 %13$@\n 已送入  视频 %14$lld 帧  音频 %15$lld 块\n %16$@"
+            "value" : " 影片  %1$@\n HDR   %2$@\n HDR 輸出  %3$@\n 杜比視界  %4$@\n 解碼  %5$@   渲染  系統 (AVSampleBufferDisplayLayer)  %6$@\n 音訊  %7$@\n 字幕  %8$@\n 速度 %9$@  音訊延遲 %10$@s  字幕延遲 %11$@s\n 章節 %12$lld  資料夾 %13$@\n 已送入  影片 %14$lld 影格  音訊 %15$lld 塊\n %16$@"
           }
         }
       }
@@ -370,7 +370,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@\n读取流信息失败: %2$@"
+            "value" : "%1$@\n讀取串流資訊失敗: %2$@"
           }
         }
       }
@@ -392,7 +392,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@  %2$lld×%3$lld  %4$@ fps  标签 %5$@"
+            "value" : "%1$@  %2$lld×%3$lld  %4$@ fps  標籤 %5$@"
           }
         }
       }
@@ -480,7 +480,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 分钟"
+            "value" : "%lld 分鐘"
           }
         }
       }
@@ -524,7 +524,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld 小时 %2$lld 分"
+            "value" : "%1$lld 小時 %2$lld 分"
           }
         }
       }
@@ -590,7 +590,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 集没看"
+            "value" : "%lld 集沒看"
           }
         }
       }
@@ -700,7 +700,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BT.709 (默认)"
+            "value" : "BT.709 (預設)"
           }
         }
       }
@@ -722,7 +722,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "CMVideoFormatDescriptionCreate 失败 %d"
+            "value" : "CMVideoFormatDescriptionCreate 失敗 %d"
           }
         }
       }
@@ -744,7 +744,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "FFmpeg 软件解码 (%@)"
+            "value" : "FFmpeg 軟體解碼 (%@)"
           }
         }
       }
@@ -788,7 +788,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TMDB 令牌"
+            "value" : "TMDB 權杖"
           }
         }
       }
@@ -810,7 +810,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TMDB 令牌…"
+            "value" : "TMDB 權杖…"
           }
         }
       }
@@ -832,7 +832,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TMDB 令牌无效"
+            "value" : "TMDB 權杖無效"
           }
         }
       }
@@ -854,7 +854,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TMDB 返回错误 %lld"
+            "value" : "TMDB 傳回錯誤 %lld"
           }
         }
       }
@@ -876,7 +876,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上一个: %@"
+            "value" : "上一個: %@"
           }
         }
       }
@@ -898,7 +898,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上一个文件"
+            "value" : "上一個檔案"
           }
         }
       }
@@ -942,7 +942,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下一个: %@"
+            "value" : "下一個: %@"
           }
         }
       }
@@ -986,7 +986,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下一个文件"
+            "value" : "下一個檔案"
           }
         }
       }
@@ -1074,7 +1074,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "之前選的裝置 (未連接)"
+            "value" : "之前選的裝置 (未連線)"
           }
         }
       }
@@ -1118,7 +1118,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从上次的位置 %@ 继续播放"
+            "value" : "從上次的位置 %@ 繼續播放"
           }
         }
       }
@@ -1140,7 +1140,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从头播放"
+            "value" : "從頭播放"
           }
         }
       }
@@ -1162,7 +1162,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从片库移除“%@”？"
+            "value" : "從片庫移除「%@」？"
           }
         }
       }
@@ -1184,7 +1184,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从片库移除…"
+            "value" : "從片庫移除…"
           }
         }
       }
@@ -1228,7 +1228,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "会退出这个服务器的登录。服务器上的内容和观看记录不受影响。"
+            "value" : "會登出這個伺服器。伺服器上的內容和觀看記錄不受影響。"
           }
         }
       }
@@ -1272,7 +1272,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用这个"
+            "value" : "使用這個"
           }
         }
       }
@@ -1294,7 +1294,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存"
+            "value" : "儲存"
           }
         }
       }
@@ -1316,7 +1316,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全屏 (F)"
+            "value" : "全螢幕 (F)"
           }
         }
       }
@@ -1338,7 +1338,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全屏 (⌃⌘F)"
+            "value" : "全螢幕 (⌃⌘F)"
           }
         }
       }
@@ -1382,7 +1382,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全部视频"
+            "value" : "全部影片"
           }
         }
       }
@@ -1404,7 +1404,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享已连接, 但找不到这个文件:\n%@"
+            "value" : "共享已連線, 但找不到這個檔案:\n%@"
           }
         }
       }
@@ -1426,7 +1426,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关于 Luce"
+            "value" : "關於 Luce"
           }
         }
       }
@@ -1448,7 +1448,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭"
+            "value" : "關閉"
           }
         }
       }
@@ -1492,7 +1492,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "减慢"
+            "value" : "減慢"
           }
         }
       }
@@ -1514,7 +1514,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分辨率"
+            "value" : "解析度"
           }
         }
       }
@@ -1536,7 +1536,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换字幕"
+            "value" : "切換字幕"
           }
         }
       }
@@ -1558,7 +1558,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换画面比例"
+            "value" : "切換畫面比例"
           }
         }
       }
@@ -1580,7 +1580,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换音轨"
+            "value" : "切換音軌"
           }
         }
       }
@@ -1646,7 +1646,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前进 1 分钟"
+            "value" : "前進 1 分鐘"
           }
         }
       }
@@ -1668,7 +1668,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前进 10 秒"
+            "value" : "前進 10 秒"
           }
         }
       }
@@ -1690,7 +1690,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前进 10 秒 (→)"
+            "value" : "前進 10 秒 (→)"
           }
         }
       }
@@ -1712,7 +1712,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "剧集"
+            "value" : "劇集"
           }
         }
       }
@@ -1734,7 +1734,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "剧集 · %lld"
+            "value" : "劇集 · %lld"
           }
         }
       }
@@ -1800,7 +1800,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "加载字幕文件…"
+            "value" : "載入字幕檔案…"
           }
         }
       }
@@ -1844,7 +1844,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "参数集无效 (%d)"
+            "value" : "參數集無效 (%d)"
           }
         }
       }
@@ -1910,7 +1910,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取消匹配"
+            "value" : "取消比對"
           }
         }
       }
@@ -1932,7 +1932,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取消置顶"
+            "value" : "取消置頂"
           }
         }
       }
@@ -1954,7 +1954,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只是不再显示, 不会删除任何文件。这个文件夹的观看记录会一起清除。"
+            "value" : "只是不再顯示, 不會刪除任何檔案。這個資料夾的觀看記錄會一起清除。"
           }
         }
       }
@@ -1976,7 +1976,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "名称"
+            "value" : "名稱"
           }
         }
       }
@@ -2042,7 +2042,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后退 1 分钟"
+            "value" : "後退 1 分鐘"
           }
         }
       }
@@ -2064,7 +2064,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后退 10 秒"
+            "value" : "後退 10 秒"
           }
         }
       }
@@ -2086,7 +2086,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后退 10 秒 (←)"
+            "value" : "後退 10 秒 (←)"
           }
         }
       }
@@ -2108,7 +2108,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Finder 中显示"
+            "value" : "在 Finder 中顯示"
           }
         }
       }
@@ -2130,7 +2130,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "地址"
+            "value" : "位址"
           }
         }
       }
@@ -2152,7 +2152,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "地址不对"
+            "value" : "位址不對"
           }
         }
       }
@@ -2174,7 +2174,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "地址格式不对, 应为 smb://服务器/共享/路径/文件"
+            "value" : "位址格式不對, 應為 smb://伺服器/共享/路徑/檔案"
           }
         }
       }
@@ -2196,7 +2196,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音输出"
+            "value" : "聲音輸出"
           }
         }
       }
@@ -2218,7 +2218,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音输出: %@"
+            "value" : "聲音輸出: %@"
           }
         }
       }
@@ -2262,7 +2262,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "失败: %@"
+            "value" : "失敗: %@"
           }
         }
       }
@@ -2394,7 +2394,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "字幕延迟 %@ 秒"
+            "value" : "字幕延遲 %@ 秒"
           }
         }
       }
@@ -2416,7 +2416,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "字幕延迟 +0.1 秒"
+            "value" : "字幕延遲 +0.1 秒"
           }
         }
       }
@@ -2438,7 +2438,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "字幕延迟 −0.1 秒"
+            "value" : "字幕延遲 −0.1 秒"
           }
         }
       }
@@ -2504,7 +2504,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "密码"
+            "value" : "密碼"
           }
         }
       }
@@ -2526,7 +2526,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将视频文件拖到这里，或按 ⌘O 打开\n按 ⇧⌘O 打开网络地址"
+            "value" : "將影片檔案拖到這裡，或按 ⌘O 開啟\n按 ⇧⌘O 開啟網路位址"
           }
         }
       }
@@ -2614,7 +2614,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已经是文件夹里的最后一个"
+            "value" : "已經是資料夾裡的最後一個"
           }
         }
       }
@@ -2636,7 +2636,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已经是文件夹里的第一个"
+            "value" : "已經是資料夾裡的第一個"
           }
         }
       }
@@ -2658,7 +2658,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已经是最后一章"
+            "value" : "已經是最後一章"
           }
         }
       }
@@ -2768,7 +2768,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢复成文件名里的片名, 不再自动匹配"
+            "value" : "恢復成檔名裡的片名, 不再自動比對"
           }
         }
       }
@@ -2790,7 +2790,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打不开: %@"
+            "value" : "打不開: %@"
           }
         }
       }
@@ -2812,7 +2812,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开"
+            "value" : "開啟"
           }
         }
       }
@@ -2834,7 +2834,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開 TMDB 申請頁"
+            "value" : "開啟 TMDB 申請頁"
           }
         }
       }
@@ -2856,7 +2856,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开…"
+            "value" : "開啟…"
           }
         }
       }
@@ -2878,7 +2878,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开剧集页"
+            "value" : "開啟劇集頁"
           }
         }
       }
@@ -2900,7 +2900,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開檔案時"
+            "value" : "開啟檔案時"
           }
         }
       }
@@ -2922,7 +2922,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开最近使用"
+            "value" : "開啟最近使用"
           }
         }
       }
@@ -2944,7 +2944,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开网络地址"
+            "value" : "開啟網路位址"
           }
         }
       }
@@ -2966,7 +2966,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开网络地址…"
+            "value" : "開啟網路位址…"
           }
         }
       }
@@ -2988,7 +2988,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "找不到 %@ 解码器"
+            "value" : "找不到 %@ 解碼器"
           }
         }
       }
@@ -3010,7 +3010,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "找不到這種語言時用檔案的預設軌。從下一個打開的檔案開始生效；正在播放的可以在「音訊和字幕」選單裡換。"
+            "value" : "找不到這種語言時用檔案的預設軌。從下一個開啟的檔案開始生效；正在播放的可以在「音訊和字幕」選單裡換。"
           }
         }
       }
@@ -3032,7 +3032,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "挂载失败: %1$@ (%2$d)"
+            "value" : "掛載失敗: %1$@ (%2$d)"
           }
         }
       }
@@ -3076,7 +3076,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "搜索"
+            "value" : "搜尋"
           }
         }
       }
@@ -3098,7 +3098,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "搜索片名"
+            "value" : "搜尋片名"
           }
         }
       }
@@ -3164,7 +3164,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放/暂停 (空格)"
+            "value" : "播放/暫停 (空白鍵)"
           }
         }
       }
@@ -3208,7 +3208,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "支持 http(s)、ftp、rtsp、rtmp 直链和 smb://服务器/共享/路径。\n需要登录的 http 地址可以写成 http://用户名:密码@服务器/…；smb 会弹出系统登录框。"
+            "value" : "支援 http(s)、ftp、rtsp、rtmp 直接連結和 smb://伺服器/共享/路徑。\n需要登入的 http 位址可以寫成 http://使用者名稱:密碼@伺服器/…；smb 會跳出系統登入視窗。"
           }
         }
       }
@@ -3230,7 +3230,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件"
+            "value" : "檔案"
           }
         }
       }
@@ -3252,7 +3252,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件夹"
+            "value" : "資料夾"
           }
         }
       }
@@ -3340,7 +3340,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无"
+            "value" : "無"
           }
         }
       }
@@ -3362,7 +3362,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无字幕"
+            "value" : "無字幕"
           }
         }
       }
@@ -3384,7 +3384,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无字幕轨"
+            "value" : "無字幕軌"
           }
         }
       }
@@ -3406,7 +3406,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法播放“%@”"
+            "value" : "無法播放「%@」"
           }
         }
       }
@@ -3428,7 +3428,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法识别这个地址"
+            "value" : "無法識別這個位址"
           }
         }
       }
@@ -3450,7 +3450,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法读取"
+            "value" : "無法讀取"
           }
         }
       }
@@ -3472,7 +3472,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法读取字幕: %@"
+            "value" : "無法讀取字幕: %@"
           }
         }
       }
@@ -3494,7 +3494,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无音轨"
+            "value" : "無音軌"
           }
         }
       }
@@ -3538,7 +3538,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "时长"
+            "value" : "時長"
           }
         }
       }
@@ -3560,7 +3560,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "显示"
+            "value" : "顯示"
           }
         }
       }
@@ -3582,7 +3582,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "显示方式"
+            "value" : "顯示方式"
           }
         }
       }
@@ -3604,7 +3604,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "显示详情"
+            "value" : "顯示詳情"
           }
         }
       }
@@ -3626,7 +3626,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂不支持: %@"
+            "value" : "暫不支援: %@"
           }
         }
       }
@@ -3648,7 +3648,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂停"
+            "value" : "暫停"
           }
         }
       }
@@ -3736,7 +3736,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近添加"
+            "value" : "最近新增"
           }
         }
       }
@@ -3758,7 +3758,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近观看"
+            "value" : "最近觀看"
           }
         }
       }
@@ -3780,7 +3780,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器"
+            "value" : "伺服器"
           }
         }
       }
@@ -3802,7 +3802,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器 60 秒没有响应"
+            "value" : "伺服器 60 秒沒有回應"
           }
         }
       }
@@ -3824,7 +3824,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器上的电影和剧集会出现在片库里, 播放原始文件 (不转码), 观看进度同步回服务器。"
+            "value" : "伺服器上的電影和劇集會出現在片庫裡, 播放原始檔案 (不轉碼), 觀看進度同步回伺服器。"
           }
         }
       }
@@ -3846,7 +3846,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器没有响应, 正在重试… %lld 秒"
+            "value" : "伺服器沒有回應, 正在重試… %lld 秒"
           }
         }
       }
@@ -3868,7 +3868,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器返回错误 %lld"
+            "value" : "伺服器傳回錯誤 %lld"
           }
         }
       }
@@ -3912,7 +3912,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "杜比视界"
+            "value" : "杜比視界"
           }
         }
       }
@@ -3934,7 +3934,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "来源"
+            "value" : "來源"
           }
         }
       }
@@ -3956,7 +3956,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标记为已看"
+            "value" : "標記為已看"
           }
         }
       }
@@ -3978,7 +3978,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标记为未看"
+            "value" : "標記為未看"
           }
         }
       }
@@ -4000,7 +4000,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "横图"
+            "value" : "橫圖"
           }
         }
       }
@@ -4022,7 +4022,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "横图 / 海报"
+            "value" : "橫圖 / 海報"
           }
         }
       }
@@ -4044,7 +4044,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在匹配 TMDB… %1$lld/%2$lld"
+            "value" : "正在比對 TMDB… %1$lld/%2$lld"
           }
         }
       }
@@ -4088,7 +4088,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在打开…"
+            "value" : "正在開啟…"
           }
         }
       }
@@ -4110,7 +4110,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在扫描 %@…"
+            "value" : "正在掃描 %@…"
           }
         }
       }
@@ -4132,7 +4132,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在扫描 %1$@… %2$lld"
+            "value" : "正在掃描 %1$@… %2$lld"
           }
         }
       }
@@ -4154,7 +4154,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在更新 TMDB 资料… %1$lld/%2$lld"
+            "value" : "正在更新 TMDB 資料… %1$lld/%2$lld"
           }
         }
       }
@@ -4198,7 +4198,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在读取…"
+            "value" : "正在讀取…"
           }
         }
       }
@@ -4220,7 +4220,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在读取视频信息… %lld"
+            "value" : "正在讀取影片資訊… %lld"
           }
         }
       }
@@ -4242,7 +4242,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在连接 %@…"
+            "value" : "正在連線 %@…"
           }
         }
       }
@@ -4264,7 +4264,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在连接…"
+            "value" : "正在連線…"
           }
         }
       }
@@ -4352,7 +4352,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有 TMDB 令牌"
+            "value" : "沒有 TMDB 權杖"
           }
         }
       }
@@ -4374,7 +4374,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有内容"
+            "value" : "沒有內容"
           }
         }
       }
@@ -4396,7 +4396,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有可以播放的视频或音频"
+            "value" : "沒有可以播放的影片或音訊"
           }
         }
       }
@@ -4418,7 +4418,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有找到“%@”"
+            "value" : "沒有找到「%@」"
           }
         }
       }
@@ -4440,7 +4440,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有章节"
+            "value" : "沒有章節"
           }
         }
       }
@@ -4462,7 +4462,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有符合筛选条件的内容"
+            "value" : "沒有符合篩選條件的內容"
           }
         }
       }
@@ -4484,7 +4484,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有简介。如果片名识别错了, 可以点“重新匹配”。"
+            "value" : "沒有簡介。如果片名識別錯了, 可以點「重新比對」。"
           }
         }
       }
@@ -4506,7 +4506,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有结果, 换个片名试试 (中文、英文名都可以)"
+            "value" : "沒有結果, 換個片名試試 (中文、英文名都可以)"
           }
         }
       }
@@ -4572,7 +4572,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "海报"
+            "value" : "海報"
           }
         }
       }
@@ -4594,7 +4594,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加到片库"
+            "value" : "新增到片庫"
           }
         }
       }
@@ -4616,7 +4616,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加放电影或剧集的文件夹: 本机、外接硬盘, 或者 NAS 上的共享文件夹。\n片库会自动识别电影和剧集, 并记住每部片子看到哪里。\n也可以连接 Jellyfin 或 Emby 服务器。"
+            "value" : "新增放電影或劇集的資料夾: 本機、外接硬碟, 或者 NAS 上的共享資料夾。\n片庫會自動識別電影和劇集, 並記住每部片子看到哪裡。\n也可以連線 Jellyfin 或 Emby 伺服器。"
           }
         }
       }
@@ -4638,7 +4638,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加文件夹…"
+            "value" : "新增資料夾…"
           }
         }
       }
@@ -4660,7 +4660,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加文件夹到片库…"
+            "value" : "新增資料夾到片庫…"
           }
         }
       }
@@ -4682,7 +4682,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除筛选"
+            "value" : "清除篩選"
           }
         }
       }
@@ -4704,7 +4704,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除菜单"
+            "value" : "清除選單"
           }
         }
       }
@@ -4726,7 +4726,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除记录"
+            "value" : "清除記錄"
           }
         }
       }
@@ -4748,7 +4748,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "源文件 P7 双层 → 实时转为 8.1"
+            "value" : "原始檔 P7 雙層 → 即時轉為 8.1"
           }
         }
       }
@@ -4770,7 +4770,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按切换总时长 / 剩余时间"
+            "value" : "點按切換總時長 / 剩餘時間"
           }
         }
       }
@@ -4858,7 +4858,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "片库"
+            "value" : "片庫"
           }
         }
       }
@@ -4880,7 +4880,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "片库用 TMDB 获取片名、海报和简介 (语言跟随界面)。一般不用填, app 自带了一个。\n如果提示令牌无效, 可以在 themoviedb.org → 设置 → API 申请自己的, 把“API 读访问令牌”或“API 密钥”填在这里。留空则用自带的。"
+            "value" : "片庫用 TMDB 取得片名、海報和簡介 (語言跟隨介面)。一般不用填, app 自帶了一個。\n如果提示權杖無效, 可以在 themoviedb.org → 設定 → API 申請自己的, 把「API 讀取存取權杖」或「API 金鑰」填在這裡。留空則用自帶的。"
           }
         }
       }
@@ -4924,7 +4924,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "片库还是空的"
+            "value" : "片庫還是空的"
           }
         }
       }
@@ -4946,7 +4946,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "特别篇"
+            "value" : "特別篇"
           }
         }
       }
@@ -4968,7 +4968,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用户名"
+            "value" : "使用者名稱"
           }
         }
       }
@@ -4990,7 +4990,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用户名或密码不对"
+            "value" : "使用者名稱或密碼不對"
           }
         }
       }
@@ -5012,7 +5012,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "电影"
+            "value" : "電影"
           }
         }
       }
@@ -5034,7 +5034,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "电影 · %lld"
+            "value" : "電影 · %lld"
           }
         }
       }
@@ -5056,7 +5056,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "电影和剧集资料、图片来自 TMDB。\n"
+            "value" : "電影和劇集資料、圖片來自 TMDB。\n"
           }
         }
       }
@@ -5078,7 +5078,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画中画"
+            "value" : "子母畫面"
           }
         }
       }
@@ -5100,7 +5100,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画中画 (⌥⌘P)"
+            "value" : "子母畫面 (⌥⌘P)"
           }
         }
       }
@@ -5122,7 +5122,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画中画打不开: %@"
+            "value" : "子母畫面打不開: %@"
           }
         }
       }
@@ -5144,7 +5144,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画面比例"
+            "value" : "畫面比例"
           }
         }
       }
@@ -5166,7 +5166,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画面比例: %@"
+            "value" : "畫面比例: %@"
           }
         }
       }
@@ -5188,7 +5188,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空使用自带的令牌"
+            "value" : "留空使用自帶的權杖"
           }
         }
       }
@@ -5210,7 +5210,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录失败或没有权限 (%@)"
+            "value" : "登入失敗或沒有權限 (%@)"
           }
         }
       }
@@ -5232,7 +5232,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录已失效, 请重新登录"
+            "value" : "登入已失效, 請重新登入"
           }
         }
       }
@@ -5320,7 +5320,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "码流里找不到完整的参数集"
+            "value" : "位元流裡找不到完整的參數集"
           }
         }
       }
@@ -5408,7 +5408,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移除服务器…"
+            "value" : "移除伺服器…"
           }
         }
       }
@@ -5430,7 +5430,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "窗口"
+            "value" : "視窗"
           }
         }
       }
@@ -5452,7 +5452,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "窗口置顶"
+            "value" : "視窗置頂"
           }
         }
       }
@@ -5474,7 +5474,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "章节"
+            "value" : "章節"
           }
         }
       }
@@ -5694,7 +5694,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "纯音频"
+            "value" : "純音訊"
           }
         }
       }
@@ -5716,7 +5716,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "继续"
+            "value" : "繼續"
           }
         }
       }
@@ -5738,7 +5738,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "继续播放"
+            "value" : "繼續播放"
           }
         }
       }
@@ -5760,7 +5760,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "继续观看"
+            "value" : "繼續觀看"
           }
         }
       }
@@ -5782,7 +5782,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "缓冲  已预读 %1$.1f 秒 / %2$d MB"
+            "value" : "緩衝  已預讀 %1$.1f 秒 / %2$d MB"
           }
         }
       }
@@ -5804,7 +5804,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "缓冲中 %lld%%"
+            "value" : "緩衝中 %lld%%"
           }
         }
       }
@@ -5826,7 +5826,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "缩放"
+            "value" : "縮放"
           }
         }
       }
@@ -5848,7 +5848,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网络中断, 正在重连 (%lld/5)…"
+            "value" : "網路中斷, 正在重連 (%lld/5)…"
           }
         }
       }
@@ -5870,7 +5870,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网络中断: %@。按空格重新连接"
+            "value" : "網路中斷: %@。按空白鍵重新連線"
           }
         }
       }
@@ -5892,7 +5892,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网络磁盘 "
+            "value" : "網路磁碟 "
           }
         }
       }
@@ -5914,7 +5914,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自动"
+            "value" : "自動"
           }
         }
       }
@@ -5958,7 +5958,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "裁切填满窗口"
+            "value" : "裁切填滿視窗"
           }
         }
       }
@@ -6002,7 +6002,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "观看"
+            "value" : "觀看"
           }
         }
       }
@@ -6024,7 +6024,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "规格"
+            "value" : "規格"
           }
         }
       }
@@ -6046,7 +6046,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "视频"
+            "value" : "影片"
           }
         }
       }
@@ -6068,7 +6068,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "视频信息"
+            "value" : "影片資訊"
           }
         }
       }
@@ -6156,7 +6156,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "超时"
+            "value" : "逾時"
           }
         }
       }
@@ -6178,7 +6178,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "跟随系统"
+            "value" : "跟隨系統"
           }
         }
       }
@@ -6200,7 +6200,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "跟随系统设置"
+            "value" : "跟隨系統設定"
           }
         }
       }
@@ -6222,7 +6222,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个地址不是 Jellyfin 或 Emby 服务器"
+            "value" : "這個位址不是 Jellyfin 或 Emby 伺服器"
           }
         }
       }
@@ -6244,7 +6244,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这部剧已经不在片库里了"
+            "value" : "這部劇已經不在片庫裡了"
           }
         }
       }
@@ -6266,7 +6266,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这部剧的 %lld 集会一起改。"
+            "value" : "這部劇的 %lld 集會一起改。"
           }
         }
       }
@@ -6288,7 +6288,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这部电影已经不在片库里了"
+            "value" : "這部電影已經不在片庫裡了"
           }
         }
       }
@@ -6310,7 +6310,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "进入全屏幕"
+            "value" : "進入全螢幕"
           }
         }
       }
@@ -6332,7 +6332,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连不上 %1$@ (%2$@)"
+            "value" : "連不上 %1$@ (%2$@)"
           }
         }
       }
@@ -6354,7 +6354,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连不上 TMDB: %@"
+            "value" : "連不上 TMDB: %@"
           }
         }
       }
@@ -6376,7 +6376,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接"
+            "value" : "連線"
           }
         }
       }
@@ -6398,7 +6398,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接 Jellyfin / Emby 服务器"
+            "value" : "連線 Jellyfin / Emby 伺服器"
           }
         }
       }
@@ -6420,7 +6420,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接 Jellyfin / Emby…"
+            "value" : "連線 Jellyfin / Emby…"
           }
         }
       }
@@ -6442,7 +6442,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接中途断开"
+            "value" : "連線中途斷開"
           }
         }
       }
@@ -6464,7 +6464,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接服务器…"
+            "value" : "連線伺服器…"
           }
         }
       }
@@ -6486,7 +6486,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接超时"
+            "value" : "連線逾時"
           }
         }
       }
@@ -6530,7 +6530,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "退出画中画"
+            "value" : "結束子母畫面"
           }
         }
       }
@@ -6552,7 +6552,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择放电影或剧集的文件夹 (可以是 NAS 上已连接的共享文件夹)"
+            "value" : "選擇放電影或劇集的資料夾 (可以是 NAS 上已連線的共享資料夾)"
           }
         }
       }
@@ -6574,7 +6574,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择要播放的视频"
+            "value" : "選擇要播放的影片"
           }
         }
       }
@@ -6596,7 +6596,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選的裝置沒有連接時，暫時用系統的輸出裝置。"
+            "value" : "選的裝置沒有連線時，暫時用系統的輸出裝置。"
           }
         }
       }
@@ -6728,7 +6728,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新匹配…"
+            "value" : "重新比對…"
           }
         }
       }
@@ -6750,7 +6750,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新匹配剧集"
+            "value" : "重新比對劇集"
           }
         }
       }
@@ -6772,7 +6772,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新匹配电影"
+            "value" : "重新比對電影"
           }
         }
       }
@@ -6794,7 +6794,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新匹配这部剧…"
+            "value" : "重新比對這部劇…"
           }
         }
       }
@@ -6838,7 +6838,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新扫描"
+            "value" : "重新掃描"
           }
         }
       }
@@ -6860,7 +6860,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新扫描所有文件夹, 同步服务器"
+            "value" : "重新掃描所有資料夾, 同步伺服器"
           }
         }
       }
@@ -6882,7 +6882,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新登录…"
+            "value" : "重新登入…"
           }
         }
       }
@@ -6904,7 +6904,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新连接…"
+            "value" : "重新連線…"
           }
         }
       }
@@ -6926,7 +6926,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重置延迟"
+            "value" : "重置延遲"
           }
         }
       }
@@ -6970,7 +6970,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隐藏 Luce"
+            "value" : "隱藏 Luce"
           }
         }
       }
@@ -6992,7 +6992,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隐藏其他"
+            "value" : "隱藏其他"
           }
         }
       }
@@ -7036,7 +7036,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "静音"
+            "value" : "靜音"
           }
         }
       }
@@ -7080,7 +7080,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音轨"
+            "value" : "音軌"
           }
         }
       }
@@ -7102,7 +7102,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音轨 (A)"
+            "value" : "音軌 (A)"
           }
         }
       }
@@ -7124,7 +7124,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音轨: %@"
+            "value" : "音軌: %@"
           }
         }
       }
@@ -7190,7 +7190,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音量减小"
+            "value" : "音量減小"
           }
         }
       }
@@ -7234,7 +7234,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音频"
+            "value" : "音訊"
           }
         }
       }
@@ -7256,7 +7256,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音频和字幕"
+            "value" : "音訊和字幕"
           }
         }
       }
@@ -7278,7 +7278,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音频和字幕延迟已重置"
+            "value" : "音訊和字幕延遲已重置"
           }
         }
       }
@@ -7300,7 +7300,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音频延迟 %@ 秒"
+            "value" : "音訊延遲 %@ 秒"
           }
         }
       }
@@ -7322,7 +7322,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音频延迟 +0.05 秒"
+            "value" : "音訊延遲 +0.05 秒"
           }
         }
       }
@@ -7344,7 +7344,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音频延迟 −0.05 秒"
+            "value" : "音訊延遲 −0.05 秒"
           }
         }
       }
@@ -7410,7 +7410,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "首页"
+            "value" : "首頁"
           }
         }
       }
@@ -7960,7 +7960,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "截圖已拷貝到剪貼簿"
+            "value" : "截圖已複製到剪貼簿"
           }
         }
       }
@@ -8180,7 +8180,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⇧⌘S 截圖存成檔案，⌃⇧⌘S 拷貝到剪貼簿。截的是影片原始解析度的畫面，字幕按這個解析度重新排版。HEIC 在支援 HDR 的螢幕和 app 裡保留高光；PNG 到處都能打開。"
+            "value" : "⇧⌘S 截圖存成檔案，⌃⇧⌘S 複製到剪貼簿。截的是影片原始解析度的畫面，字幕按這個解析度重新排版。HEIC 在支援 HDR 的螢幕和 app 裡保留高光；PNG 到處都能開啟。"
           }
         }
       }
@@ -9456,7 +9456,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看新版本"
+            "value" : "檢視新版本"
           }
         }
       }
@@ -9633,7 +9633,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接网络共享…"
+            "value" : "連線網路共享…"
           }
         }
       }
@@ -9655,7 +9655,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接网络共享"
+            "value" : "連線網路共享"
           }
         }
       }
@@ -9677,7 +9677,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "局域网里的 SMB 服务器 (NAS、其他电脑)。连接后由系统登录、选择共享, 再选要加入片库的文件夹。"
+            "value" : "區域網路中的 SMB 伺服器 (NAS、其他電腦)。連線後由系統登入、選擇共享, 再選要加入片庫的資料夾。"
           }
         }
       }
@@ -9699,7 +9699,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Luce 没有本地网络权限。请在“系统设置 › 隐私与安全性 › 本地网络”里打开。"
+            "value" : "Luce 沒有本機網路權限。請在「系統設定 › 隱私權與安全性 › 本機網路」裡開啟。"
           }
         }
       }
@@ -9721,7 +9721,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在查找…"
+            "value" : "正在查詢…"
           }
         }
       }
@@ -9743,7 +9743,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或输入地址, 例如 smb://192.168.1.10/影视"
+            "value" : "或輸入位址, 例如 smb://192.168.1.10/影視"
           }
         }
       }
@@ -9765,7 +9765,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网络共享…"
+            "value" : "網路共享…"
           }
         }
       }
@@ -9787,7 +9787,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (来自码流)"
+            "value" : " (來自位元流)"
           }
         }
       }
@@ -9809,7 +9809,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " (服务器)"
+            "value" : " (伺服器)"
           }
         }
       }
