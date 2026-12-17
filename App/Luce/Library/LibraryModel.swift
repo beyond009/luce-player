@@ -331,7 +331,8 @@ final class LibraryModel: ObservableObject {
 
     /// Rematches to the TMDB entry the user picked. Shows: the whole show together, with each episode's title and still. Returns the new show ID (the show page must move to it)
     @discardableResult
-    func rematch(_ target: RematchTarget, to m: TMDB.Match) async -> String? {
+    func rematch(_ target: RematchTarget, to picked: TMDB.Match) async -> String? {
+        let m = await TMDB.completed(picked, tv: target.isShow) ?? picked
         let ids = target.items.map(\.id)
         store.clearMatch(ids)
         let eps = target.isShow ? await TMDB.episodes(tv: m.id, seasons: Set(target.items.compactMap(\.season))) : [:]

@@ -23,11 +23,16 @@ enum TMDB {
     static let apiHosts = ["https://api.tmdb.org/3", "https://api.themoviedb.org/3"]
     static let imageBase = "https://images.tmdb.org/t/p/"
     static let imageHosts = ["images.tmdb.org", "image.tmdb.org"]
-    /// Detail language follows the UI language: Chinese UI (Simplified/Traditional) uses zh-CN, everything else en-US.
+    /// Detail language follows the UI language: Simplified Chinese uses zh-CN, Traditional Chinese zh-TW (zh-HK in Hong Kong and Macau),
+    /// everything else en-US.
     /// Each item records the language of its details (items.tmdb_lang); when the UI language changes, details are refetched by the existing TMDB ID (no rematching)
     static var language: String {
-        (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("zh") ? "zh-CN" : "en-US"
+        let ui = Bundle.main.preferredLocalizations.first ?? "en"
+        if ui.hasPrefix("zh-Hant") { return ["HK", "MO"].contains(Locale.current.region?.identifier ?? "") ? "zh-HK" : "zh-TW" }
+        return ui.hasPrefix("zh") ? "zh-CN" : "en-US"
     }
+    /// Traditional Chinese translations on TMDB are thinner than Simplified ones: titles and overviews missing in them are taken from zh-CN
+    static var fallbackLanguage: String? { language.hasPrefix("zh-") && language != "zh-CN" ? "zh-CN" : nil }
 
     /// The user's own token from settings (v4 read access token, or v3 API key)
     static var userToken: String? {
@@ -117,7 +122,18 @@ enum TMDB {
     /// Fetches details by ID (to fill in posters etc.; the user's chosen match is not changed)
     static func details(id: Int, tv: Bool) async throws -> Match? {
         let d = try await get(tv ? "/tv/\(id)" : "/movie/\(id)")
-        return d.isEmpty ? nil : match(d, tv: tv)
+        return d.isEmpty ? nil : await completed(match(d, tv: tv), tv: tv)
+    }
+
+    /// Without a translation in the UI language TMDB gives the original title and an empty overview: those are taken from the fallback language.
+    /// A title equal to the original also belongs to films made in that language; there the fallback gives the original title again, which changes nothing
+    static func completed(_ m: Match?, tv: Bool) async -> Match? {
+        guard let m, let fb = fallbackLanguage, m.overview == nil || m.originalTitle == nil,
+              let d = try? await get(tv ? "/tv/\(m.id)" : "/movie/\(m.id)", ["language": fb]), let f = match(d, tv: tv) else { return m }
+        var out = m
+        if out.overview == nil { out.overview = f.overview }
+        if out.originalTitle == nil, f.originalTitle != nil { out.title = f.title; out.originalTitle = f.originalTitle }
+        return out
     }
 
     /// For manual rematching: lists all search results for the user to pick from
@@ -155,7 +171,7 @@ enum TMDB {
                 if let y { query["year"] = String(y) }
                 let r = (try await get("/search/movie", query))["results"] as? [[String: Any]] ?? []
                 if let best = pick(r, year: year, title: q, titleKeys: ["title", "original_title"], dateKey: "release_date") {
-                    return match(best, tv: false)
+                    return await completed(match(best, tv: false), tv: false)
                 }
             }
         }
@@ -166,7 +182,7 @@ enum TMDB {
         for q in queries(for: title) {
             let r = (try await get("/search/tv", ["query": q, "include_adult": "false"]))["results"] as? [[String: Any]] ?? []
             if let best = pick(r, year: year, title: q, titleKeys: ["name", "original_name"], dateKey: "first_air_date") {
-                return match(best, tv: true)
+                return await completed(match(best, tv: true), tv: true)
             }
         }
         return nil
@@ -200,9 +216,24 @@ enum TMDB {
         return eps
     }
 
-    /// Episodes of one season: episode number → title, still, overview
+    /// Episodes of one season: episode number → title, still, overview.
+    /// Untranslated episodes come with a placeholder title ("第 3 集", "Episode 3") and no overview: those are taken from the fallback language
     static func season(tv id: Int, season: Int) async throws -> [Int: EpisodeInfo] {
-        let d = try await get("/tv/\(id)/season/\(season)")
+        var out = try await episodeList(tv: id, season: season, language: nil)
+        if let fb = fallbackLanguage, out.values.contains(where: { $0.overview == nil || isPlaceholder($0.name) }),
+           let more = try? await episodeList(tv: id, season: season, language: fb) {
+            for (n, f) in more {
+                guard var e = out[n] else { continue }
+                if e.overview == nil { e.overview = f.overview }
+                if isPlaceholder(e.name), !isPlaceholder(f.name) { e.name = f.name }
+                out[n] = e
+            }
+        }
+        return out
+    }
+
+    private static func episodeList(tv id: Int, season: Int, language: String?) async throws -> [Int: EpisodeInfo] {
+        let d = try await get("/tv/\(id)/season/\(season)", language.map { ["language": $0] } ?? [:])
         var out: [Int: EpisodeInfo] = [:]
         for e in d["episodes"] as? [[String: Any]] ?? [] {
             if let n = e["episode_number"] as? Int {
@@ -211,6 +242,12 @@ enum TMDB {
             }
         }
         return out
+    }
+
+    /// TMDB's stand-in for an episode title it has no translation for
+    static func isPlaceholder(_ name: String?) -> Bool {
+        guard let n = name?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return true }
+        return n.range(of: #"^(第\s*\d+\s*集|Episode\s+\d+)$"#, options: .regularExpression) != nil
     }
 }
 
