@@ -20,7 +20,6 @@ final class ScrubBar: NSView {
     private var dragValue: Double = 0
     private var tracking: NSTrackingArea?
 
-    private static let playedGradient = NSGradient(colors: [Palette.apricot, Palette.rose])!
 
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -109,7 +108,8 @@ final class ScrubBar: NSView {
         let p = dragging ? dragValue : played
         let pw = r.width * CGFloat(max(0, min(1, p)))
         if pw > 0 {
-            Self.playedGradient.draw(in: CGRect(x: r.minX, y: r.minY, width: pw, height: r.height), angle: 0)
+            NSColor.controlAccentColor.setFill()   // the system accent, like the volume slider and the menus
+            CGRect(x: r.minX, y: r.minY, width: pw, height: r.height).fill()
         }
         // Chapter ticks: 2 pt gaps cut into the track
         NSGraphicsContext.current?.compositingOperation = .clear
