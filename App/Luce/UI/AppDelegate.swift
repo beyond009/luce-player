@@ -110,8 +110,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global(qos: .utility).async { DiscImage.detachLeftovers() }
         PlayerTarget.shared.player = player
         library = LibraryWindowController { [weak self] url, start in self?.player.open(url, startAt: start) }
-        player.libraryNeighbor = { [weak self] url, offset in
-            MainActor.assumeIsolated { self?.library.model.neighbor(of: url, offset: offset) }
+        player.libraryNavigation = { [weak self] url in
+            MainActor.assumeIsolated { self?.library.model.episodeNavigation(for: url) ?? .notLibraryEpisode }
+        }
+        player.libraryOpenTarget = { [weak self] id in
+            MainActor.assumeIsolated { self?.library.model.openTarget(forItemID: id) }
+        }
+        player.libraryUpcomingURLs = { [weak self] id in
+            MainActor.assumeIsolated { self?.library.model.upcomingEpisodeURLs(afterItemID: id) ?? [] }
+        }
+        player.libraryMetadata = { [weak self] url in
+            MainActor.assumeIsolated { self?.library.model.tmdbMetadata(for: url) }
+        }
+        player.libraryMetadataByID = { [weak self] id in
+            MainActor.assumeIsolated { self?.library.model.tmdbMetadata(forItemID: id) }
         }
         launched = true
 

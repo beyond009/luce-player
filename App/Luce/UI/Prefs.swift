@@ -3,12 +3,18 @@
 import Foundation
 
 enum Prefs {
+    enum SkipSegmentsMode: String, CaseIterable {
+        case button, auto, off
+    }
+
     private static var d: UserDefaults { .standard }
 
     static func registerDefaults() {
         d.register(defaults: [
             "resumePlayback": true,
             "autoPlayNext": true,
+            "skipSegmentsMode": "button",
+            "skipSegmentsOnline": true,
             "skipSeconds": 10.0,
             "preferredAudioLanguage": "",
             "preferredSubtitleLanguage": "",
@@ -32,6 +38,10 @@ enum Prefs {
     static var resumePlayback: Bool { d.bool(forKey: "resumePlayback") }
     /// When finished, play the next item in the folder / library automatically
     static var autoPlayNext: Bool { d.bool(forKey: "autoPlayNext") }
+    /// Intro / credits skipping: show a skip button, skip automatically, or off
+    static var skipSegmentsMode: SkipSegmentsMode { SkipSegmentsMode(rawValue: d.string(forKey: "skipSegmentsMode") ?? "") ?? .button }
+    /// Query TheIntroDB when server markers and embedded chapters have no intro / credits
+    static var skipSegmentsOnline: Bool { d.bool(forKey: "skipSegmentsOnline") }
     /// Seconds skipped by ← → and the control buttons
     static var skipSeconds: Double {
         let v = d.double(forKey: "skipSeconds")

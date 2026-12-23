@@ -906,6 +906,229 @@ do {
           "\(opened.path) vs \(list.first?.path ?? "-")")
     let album = MediaFiles.folderPlaylist(for: dir.appendingPathComponent("album 2.flac"))
     check(album.map(\.lastPathComponent) == ["album 1.flac", "album 2.flac"], "playlist: audio lists the folder's audio")
+
+    // PlaylistNavigation.resolve: all cases
+    let navEmpty = PlaylistNavigation.resolve(currentURL: nil, isDisc: false, folderPlaylist: list, library: .notLibraryEpisode)
+    check(!navEmpty.showButtons && !navEmpty.hasPrevious && !navEmpty.hasNext, "nav: nil URL hides buttons")
+
+    let single = [list[0]]
+    let navSingle = PlaylistNavigation.resolve(currentURL: list[0], isDisc: false, folderPlaylist: single, library: .notLibraryEpisode)
+    check(!navSingle.showButtons, "nav: single local video hides buttons")
+
+    let navFirst = PlaylistNavigation.resolve(currentURL: list[0], isDisc: false, folderPlaylist: list, library: .notLibraryEpisode)
+    check(navFirst.showButtons && !navFirst.hasPrevious && navFirst.hasNext && !navFirst.isEpisode
+          && navFirst.nextTitle == "Show S01E2", "nav: folder first item", "\(navFirst)")
+
+    let navMid = PlaylistNavigation.resolve(currentURL: list[1], isDisc: false, folderPlaylist: list, library: .notLibraryEpisode)
+    check(navMid.showButtons && navMid.hasPrevious && navMid.hasNext
+          && navMid.previousTitle == "Show S01E01" && navMid.nextTitle == "Show S01E03", "nav: folder middle item", "\(navMid)")
+
+    let navLast = PlaylistNavigation.resolve(currentURL: list[3], isDisc: false, folderPlaylist: list, library: .notLibraryEpisode)
+    check(navLast.showButtons && navLast.hasPrevious && !navLast.hasNext
+          && navLast.previousTitle == "Show S01E03", "nav: folder last item", "\(navLast)")
+
+    let navAudio = PlaylistNavigation.resolve(currentURL: album[0], isDisc: false, folderPlaylist: album, library: .notLibraryEpisode)
+    check(navAudio.showButtons && !navAudio.hasPrevious && navAudio.hasNext && navAudio.nextTitle == "album 2",
+          "nav: audio album folder uses audio neighbors", "\(navAudio)")
+
+    let navDisc = PlaylistNavigation.resolve(currentURL: list[1], isDisc: true, folderPlaylist: list, library: .notLibraryEpisode)
+    check(!navDisc.showButtons, "nav: standalone Blu-ray disc hides buttons")
+
+    let streamURL = URL(string: "https://example.com/live/stream.m3u8")!
+    let navStream = PlaylistNavigation.resolve(currentURL: streamURL, isDisc: false, folderPlaylist: list, library: .notLibraryEpisode)
+    check(!navStream.showButtons, "nav: plain stream hides buttons")
+
+    let navEpFirst = PlaylistNavigation.resolve(currentURL: list[0], isDisc: false, folderPlaylist: list,
+                                                library: .episode(previous: nil, next: (id: 2, title: "Show S01E02")))
+    check(navEpFirst.showButtons && navEpFirst.isEpisode && !navEpFirst.hasPrevious && navEpFirst.hasNext
+          && navEpFirst.next == .library(id: 2, title: "Show S01E02") && navEpFirst.nextTitle == "Show S01E02",
+          "nav: library episode first", "\(navEpFirst)")
+
+    let navEpMid = PlaylistNavigation.resolve(currentURL: streamURL, isDisc: false, folderPlaylist: [],
+                                              library: .episode(previous: (id: 10, title: "S01E01"), next: (id: 12, title: "S02E01")))
+    check(navEpMid.showButtons && navEpMid.isEpisode && navEpMid.hasPrevious && navEpMid.hasNext
+          && navEpMid.previousTitle == "S01E01" && navEpMid.nextTitle == "S02E01",
+          "nav: library remote / cross-season episode works without folderPlaylist", "\(navEpMid)")
+
+    // Mixed folder: library episode at end of show MUST NOT jump to unrelated movie in folderPlaylist
+    let navMixedEnd = PlaylistNavigation.resolve(currentURL: list[1], isDisc: false, folderPlaylist: list,
+                                                 library: .episode(previous: (id: 1, title: "Show S01E01"), next: nil))
+    check(navMixedEnd.showButtons && navMixedEnd.isEpisode && navMixedEnd.hasPrevious && !navMixedEnd.hasNext,
+          "nav: library episode last does not fall back to unrelated folder file", "\(navMixedEnd)")
+
+    // Single-episode show in mixed folder: hide buttons even though folderPlaylist has other videos
+    let navSingleEp = PlaylistNavigation.resolve(currentURL: list[1], isDisc: false, folderPlaylist: list,
+                                                 library: .episode(previous: nil, next: nil))
+    check(!navSingleEp.showButtons && navSingleEp.isEpisode,
+          "nav: single-episode library show hides buttons in mixed folder", "\(navSingleEp)")
+
+    // Symlinked folder path matching
+    let realDir = dir.resolvingSymlinksInPath()
+    let symTarget = realDir.appendingPathComponent("Show S01E2.mkv")
+    let navSymlink = PlaylistNavigation.resolve(currentURL: symTarget, isDisc: false, folderPlaylist: list, library: .notLibraryEpisode)
+    check(navSymlink.hasPrevious && navSymlink.hasNext, "nav: symlinked path matches folder playlist", "\(navSymlink)")
+
+    // ControlBarLayout geometry: zero overlap, centered play button, proper margins across widths
+    for show in [false, true] {
+        for w in [CGFloat(448), 480, 520, 560, 608, 700, 820] {
+            let l = ControlBarLayout.compute(width: w, showTrackButtons: show)
+            let leftGroup = [l.volumeButton, l.volumeSlider]
+            let centerGroup = show ? [l.prev, l.back, l.play, l.forward, l.next] : [l.back, l.play, l.forward]
+            let rightGroup = [l.audio, l.sub, l.quick, l.pip, l.full]
+            let ordered = leftGroup + centerGroup + rightGroup
+            var ok = abs(l.play.midX - w / 2) <= 1.0 && l.volumeButton.minX >= 16 && l.full.maxX <= w - 16
+            var detail = ""
+            for i in 0..<(ordered.count - 1) {
+                if ordered[i].maxX > ordered[i + 1].minX {
+                    ok = false
+                    detail = "overlap at \(i): \(ordered[i]) vs \(ordered[i + 1])"
+                }
+            }
+            let leftGap = centerGroup.first!.minX - leftGroup.last!.maxX
+            let rightGap = rightGroup.first!.minX - centerGroup.last!.maxX
+            if leftGap < 10 || rightGap < 10 {
+                ok = false
+                detail = "tight gap left=\(leftGap) right=\(rightGap)"
+            }
+            check(ok, "bar layout: width=\(Int(w)) trackButtons=\(show)", detail)
+        }
+    }
+}
+
+// MARK: Skip Intro / Credits (MediaSegments & SegmentSkipper)
+
+do {
+    // Chapters: EN/ZH/JP, numeric prefix, end derivation, false-positive rejections, sanity guardrails
+    let chs: [Chapter] = [
+        Chapter(title: "01. OP", start: 0, end: 8),
+        Chapter(title: "Introduction to Physics", start: 8, end: 14),
+        Chapter(title: "Part A", start: 14, end: 16),
+        Chapter(title: "ED", start: 16, end: 24),
+    ]
+    let fromCh = MediaSegments.fromChapters(chs, duration: 24)
+    check(fromCh.count == 2 && fromCh[0].kind == .intro && fromCh[0].start == 0 && fromCh[0].end == 8
+          && fromCh[1].kind == .outro && fromCh[1].start == 16 && fromCh[1].end == 24,
+          "segments: chapters detect OP and ED, reject prose title", "\(fromCh)")
+
+    let longChs: [Chapter] = [
+        Chapter(title: "前情提要", start: 0, end: 0),
+        Chapter(title: "Opening Credits", start: 45, end: 0),
+        Chapter(title: "The Opening Door", start: 135, end: 0),
+        Chapter(title: "End of the Line", start: 1200, end: 0),
+        Chapter(title: "片尾", start: 2300, end: 0),
+        Chapter(title: "下集预告", start: 2420, end: 0),
+    ]
+    let fromLong = MediaSegments.fromChapters(longChs, duration: 2460)
+    check(fromLong.map(\.kind) == [.recap, .intro, .outro, .preview],
+          "segments: chapters match ZH/EN recap/intro/outro/preview & derive end from next", "\(fromLong)")
+
+    let jpChs: [Chapter] = [
+        Chapter(title: "オープニング", start: 10, end: 100),
+        Chapter(title: "エンディング", start: 1300, end: 1390),
+    ]
+    let fromJP = MediaSegments.fromChapters(jpChs, duration: 1440)
+    check(fromJP.map(\.kind) == [.intro, .outro], "segments: chapters match Japanese OP/ED", "\(fromJP)")
+
+    let badChs: [Chapter] = [
+        Chapter(title: "Intro", start: 10, end: 13),       // too short (<5s)
+        Chapter(title: "Opening", start: 900, end: 990),   // intro in second half
+        Chapter(title: "Ending", start: 100, end: 190),    // outro in first half
+    ]
+    check(MediaSegments.fromChapters(badChs, duration: 1400).isEmpty, "segments: invalid chapters rejected")
+
+    // Jellyfin 10.10+ MediaSegments
+    let jf: [String: Any] = ["Items": [
+        ["Type": "Intro", "StartTicks": 100_000_000, "EndTicks": 950_000_000],
+        ["Type": 4, "StartTicks": 23_000_000_000, "EndTicks": 25_000_000_000],   // clamped to duration
+        ["Type": "Recap", "StartTicks": 0, "EndTicks": 10_000_000],              // too short (1s)
+    ]]
+    let fromJF = MediaSegments.fromJellyfin(jf, duration: 2400)
+    check(fromJF.count == 2 && fromJF[0].kind == .intro && fromJF[0].start == 10 && fromJF[0].end == 95
+          && fromJF[0].source == .server && fromJF[1].kind == .outro && fromJF[1].end == 2400,
+          "segments: Jellyfin string/int types, ticks, clamping", "\(fromJF)")
+
+    // Emby chapters with MarkerType
+    let embyMarked: [[String: Any]] = [
+        ["Name": "Ch 1", "StartPositionTicks": 0, "MarkerType": "Chapter"],
+        ["Name": "Intro Start", "StartPositionTicks": 600_000_000, "MarkerType": "IntroStart"],
+        ["Name": "Intro End", "StartPositionTicks": 1_500_000_000, "MarkerType": "IntroEnd"],
+        ["Name": "Credits", "StartPositionTicks": 23_000_000_000, "MarkerType": "CreditsStart"],
+    ]
+    let fromEmby = MediaSegments.fromEmbyChapters(embyMarked, duration: 2400)
+    check(fromEmby.count == 2 && fromEmby[0].kind == .intro && fromEmby[0].start == 60 && fromEmby[0].end == 150
+          && fromEmby[0].source == .server && fromEmby[1].kind == .outro && fromEmby[1].start == 2300 && fromEmby[1].end == 2400,
+          "segments: Emby MarkerType IntroStart/IntroEnd/CreditsStart", "\(fromEmby)")
+
+    let embyPlain: [[String: Any]] = [
+        ["Name": "OP", "StartPositionTicks": 0],
+        ["Name": "Main", "StartPositionTicks": 900_000_000],
+    ]
+    let fromEmbyPlain = MediaSegments.fromEmbyChapters(embyPlain, duration: 1440)
+    check(fromEmbyPlain.count == 1 && fromEmbyPlain[0].kind == .intro && fromEmbyPlain[0].source == .chapters,
+          "segments: Emby plain chapters fall back to title parsing", "\(fromEmbyPlain)")
+
+    // TheIntroDB
+    let tidb: [String: Any] = [
+        "intro": [["start_ms": NSNull(), "end_ms": 90000]],
+        "credits": [["start_ms": 1350000, "end_ms": NSNull()]],
+        "preview": [["start_ms": 9999000, "end_ms": 10050000]],   // out of range
+    ]
+    let fromTIDB = MediaSegments.fromTheIntroDB(tidb, duration: 1440)
+    check(fromTIDB.count == 2 && fromTIDB[0].start == 0 && fromTIDB[0].end == 90 && fromTIDB[0].source == .online
+          && fromTIDB[1].kind == .outro && fromTIDB[1].start == 1350 && fromTIDB[1].end == 1440,
+          "segments: TheIntroDB null bounds & out-of-range rejection", "\(fromTIDB)")
+
+    // Merge priority: server > chapters > online per kind
+    let merged = MediaSegments.merge(
+        server: [MediaSegment(kind: .intro, start: 10, end: 80, source: .server)],
+        chapters: [MediaSegment(kind: .intro, start: 0, end: 90, source: .chapters),
+                   MediaSegment(kind: .recap, start: 0, end: 30, source: .chapters)],
+        online: [MediaSegment(kind: .intro, start: 5, end: 85, source: .online),
+                 MediaSegment(kind: .outro, start: 1350, end: 1440, source: .online)]
+    )
+    check(merged.count == 3
+          && merged.first(where: { $0.kind == .intro })?.source == .server
+          && merged.first(where: { $0.kind == .recap })?.source == .chapters
+          && merged.first(where: { $0.kind == .outro })?.source == .online,
+          "segments: merge keeps per-kind priority server > chapters > online", "\(merged)")
+
+    // SegmentSkipper state machine
+    var sk = SegmentSkipper()
+    let intro = MediaSegment(kind: .intro, start: 0, end: 8, source: .chapters)
+    let creditsEnd = MediaSegment(kind: .outro, start: 16, end: 24, source: .chapters)
+    sk.setSegments([intro, creditsEnd])
+
+    let eBtn = sk.evaluate(time: 2, duration: 24, playing: true, hasNext: true, loopActive: false, mode: .button)
+    check(eBtn.prompt == .seek(to: 8, segment: intro) && eBtn.autoAction == nil, "skipper: button prompt in intro")
+    check(sk.evaluate(time: 10, duration: 24, playing: true, hasNext: true, loopActive: false, mode: .button).prompt == nil,
+          "skipper: no prompt outside segments")
+    check(sk.evaluate(time: 18, duration: 24, playing: true, hasNext: true, loopActive: false, mode: .button).prompt == .playNext(segment: creditsEnd),
+          "skipper: outro to EOF with next prompts playNext")
+    check(sk.evaluate(time: 18, duration: 24, playing: true, hasNext: false, loopActive: false, mode: .button).prompt == nil,
+          "skipper: outro to EOF without next hides prompt")
+    check(sk.evaluate(time: 2, duration: 24, playing: true, hasNext: true, loopActive: false, mode: .off).prompt == nil,
+          "skipper: off mode hides prompt")
+
+    // Auto mode: triggers once, never loops on seek-back, pauses/A-B loop defer auto-skip
+    var skAuto = SegmentSkipper()
+    skAuto.setSegments([intro])
+    check(skAuto.evaluate(time: 2, duration: 24, playing: false, hasNext: false, loopActive: false, mode: .auto).autoAction == nil,
+          "skipper: auto does not fire while paused")
+    check(skAuto.evaluate(time: 2, duration: 24, playing: true, hasNext: false, loopActive: true, mode: .auto).autoAction == nil,
+          "skipper: auto does not fire during A-B loop")
+    let fired = skAuto.evaluate(time: 2, duration: 24, playing: true, hasNext: false, loopActive: false, mode: .auto)
+    check(fired.autoAction == .seek(to: 8, segment: intro) && fired.prompt == nil, "skipper: auto fires once")
+    let again = skAuto.evaluate(time: 2, duration: 24, playing: true, hasNext: false, loopActive: false, mode: .auto)
+    check(again.autoAction == nil && again.prompt == .seek(to: 8, segment: intro),
+          "skipper: seeking back after auto-skip shows button instead of looping")
+
+    // Post-credits scene: outro ending before duration-5 seeks instead of playNext
+    var skPost = SegmentSkipper()
+    let postCredits = MediaSegment(kind: .outro, start: 14, end: 18, source: .chapters)
+    skPost.setSegments([postCredits])
+    check(skPost.evaluate(time: 15, duration: 24, playing: true, hasNext: false, loopActive: false, mode: .button).prompt
+          == .seek(to: 18, segment: postCredits),
+          "skipper: outro with post-credits seeks even without next episode")
 }
 
 // MARK: Open-error alert text: the title names the file, the body says why

@@ -10,6 +10,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     lazy var extras = PlayerExtras(self)
     private lazy var quickSettings = QuickSettings(self)
     lazy var nowPlaying = NowPlaying(self)
+    private lazy var skipController = SkipController(self)
     private(set) var engine: PlaybackEngine?
     private(set) var demuxer: Demuxer?
     private(set) var url: URL?
@@ -63,6 +64,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     // Folder playlist
     private var playlist: [URL] = []
+    private var openingURL: URL?
+    private var activeURL: URL? { url ?? openingURL }
+    private var trackNav = TrackNav()
     private var advancing = false
     /// Auto-advance: the files after the one being opened, tried in turn when it can't be played (no alert in between)
     private var advanceRest: [URL] = []
@@ -89,6 +93,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         super.init(window: w)
         w.delegate = self
         playerView.delegate = self
+        playerView.onControlsVisibilityChanged = { [weak self] in self?.skipController.refresh() }
         playerView.infoCopyButton.target = self
         playerView.infoCopyButton.action = #selector(copyDiagnostics(_:))
         // Lid closed / sleep: pause (as AVPlayer does); do not resume automatically on wake
@@ -107,6 +112,13 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 self.subStyle2 = st2
                 self.placement2 = p2
                 self.refreshSubtitles(force: true)
+            }
+        }
+        // Library changed (e.g. scan finished while playing): refresh prev/next buttons
+        NotificationCenter.default.addObserver(forName: LibraryStore.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.activeURL != nil else { return }
+                self.updateTrackNavigation()
             }
         }
     }
@@ -160,11 +172,19 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         }
         carry = nil
         if NetSource.needsMount(url) { mountAndOpen(url); return }
+        let previousPlaylist = playlist
         closeMedia()
+        openingURL = url
+        if url.isFileURL && previousPlaylist.contains(where: { $0.path == url.path }) {
+            playlist = previousPlaylist
+        }
         let token = openToken
         let intr = IOInterrupt()
         opening = intr
         window?.title = NetSource.title(url)
+        playerView.title = NetSource.title(url)
+        updateTrackNavigation()
+        skipController.willOpen(url: url)
         showWindow(nil)
         if !url.isFileURL { playerView.setBusy(String(localized: "正在连接 \(url.host ?? "")…")) }
         else {   // Local files usually open instantly; shown only when slow (e.g. network disks)
@@ -181,8 +201,16 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                 switch r {
                 case .success(let d): self.didOpen(url, d, startAt: startAt)
                 case .failure(DemuxError.cancelled): break
-                case .failure(let e) where self.openingAutomatically: self.skipUnplayable(url, "\(e)")
-                case .failure(let e): self.showOpenError(url, "\(e)")
+                case .failure(let e) where self.openingAutomatically:
+                    self.openingURL = nil
+                    self.playlist = []
+                    self.updateTrackNavigation()
+                    self.skipUnplayable(url, "\(e)")
+                case .failure(let e):
+                    self.openingURL = nil
+                    self.playlist = []
+                    self.updateTrackNavigation()
+                    self.showOpenError(url, "\(e)")
                 }
             }
         }
@@ -261,6 +289,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     private func didOpen(_ url: URL, _ d: Demuxer, startAt explicitStart: Double? = nil) {
         advanceRest = []
+        openingURL = nil
         self.url = url
         demuxer = d
         let i = d.info
@@ -331,6 +360,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             }
         }
         playlist = url.isFileURL && d.disc == nil ? Self.folderPlaylist(for: url) : []   // a disc folder has no folder playlist
+        updateTrackNavigation()
         // Jellyfin / Emby: subtitle files stored next to the video on the server. They arrive after playback has
         // started; one is switched on only if the subtitle choice made at open is still in place.
         if RemotePlayback.shared.isRemote(url) {
@@ -360,6 +390,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if carried == nil { fitWindow(to: frameSize) }   // a reopen keeps the window as the viewer left it
         playerView.hasMedia = true
         nowPlaying.didOpen(url: url, demuxer: d)
+        skipController.didOpen(url: url, demuxer: d, duration: e.duration, audioOnly: d.audioOnly, canSeek: e.canSeek)
 
         var startAt = 0.0
         if let t = explicitStart, e.canSeek {
@@ -405,6 +436,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         scrubPreview?.close()
         scrubPreview = nil
         url = nil
+        openingURL = nil
+        playlist = []
+        trackNav = TrackNav()
+        playerView.setTrackNavigation(previous: nil, next: nil)
         subEvents.removeAll()
         externalSubs.removeAll()
         activeExternal = nil
@@ -418,6 +453,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.showSubtitles([])
         extras.didClose()
         nowPlaying.didClose()
+        skipController.didClose()
         playerView.hasMedia = false
         playerView.setArtwork(nil, title: "", show: false)
         playerView.infoLabel.stringValue = ""
@@ -480,27 +516,65 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     @objc func seekBackwardLong(_ sender: Any?) { seek(by: -60) }
     @objc func restartFromBeginning(_ sender: Any?) { engine?.seek(to: 0) }
 
-    // MARK: Playlist (same folder)
+    // MARK: Playlist (library show order / same folder)
 
     static func folderPlaylist(for url: URL) -> [URL] { MediaFiles.folderPlaylist(for: url) }
 
-    private var playlistIndex: Int? { url.flatMap { u in playlist.firstIndex { $0.path == u.path } } }
-    /// Previous / next episode from the library (arguments: current URL, -1 or 1): used when the folder has none, e.g. server episodes, or the next season in another folder
-    var libraryNeighbor: ((URL, Int) -> URL?)?
-    private var nextURL: URL? { playlistIndex.flatMap { $0 + 1 < playlist.count ? playlist[$0 + 1] : nil } ?? url.flatMap { libraryNeighbor?($0, 1) } }
-    private var previousURL: URL? { playlistIndex.flatMap { $0 > 0 ? playlist[$0 - 1] : nil } ?? url.flatMap { libraryNeighbor?($0, -1) } }
+    private var playlistIndex: Int? { activeURL.flatMap { u in playlist.firstIndex { $0.path == u.path } } }
+    /// Read-only previous / next episode lookup from the library (never mutates RemotePlayback)
+    var libraryNavigation: ((URL) -> PlaylistNavigation.LibraryState)?
+    /// Resolves a library item ID when actually opening it (registers RemotePlayback for server items)
+    var libraryOpenTarget: ((Int) -> (url: URL, startAt: Double?, title: String)?)?
+    /// Upcoming local episode URLs in the same show (used by auto-advance to skip unplayable files)
+    var libraryUpcomingURLs: ((Int) -> [URL])?
+    /// Read-only TMDB metadata for the current file (used by SkipController for TheIntroDB fallback)
+    var libraryMetadata: ((URL) -> (tmdbID: Int, season: Int?, episode: Int?, isMovie: Bool)?)?
+    var libraryMetadataByID: ((Int) -> (tmdbID: Int, season: Int?, episode: Int?, isMovie: Bool)?)?
+    var hasNextTrack: Bool { trackNav.hasNext }
+    func nextTrackMetadata() -> (tmdbID: Int, season: Int?, episode: Int?, isMovie: Bool)? {
+        switch trackNav.next {
+        case .file(let u): return libraryMetadata?(u)
+        case .library(let id, _): return libraryMetadataByID?(id)
+        case nil: return nil
+        }
+    }
+    func refreshSkipSegmentsUI() { skipController.refresh() }
 
-    @objc func playNext(_ sender: Any?) {
-        guard let n = nextURL else { playerView.showToast(String(localized: "已经是文件夹里的最后一个")); return }
-        open(n)
-        playerView.showToast(String(localized: "下一个: \(NetSource.title(n))"))
+    private func updateTrackNavigation() {
+        let current = activeURL
+        let lib = current.flatMap { libraryNavigation?($0) } ?? .notLibraryEpisode
+        let isDisc = demuxer?.disc != nil || (current?.isFileURL == true && BluRay.isDiscRoot(current!.path))
+        trackNav = PlaylistNavigation.resolve(currentURL: current, isDisc: isDisc, folderPlaylist: playlist, library: lib)
+        playerView.setTrackNavigation(previous: trackNav.previousTitle, next: trackNav.nextTitle, isEpisode: trackNav.isEpisode)
     }
 
-    @objc func playPrevious(_ sender: Any?) {
-        guard let p = previousURL else { playerView.showToast(String(localized: "已经是文件夹里的第一个")); return }
-        open(p)
-        playerView.showToast(String(localized: "上一个: \(NetSource.title(p))"))
+    private func navigate(to target: TrackNav.Target?, isNext: Bool) {
+        guard let target else {
+            let msg: String
+            if trackNav.isEpisode {
+                msg = isNext ? String(localized: "已经是最后一集") : String(localized: "已经是第一集")
+            } else if activeURL?.isFileURL == true && demuxer?.disc == nil && !playlist.isEmpty {
+                msg = isNext ? String(localized: "已经是文件夹里的最后一个") : String(localized: "已经是文件夹里的第一个")
+            } else {
+                msg = isNext ? String(localized: "没有下一个") : String(localized: "没有上一个")
+            }
+            playerView.showToast(msg)
+            return
+        }
+        switch target {
+        case .file(let u):
+            open(u)
+            playerView.showToast(isNext ? String(localized: "下一个: \(NetSource.title(u))") : String(localized: "上一个: \(NetSource.title(u))"))
+        case .library(let id, _):
+            guard let resolved = libraryOpenTarget?(id) else { return }
+            open(resolved.url, startAt: resolved.startAt)
+            playerView.showToast(isNext ? String(localized: "下一个: \(resolved.title)") : String(localized: "上一个: \(resolved.title)"))
+        }
     }
+
+    @objc func playNext(_ sender: Any?) { navigate(to: trackNav.next, isNext: true) }
+
+    @objc func playPrevious(_ sender: Any?) { navigate(to: trackNav.previous, isNext: false) }
 
     // MARK: Chapters
 
@@ -967,8 +1041,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             return engine?.canSeek ?? false
         case #selector(stepFrameForward(_:)), #selector(stepFrameBackward(_:)):
             return engine?.canSeek == true && demuxer?.audioOnly == false
-        case #selector(playNext(_:)): return nextURL != nil
-        case #selector(playPrevious(_:)): return previousURL != nil
+        case #selector(playNext(_:)): return trackNav.hasNext
+        case #selector(playPrevious(_:)): return trackNav.hasPrevious
         case #selector(nextChapter(_:)), #selector(previousChapter(_:)): return !chapters.isEmpty
         default:
             return true
@@ -986,16 +1060,32 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.refreshDynamicRangeIfNeeded()
         extras.tick()
         nowPlaying.tick()
+        skipController.tick()
         if engine.playing && engine.isAtEnd && t >= engine.duration - 0.1 {
             if let url { ResumeStore.save(engine.duration, duration: engine.duration, for: url) }   // Finished: clear the resume position, mark watched in the library
-            if Prefs.autoPlayNext, let n = nextURL, !advancing {
-                advancing = true   // Play the next item in the folder automatically
+            if Prefs.autoPlayNext, let target = trackNav.next, !advancing {
+                advancing = true   // Play the next episode in the library or next item in the folder automatically
                 // The ones after it are tried if it can't be played (at most five)
-                let rest = playlistIndex.map { Array(playlist.dropFirst($0 + 2).prefix(5)) } ?? []
-                DispatchQueue.main.async { [weak self] in
-                    self?.open(n, automatically: true)
-                    self?.advanceRest = rest
-                    self?.playerView.showToast(String(localized: "下一个: \(NetSource.title(n))"))
+                switch target {
+                case .file(let n):
+                    let rest = playlistIndex.map { Array(playlist.dropFirst($0 + 2).prefix(5)) } ?? []
+                    DispatchQueue.main.async { [weak self] in
+                        self?.open(n, automatically: true)
+                        self?.advanceRest = rest
+                        self?.playerView.showToast(String(localized: "下一个: \(NetSource.title(n))"))
+                    }
+                case .library(let id, _):
+                    let resolved = libraryOpenTarget?(id)
+                    let rest = libraryUpcomingURLs?(id) ?? []
+                    if let resolved {
+                        DispatchQueue.main.async { [weak self] in
+                            self?.open(resolved.url, startAt: resolved.startAt, automatically: true)
+                            self?.advanceRest = rest
+                            self?.playerView.showToast(String(localized: "下一个: \(resolved.title)"))
+                        }
+                    } else {
+                        advancing = false
+                    }
                 }
                 return
             }
@@ -1264,6 +1354,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     func playerViewTogglePause() { togglePause() }
     func playerViewSkip(_ seconds: Double) { seek(by: seconds) }
+    func playerViewSkipSegment() { _ = skipController.triggerCurrent() }
+    func playerViewPrevious() { playPrevious(nil) }
+    func playerViewNext() { playNext(nil) }
     func playerViewTogglePiP() { extras.togglePiP() }
     func playerViewSetVolume(_ v: Float) {
         volume = max(0, min(1, v))
@@ -1293,6 +1386,20 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             print("[test] preview shown: \(self?.playerView.previewShown ?? false)"); fflush(stdout)
         }
     }
+    @objc func testNavState(_ sender: Any?) {
+        print("[nav] \(playerView.testNavSummary) title=\(window?.title ?? "")"); fflush(stdout)
+    }
+    @objc func testClickNext(_ sender: Any?) { playerView.testClickNext() }
+    @objc func testClickPrev(_ sender: Any?) { playerView.testClickPrev() }
+    @objc func testResizeMin(_ sender: Any?) {
+        guard let w = window else { return }
+        w.setContentSize(w.minSize)
+        playerView.layoutSubtreeIfNeeded()
+    }
+    @objc func testSkipState(_ sender: Any?) {
+        print("[skip] \(skipController.testSummary)"); fflush(stdout)
+    }
+    @objc func testTriggerSkip(_ sender: Any?) { playerView.testClickSkip() }
 
     /// Pinch: resize the window about its centre, keeping its shape
     func playerViewMagnify(by factor: CGFloat) {
@@ -1429,6 +1536,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         case 125: changeVolume(-0.1)                    // ↓
         case 121: nextChapter(nil)                      // Page Down
         case 116: previousChapter(nil)                  // Page Up
+        case 48:                                        // Tab skips active intro/credits prompt
+            if !skipController.triggerCurrent() { return false }
         case 53:                                        // Esc leaves full screen
             if window?.styleMask.contains(.fullScreen) == true { window?.toggleFullScreen(nil) } else { return false }
         default:

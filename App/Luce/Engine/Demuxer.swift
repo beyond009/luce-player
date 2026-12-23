@@ -110,6 +110,7 @@ enum Packet {
 struct Chapter {
     var title: String
     var start: Double
+    var end: Double = 0
 }
 
 struct Track {
@@ -828,7 +829,10 @@ final class Demuxer {
         for k in 0..<Int(ctx.pointee.nb_chapters) {
             guard let c = ctx.pointee.chapters[k]?.pointee else { continue }
             let title = av_dict_get(c.metadata, "title", nil, 0).map { String(cString: $0.pointee.value) } ?? String(localized: "第 \(k + 1) 章")
-            chapters.append(Chapter(title: title, start: Double(c.start) * av_q2d(c.time_base)))
+            let tb = av_q2d(c.time_base)
+            let start = max(0, Double(c.start) * tb)
+            let end = c.end > c.start ? Double(c.end) * tb : 0
+            chapters.append(Chapter(title: title, start: start, end: end))
         }
 
         // Audio: the preferred language from settings, otherwise the track marked default, otherwise the first

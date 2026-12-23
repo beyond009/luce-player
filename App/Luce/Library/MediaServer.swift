@@ -407,6 +407,55 @@ enum MediaServer {
         try await request(a.url, "Videos/\(itemID)/\(sourceID)/Subtitles/\(sub.index)/Stream.\(sub.format)", token: a.token)
     }
 
+    struct ServerSegmentLookup {
+        var segments: [MediaSegment] = []
+        var tmdbID: Int?
+        var season: Int?
+        var episode: Int?
+        var isMovie = false
+    }
+
+    private static func parseTmdbID(_ j: [String: Any]) -> Int? {
+        guard let raw = (j["ProviderIds"] as? [String: Any])?["Tmdb"] else { return nil }
+        if let n = raw as? Int { return n }
+        if let s = raw as? String { return Int(s) }
+        return nil
+    }
+
+    /// Fetches Jellyfin 10.10+ MediaSegments or Emby chapter markers, plus TMDB metadata for optional online fallback.
+    static func mediaSegments(_ a: ServerAccount, itemID: String, duration: Double) async -> ServerSegmentLookup {
+        var result = ServerSegmentLookup()
+        if let data = try? await request(a.url, "MediaSegments/\(itemID)", token: a.token) {
+            result.segments = MediaSegments.fromJellyfin(json(data), duration: duration)
+        }
+        let hasIntro = result.segments.contains { $0.kind == .intro }
+        let hasOutro = result.segments.contains { $0.kind == .outro }
+        guard !hasIntro || !hasOutro else { return result }
+
+        guard let itemData = try? await request(a.url, "Users/\(a.userID)/Items/\(itemID)", token: a.token) else {
+            return result
+        }
+        let j = json(itemData)
+        if result.segments.isEmpty, let chapters = j["Chapters"] as? [[String: Any]] {
+            result.segments = MediaSegments.fromEmbyChapters(chapters, duration: duration)
+        }
+        let needsOnline = Prefs.skipSegmentsOnline
+            && (!result.segments.contains { $0.kind == .intro } || !result.segments.contains { $0.kind == .outro })
+        guard needsOnline else { return result }
+
+        result.isMovie = (j["Type"] as? String) == "Movie"
+        result.season = j["ParentIndexNumber"] as? Int
+        result.episode = j["IndexNumber"] as? Int
+        if result.isMovie {
+            result.tmdbID = parseTmdbID(j)
+        } else if let seriesID = j["SeriesId"] as? String,
+                  let sData = try? await request(a.url, "Users/\(a.userID)/Items/\(seriesID)", token: a.token) {
+            // TheIntroDB requires the series TMDB ID, not the episode's own TMDB ID.
+            result.tmdbID = parseTmdbID(json(sData))
+        }
+        return result
+    }
+
     static func imageURL(_ a: ServerAccount, path: String, maxWidth: Int = 640) -> URL? {
         URL(string: "\(a.url)/\(path)&maxWidth=\(maxWidth)&quality=85")
     }
@@ -470,6 +519,11 @@ final class RemotePlayback {
             out.append((f, name))
         }
         return out
+    }
+
+    func mediaSegments(for url: URL, duration: Double) async -> MediaServer.ServerSegmentLookup {
+        guard let e = entry(url) else { return MediaServer.ServerSegmentLookup() }
+        return await MediaServer.mediaSegments(e.account, itemID: e.itemID, duration: duration)
     }
 
     private func entry(_ url: URL) -> Entry? {

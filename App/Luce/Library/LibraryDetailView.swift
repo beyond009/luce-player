@@ -6,6 +6,14 @@ import SwiftUI
 
 // MARK: Backdrop
 
+private func resumeProgressSuffix(_ item: MediaItem) -> String? {
+    guard item.position > 0, !item.watched else { return nil }
+    if let d = item.duration, d > 0 {
+        return "· \(formatTime(item.position)) / \(formatTime(d))"
+    }
+    return "· \(formatTime(item.position))"
+}
+
 /// Backdrop image + gradient at the bottom, with the title over it
 struct DetailHero<Content: View>: View {
     @ObservedObject var model: LibraryModel
@@ -99,7 +107,14 @@ struct PlayButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             Button { model.play(item) } label: {
-                Label(item.position > 0 ? String(localized: "继续播放") : String(localized: "播放"), systemImage: "play.fill").padding(.horizontal, 8)
+                HStack(spacing: 6) {
+                    Image(systemName: "play.fill")
+                    Text(item.position > 0 ? String(localized: "继续播放") : String(localized: "播放"))
+                    if let prog = resumeProgressSuffix(item) {
+                        Text(prog).font(.callout.monospacedDigit()).opacity(0.85)
+                    }
+                }
+                .padding(.horizontal, 8)
             }
             .controlSize(.large).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             if versions.count > 1 {
@@ -168,13 +183,23 @@ struct ShowView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(show.title).font(.system(size: 34, weight: .bold)).shadow(radius: 6)
                             Text(showMeta(show)).font(.title3).opacity(0.9)
+                            if let p = showProgress(show) {
+                                ProgressView(value: p).tint(.white).frame(width: 260)
+                            }
                         }
                     }
                     VStack(alignment: .leading, spacing: 20) {
                         HStack(spacing: 10) {
                             if let next = show.nextUp ?? show.episodes.first(where: { !$0.watched }) {
                                 Button { model.play(next) } label: {
-                                    Label("\(next.position > 0 ? String(localized: "继续") : String(localized: "播放")) \(next.episodeLabel ?? "")", systemImage: "play.fill").padding(.horizontal, 8)
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "play.fill")
+                                        Text("\(next.position > 0 ? String(localized: "继续") : String(localized: "播放")) \(next.episodeLabel ?? "")")
+                                        if let prog = resumeProgressSuffix(next) {
+                                            Text(prog).font(.callout.monospacedDigit()).opacity(0.85)
+                                        }
+                                    }
+                                    .padding(.horizontal, 8)
                                 }
                                 .controlSize(.large).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                             }
@@ -187,18 +212,20 @@ struct ShowView: View {
                         }
                         ForEach(show.seasons, id: \.self) { s in
                             let eps = show.episodes.filter { $0.season == s }
+                            let watchedCount = eps.filter(\.watched).count
                             HStack {
                                 Text(s == 0 ? String(localized: "特别篇") : String(localized: "第 \(s) 季")).font(.title2.bold())
-                                Text("\(eps.count) 集").foregroundStyle(.secondary)
+                                Text(seasonMeta(count: eps.count, watched: watchedCount)).foregroundStyle(.secondary)
                                 Spacer()
                             }
                             .contextMenu { ItemMenu(model: model, items: eps) }
                             VStack(spacing: 0) {
                                 ForEach(eps) { e in
                                     EpisodeRow(model: model, item: e)
-                                    if e.id != eps.last?.id { Divider() }
+                                    if e.id != eps.last?.id { Divider().padding(.horizontal, 8) }
                                 }
                             }
+                            .padding(.horizontal, -8)
                         }
                     }
                     .padding(24)
@@ -206,9 +233,29 @@ struct ShowView: View {
             }
             .ignoresSafeArea(edges: .top)
             .navigationTitle(show.title)
+            .task(id: show.id) {
+                guard Prefs.skipSegmentsOnline,
+                      let next = show.nextUp ?? show.episodes.first(where: { !$0.watched }),
+                      !next.isRemote, let tmdbID = next.tmdbID else { return }
+                IntroDB.prefetch(tmdbID: tmdbID, season: next.season, episode: next.episode, isMovie: false)
+            }
         } else {
             Text("这部剧已经不在片库里了").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func showProgress(_ show: Show) -> Double? {
+        guard !show.episodes.isEmpty, show.unwatched > 0 else { return nil }
+        let sum = show.episodes.reduce(0.0) { $0 + ($1.watched ? 1.0 : ($1.progress ?? 0.0)) }
+        let p = sum / Double(show.episodes.count)
+        return p > 0 ? p : nil
+    }
+
+    private func seasonMeta(count: Int, watched: Int) -> String {
+        let total = String(localized: "\(count) 集")
+        if watched == count && count > 0 { return "\(total) · \(String(localized: "已看完"))" }
+        if watched > 0 { return "\(total) · \(String(localized: "已看 \(watched) 集"))" }
+        return total
     }
 
     private func showMeta(_ show: Show) -> String {

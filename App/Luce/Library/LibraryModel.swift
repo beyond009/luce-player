@@ -288,14 +288,68 @@ final class LibraryModel: ObservableObject {
 
     func item(_ id: Int) -> MediaItem? { items.first { $0.id == id } }
 
-    /// The player asks for the previous / next episode: by this show's season and episode order in the library (across seasons and folders; server episodes too)
-    func neighbor(of url: URL, offset: Int) -> URL? {
+    /// Display title for prev/next tooltips and toasts
+    private static func navTitle(for item: MediaItem) -> String {
+        if item.kind == .episode {
+            return [item.title, item.episodeLabel, item.episodeName]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        return item.title
+    }
+
+    /// Read-only lookup of previous / next episodes for the current URL (never registers or mutates RemotePlayback).
+    func episodeNavigation(for url: URL) -> PlaylistNavigation.LibraryState {
         let path = url.isFileURL ? url.path : RemotePlayback.shared.libraryPath(for: url)
-        guard let path, let cur = items.first(where: { $0.path == path }), cur.kind == .episode,
-              let eps = show(cur.showKey)?.episodes, let i = eps.firstIndex(where: { $0.id == cur.id }),
-              eps.indices.contains(i + offset) else { return nil }
-        let n = eps[i + offset]
-        return n.isRemote ? playURL(n) : n.url
+        guard let path else { return .notLibraryEpisode }
+        let cur = items.first(where: { $0.path == path }) ?? {
+            guard url.isFileURL else { return nil }
+            let resolved = url.resolvingSymlinksInPath().path
+            return items.first { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == resolved }
+        }()
+        guard let cur, cur.kind == .episode,
+              let eps = show(cur.showKey)?.episodes,
+              let i = eps.firstIndex(where: { $0.id == cur.id }) else { return .notLibraryEpisode }
+        let prev = i > 0 ? (eps[i - 1].id, Self.navTitle(for: eps[i - 1])) : nil
+        let next = i + 1 < eps.count ? (eps[i + 1].id, Self.navTitle(for: eps[i + 1])) : nil
+        return .episode(previous: prev, next: next)
+    }
+
+    /// Resolves a library item ID when actually navigating to play it (registers RemotePlayback for server items).
+    func openTarget(forItemID id: Int) -> (url: URL, startAt: Double?, title: String)? {
+        guard let item = items.first(where: { $0.id == id }) else { return nil }
+        if item.isRemote {
+            guard let url = playURL(item) else { return nil }
+            // Read fresh progress directly from SQLite to avoid the 0.5s debounce on `items` during rapid switching.
+            let fresh = store.item(path: item.path) ?? item
+            let start: Double = (Prefs.resumePlayback && fresh.position > 0 && !fresh.watched) ? fresh.position : 0
+            return (url, start, Self.navTitle(for: item))
+        }
+        return (item.url, nil, Self.navTitle(for: item))
+    }
+
+    /// Read-only TMDB metadata for a local library file (used for TheIntroDB fallback).
+    func tmdbMetadata(for url: URL) -> (tmdbID: Int, season: Int?, episode: Int?, isMovie: Bool)? {
+        guard url.isFileURL else { return nil }
+        let direct = store.item(path: url.path)
+        let resolved = direct ?? {
+            let real = url.resolvingSymlinksInPath().path
+            return items.first { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == real }
+        }()
+        guard let item = resolved, let tmdbID = item.tmdbID else { return nil }
+        return (tmdbID: tmdbID, season: item.season, episode: item.episode, isMovie: item.kind == .movie)
+    }
+
+    func tmdbMetadata(forItemID id: Int) -> (tmdbID: Int, season: Int?, episode: Int?, isMovie: Bool)? {
+        guard let item = items.first(where: { $0.id == id }), !item.isRemote, let tmdbID = item.tmdbID else { return nil }
+        return (tmdbID: tmdbID, season: item.season, episode: item.episode, isMovie: item.kind == .movie)
+    }
+
+    /// Local episode URLs after `id` in the same show (used by auto-advance to skip unplayable files).
+    func upcomingEpisodeURLs(afterItemID id: Int, limit: Int = 5) -> [URL] {
+        guard let cur = items.first(where: { $0.id == id }), cur.kind == .episode,
+              let eps = show(cur.showKey)?.episodes,
+              let i = eps.firstIndex(where: { $0.id == cur.id }) else { return [] }
+        return eps.dropFirst(i + 1).filter { !$0.isRemote }.prefix(limit).map(\.url)
     }
 
     /// Playback URL of a server item (registered with RemotePlayback so progress is reported to the server)

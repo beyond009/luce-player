@@ -267,6 +267,17 @@ private final class PlaybackSettings: SettingsPage {
         row("", checkbox(String(localized: "播完自动播放下一个"), "autoPlayNext"))
         note(String(localized: "下一个: 同一文件夹里的下一个文件, 或片库里的下一集。"))
         spacer()
+        row(String(localized: "片头 / 片尾"), popup([
+            (String(localized: "显示跳过按钮"), "button"),
+            (String(localized: "自动跳过"), "auto"),
+            (String(localized: "关闭"), "off"),
+        ], current: Prefs.skipSegmentsMode.rawValue) { v in
+            UserDefaults.standard.set(v ?? "button", forKey: "skipSegmentsMode")
+            player?.refreshSkipSegmentsUI()
+        })
+        row("", checkbox(String(localized: "从在线数据库查询 (TheIntroDB)"), "skipSegmentsOnline"))
+        note(String(localized: "优先使用 Jellyfin / Emby 服务端标记和视频内嵌章节；缺失时按 TMDB 编号从 TheIntroDB 联网查询。"))
+        spacer()
         let steps: [(String, Double?)] = [5, 10, 15, 30].map { (String(localized: "\(Int($0)) 秒"), Double($0)) }
         row(String(localized: "快进 / 快退"), popup(steps, current: Prefs.skipSeconds) { v in
             UserDefaults.standard.set(v ?? 10, forKey: "skipSeconds")

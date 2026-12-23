@@ -1,5 +1,6 @@
 // Library window UI (SwiftUI): sidebar (Home / Movies / TV Shows / All Videos / each folder), poster grid or episode list on the right.
-// Double-click plays; right-click: Play, Play from Start, Mark as Watched/Unwatched, Show in Finder.
+// Cards click for details and double-click to play; tables select on click and double-click to play; episode rows play on single click.
+// Right-click: Play, Play from Start, Mark as Watched/Unwatched, Show in Finder.
 
 import AppKit
 import SwiftUI
@@ -414,36 +415,85 @@ struct ItemMenu: View {
 struct EpisodeRow: View {
     @ObservedObject var model: LibraryModel
     let item: MediaItem
+    @State private var hovering = false
+
     var body: some View {
-        HStack(spacing: 14) {
-            ThumbView(source: model.cover(item), store: model.store).frame(width: 176)
-                .overlay(alignment: .bottom) {
-                    if let p = item.progress {
-                        GeometryReader { g in
-                            Rectangle().fill(Color.accentColor).frame(width: g.size.width * p, height: 3)
-                        }.frame(height: 3)
+        Button {
+            model.play(item)
+        } label: {
+            HStack(spacing: 14) {
+                ThumbView(source: model.cover(item), store: model.store).frame(width: 176)
+                    .overlay {
+                        if hovering {
+                            Color.black.opacity(0.28)
+                                .overlay {
+                                    Image(systemName: "play.fill")
+                                        .font(.title2)
+                                        .foregroundStyle(.white)
+                                        .shadow(radius: 4)
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if let p = item.progress, !item.watched {
+                            GeometryReader { g in
+                                Capsule().fill(.black.opacity(0.45)).frame(height: 4)
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(Color.accentColor).frame(width: max(4, g.size.width * p), height: 4)
+                                    }
+                            }
+                            .frame(height: 4)
+                            .padding(6)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(item.episodeLabel ?? "").font(.headline.monospacedDigit())
+                        if item.watched {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                        } else if item.position > 0 {
+                            Image(systemName: "circle.lefthalf.filled").foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    Text(item.episodeName ?? item.fileName).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    if let o = item.episodeOverview {
+                        Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(o)
+                    }
+                    HStack(spacing: 6) {
+                        if let meta = episodeMeta {
+                            Text(meta).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Badges(item: item)
                     }
                 }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(item.episodeLabel ?? "").font(.headline.monospacedDigit())
-                    if item.watched { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
-                }
-                Text(item.episodeName ?? item.fileName).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                if let o = item.episodeOverview {
-                    Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(o)
-                }
-                HStack(spacing: 6) {
-                    if let d = item.duration { Text(formatMinutes(d)).font(.caption).foregroundStyle(.secondary) }
-                    Badges(item: item)
-                }
+                Spacer()
             }
-            Spacer()
+            .padding(.vertical, 8)
+            .padding(.horizontal, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? Color.primary.opacity(0.06) : .clear))
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { model.play(item) }
+        .buttonStyle(.plain)
+        .onHover { over in
+            guard over != hovering else { return }
+            hovering = over
+            if over { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .onDisappear {
+            if hovering { hovering = false; NSCursor.pop() }
+        }
         .contextMenu { ItemMenu(model: model, items: [item]) }
+    }
+
+    private var episodeMeta: String? {
+        if !item.watched && item.position > 0 {
+            if let d = item.duration, d > 0 {
+                return "\(formatTime(item.position)) / \(formatTime(d)) · \(String(localized: "剩 \(formatMinutes(max(0, d - item.position)))"))"
+            }
+            return formatTime(item.position)
+        }
+        return item.duration.map(formatMinutes)
     }
 }
 

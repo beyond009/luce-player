@@ -15,6 +15,9 @@ protocol PlayerViewDelegate: AnyObject {
     func playerViewKeyDown(_ e: NSEvent) -> Bool
     var playerViewIsPlaying: Bool { get }
     func playerViewSkip(_ seconds: Double)
+    func playerViewSkipSegment()
+    func playerViewPrevious()
+    func playerViewNext()
     func playerViewSetVolume(_ v: Float)
     func playerViewTogglePiP()
     func playerViewAdjustVolume(by d: Float)
@@ -67,6 +70,7 @@ final class PlayerView: NSView {
     let infoLabel = NSTextField(labelWithString: "")
     /// Under the info panel; shown and hidden with it (setInfoVisible)
     let infoCopyButton = NSButton(title: String(localized: "复制诊断信息"), target: nil, action: nil)
+    private let toastBox = NSView()
     private let toastLabel = NSTextField(labelWithString: "")
     private let emptyLabel = NSTextField(labelWithString: String(localized: "将视频文件拖到这里，或按 ⌘O 打开\n按 ⇧⌘O 打开网络地址"))
     private let busyBox = NSVisualEffectView()   // Spinner + text on a dark rounded background, readable on bright pictures too
@@ -84,6 +88,9 @@ final class PlayerView: NSView {
     private let playButton = NSButton()
     private let backButton = NSButton()
     private let forwardButton = NSButton()
+    private let prevButton = NSButton()
+    private let nextButton = NSButton()
+    private var showTrackButtons = false
     private let scrub = ScrubBar()
     private let timeLabel = NSTextField(labelWithString: "0:00")
     private let durationLabel = NSTextField(labelWithString: "0:00")
@@ -99,11 +106,18 @@ final class PlayerView: NSView {
     private let volumeButton = NSButton()
     private let volumeSlider = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
     /// Time bubble while hovering over the progress bar
+    private let hoverBubbleBox = NSView()
     private let hoverBubble = NSTextField(labelWithString: "")
     /// Picture at the hovered time, above the bubble (hidden until one arrives)
     private let hoverPreview = NSView()
+    private let skipBox = NSVisualEffectView()
+    private let skipTitle = NSTextField(labelWithString: "")
+    private let skipIcon = NSImageView()
+    private let skipButton = NSButton()
     /// Supplies preview pictures (time in seconds, answer on the main thread); nil = no previews for this source
-    var previewSource: ((Double, @escaping (CGImage?) -> Void) -> Void)? { didSet { if previewSource == nil { hoverPreview.isHidden = true } } }
+    var previewSource: ((Double, @escaping (CGImage?) -> Void) -> Void)? {
+        didSet { if previewSource == nil { hoverPreview.isHidden = true; hoverBubbleBox.isHidden = true } }
+    }
     /// Top gradient + title (the title bar hides its title; it shows here while the controls are up)
     private let topShade = CAGradientLayer()
     private let titleLabel = NSTextField(labelWithString: "")
@@ -128,7 +142,7 @@ final class PlayerView: NSView {
     var hasMedia = false {
         didSet {
             emptyLabel.isHidden = hasMedia; emptyIcon.isHidden = hasMedia
-            if hasMedia { showControls() } else { setControlsVisible(true, animated: false); recentList.reload() }
+            if hasMedia { showControls() } else { hoverBubbleBox.isHidden = true; hoverPreview.isHidden = true; setControlsVisible(true, animated: false); recentList.reload() }
             needsLayout = true
         }
     }
@@ -197,16 +211,17 @@ final class PlayerView: NSView {
         infoCopyButton.isHidden = true
         addSubview(infoCopyButton)
 
+        toastBox.wantsLayer = true
+        toastBox.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.65).cgColor
+        toastBox.layer?.cornerRadius = 8
+        toastBox.layer?.masksToBounds = true
+        toastBox.isHidden = true
+        addSubview(toastBox)
         toastLabel.font = .systemFont(ofSize: 14, weight: .medium)
         toastLabel.textColor = .white
         toastLabel.alignment = .center
-        toastLabel.drawsBackground = true
-        toastLabel.backgroundColor = NSColor.black.withAlphaComponent(0.6)
-        toastLabel.wantsLayer = true
-        toastLabel.layer?.cornerRadius = 8
-        toastLabel.layer?.masksToBounds = true
-        toastLabel.isHidden = true
-        addSubview(toastLabel)
+        toastLabel.drawsBackground = false
+        toastBox.addSubview(toastLabel)
 
         topShade.colors = [NSColor.black.withAlphaComponent(0.6).cgColor, NSColor.black.withAlphaComponent(0).cgColor]
         topShade.startPoint = CGPoint(x: 0.5, y: 1)
@@ -221,6 +236,7 @@ final class PlayerView: NSView {
         addSubview(titleLabel)
 
         setupBar()
+        setupSkipButton()
         registerForDraggedTypes([.fileURL, .URL, .string])
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -308,6 +324,10 @@ final class PlayerView: NSView {
         addSubview(bar)
 
         symbolButton(playButton, "pause.fill", String(localized: "播放/暂停 (空格)"), #selector(playClicked))
+        symbolButton(prevButton, "backward.end.fill", String(localized: "上一个 (P)"), #selector(prevClicked))
+        symbolButton(nextButton, "forward.end.fill", String(localized: "下一个 (N)"), #selector(nextClicked))
+        prevButton.isHidden = true
+        nextButton.isHidden = true
         symbolButton(backButton, "gobackward.10", String(localized: "后退 10 秒 (←)"), #selector(backClicked))
         symbolButton(forwardButton, "goforward.10", String(localized: "前进 10 秒 (→)"), #selector(forwardClicked))
         symbolButton(audioButton, "speaker.wave.2.bubble", String(localized: "音轨 (A)"), #selector(audioClicked))
@@ -339,16 +359,17 @@ final class PlayerView: NSView {
         volumeSlider.toolTip = String(localized: "音量 (↑ ↓)")
         bar.addSubview(volumeSlider)
 
+        hoverBubbleBox.wantsLayer = true
+        hoverBubbleBox.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.75).cgColor
+        hoverBubbleBox.layer?.cornerRadius = 5
+        hoverBubbleBox.layer?.masksToBounds = true
+        hoverBubbleBox.isHidden = true
+        addSubview(hoverBubbleBox)
         hoverBubble.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         hoverBubble.textColor = .white
         hoverBubble.alignment = .center
-        hoverBubble.drawsBackground = true
-        hoverBubble.backgroundColor = NSColor.black.withAlphaComponent(0.75)
-        hoverBubble.wantsLayer = true
-        hoverBubble.layer?.cornerRadius = 5
-        hoverBubble.layer?.masksToBounds = true
-        hoverBubble.isHidden = true
-        addSubview(hoverBubble)
+        hoverBubble.drawsBackground = false
+        hoverBubbleBox.addSubview(hoverBubble)
         hoverPreview.wantsLayer = true
         hoverPreview.layer?.backgroundColor = NSColor.black.cgColor
         hoverPreview.layer?.cornerRadius = 6
@@ -361,6 +382,62 @@ final class PlayerView: NSView {
         updateSkipButtons()
         NotificationCenter.default.addObserver(self, selector: #selector(updateSkipButtons),
                                                name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    private func setupSkipButton() {
+        skipBox.material = .hudWindow
+        skipBox.blendingMode = .withinWindow
+        skipBox.state = .active
+        skipBox.appearance = NSAppearance(named: .darkAqua)
+        skipBox.wantsLayer = true
+        skipBox.layer?.cornerRadius = 17
+        skipBox.layer?.masksToBounds = true
+        skipBox.layer?.borderWidth = 1
+        skipBox.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+        skipBox.isHidden = true
+        addSubview(skipBox)
+
+        skipTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+        skipTitle.textColor = .white
+        skipBox.addSubview(skipTitle)
+
+        skipIcon.image = NSImage(systemSymbolName: "forward.end.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11.5, weight: .semibold))
+        skipIcon.contentTintColor = .white
+        skipIcon.imageScaling = .scaleProportionallyDown
+        skipBox.addSubview(skipIcon)
+
+        skipButton.title = ""
+        skipButton.image = nil
+        skipButton.isBordered = false
+        skipButton.bezelStyle = .regularSquare
+        skipButton.target = self
+        skipButton.action = #selector(skipSegmentClicked)
+        skipBox.addSubview(skipButton)
+    }
+
+    /// Shows or hides the floating Skip Intro / Credits pill. Hidden when inactive for full-screen power efficiency.
+    func setSkipPrompt(title: String?, toolTip: String? = nil) {
+        guard let title else {
+            if !skipBox.isHidden { skipBox.isHidden = true }
+            return
+        }
+        if skipTitle.stringValue != title || skipBox.isHidden {
+            skipTitle.stringValue = title
+            skipButton.toolTip = toolTip
+            skipBox.isHidden = false
+            needsLayout = true
+        }
+    }
+
+    var skipPromptVisible: Bool { !skipBox.isHidden }
+    var skipPromptLabel: String { skipTitle.stringValue }
+    var controlsAreVisible: Bool { controlsVisible }
+    var onControlsVisibilityChanged: (() -> Void)?
+    var isMouseOverSkipPrompt: Bool {
+        guard !skipBox.isHidden, let w = window else { return false }
+        let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+        return skipBox.frame.contains(p)
     }
 
     /// The skip interval can be changed in settings; the button icons and tooltips follow
@@ -389,6 +466,23 @@ final class PlayerView: NSView {
     /// Whether Picture in Picture is available (not for audio-only)
     var pipAvailable = true { didSet { pipButton.isEnabled = pipAvailable; pipButton.alphaValue = pipAvailable ? 1 : 0.35 } }
 
+    /// Shows both prev/next buttons when either neighbor exists; disables and dims the unavailable side.
+    func setTrackNavigation(previous: String?, next: String?, isEpisode: Bool = false) {
+        let show = previous != nil || next != nil
+        showTrackButtons = show
+        prevButton.isHidden = !show
+        nextButton.isHidden = !show
+        prevButton.isEnabled = previous != nil
+        nextButton.isEnabled = next != nil
+        prevButton.alphaValue = previous != nil ? 1 : 0.35
+        nextButton.alphaValue = next != nil ? 1 : 0.35
+        let prevBase = isEpisode ? String(localized: "上一集 (P)") : String(localized: "上一个 (P)")
+        let nextBase = isEpisode ? String(localized: "下一集 (N)") : String(localized: "下一个 (N)")
+        prevButton.toolTip = previous.map { "\(prevBase)\n\($0)" } ?? prevBase
+        nextButton.toolTip = next.map { "\(nextBase)\n\($0)" } ?? nextBase
+        needsLayout = true
+    }
+
     /// v above 1 (amplified): the slider stays at its end and the icon takes the accent colour
     func setVolume(_ v: Float) {
         volumeSlider.floatValue = min(1, v)
@@ -404,13 +498,14 @@ final class PlayerView: NSView {
     }
 
     private func showHover(_ h: (Double, CGFloat)?) {
-        guard let (f, x) = h, duration > 0 else { hoverBubble.isHidden = true; hoverPreview.isHidden = true; return }
+        guard let (f, x) = h, duration > 0 else { hoverBubbleBox.isHidden = true; hoverPreview.isHidden = true; return }
         let t = f * duration
         var text = formatTime(t)
         if let c = chapterMarks.last(where: { $0.start <= t + 0.01 }) { text += "  " + c.title }
         hoverBubble.stringValue = text
         hoverBubble.sizeToFit()
-        let w = hoverBubble.frame.width + 14, h: CGFloat = 20
+        let tw = ceil(hoverBubble.frame.width), th = ceil(hoverBubble.frame.height)
+        let w = tw + 14, h: CGFloat = max(20, th + 6)
         let p = convert(CGPoint(x: x, y: scrub.bounds.maxY), from: scrub)
         // Preview picture next to the bubble, in the video's shape: at most 240 pt wide and 150 pt tall
         let shape = displaySize ?? videoSize
@@ -419,15 +514,16 @@ final class PlayerView: NSView {
         // Above the bar; below it when the bar was dragged up to where there is no room above
         let above = previewSource == nil ? h + 6 : h + 6 + 4 + ph
         let up = bar.frame.maxY + above + 8 <= bounds.maxY || bar.frame.minY - above < bounds.minY + 8
-        hoverBubble.frame = CGRect(x: max(8, min(bounds.width - w - 8, p.x - w / 2)).rounded(),
-                                   y: up ? bar.frame.maxY + 6 : bar.frame.minY - 6 - h, width: w, height: h)
-        hoverBubble.isHidden = false
+        hoverBubbleBox.frame = CGRect(x: max(8, min(bounds.width - w - 8, p.x - w / 2)).rounded(),
+                                      y: up ? bar.frame.maxY + 6 : bar.frame.minY - 6 - h, width: w, height: h)
+        hoverBubble.frame = CGRect(x: 7, y: ((h - th) / 2).rounded(), width: tw, height: th)
+        hoverBubbleBox.isHidden = false
         guard let previewSource else { return }
         hoverPreview.frame = CGRect(x: max(8, min(bounds.width - pw - 8, p.x - pw / 2)).rounded(),
-                                    y: (up ? hoverBubble.frame.maxY + 4 : hoverBubble.frame.minY - 4 - ph).rounded(),
+                                    y: (up ? hoverBubbleBox.frame.maxY + 4 : hoverBubbleBox.frame.minY - 4 - ph).rounded(),
                                     width: pw.rounded(), height: ph.rounded())
         previewSource(t) { [weak self] img in
-            guard let self, let img, !self.hoverBubble.isHidden else { return }
+            guard let self, let img, !self.hoverBubbleBox.isHidden else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             self.hoverPreview.layer?.contents = img
@@ -498,18 +594,19 @@ final class PlayerView: NSView {
         durationLabel.frame = CGRect(x: w - pad - tw, y: topY + 3, width: tw, height: 14)
         scrub.frame = CGRect(x: timeLabel.frame.maxX + 4, y: topY, width: durationLabel.frame.minX - timeLabel.frame.maxX - 8, height: 20)
         // Bottom row
-        let rowY: CGFloat = 10, s: CGFloat = 18
-        volumeButton.frame = CGRect(x: pad, y: rowY + 4, width: s, height: s)
-        volumeSlider.frame = CGRect(x: volumeButton.frame.maxX + 8, y: rowY + 5, width: min(90, w * 0.14), height: 16)
-        let big: CGFloat = 26, gap: CGFloat = 26
-        playButton.frame = CGRect(x: ((w - big) / 2).rounded(), y: rowY, width: big, height: big)
-        backButton.frame = CGRect(x: playButton.frame.minX - gap - 20, y: rowY + 3, width: 20, height: 20)
-        forwardButton.frame = CGRect(x: playButton.frame.maxX + gap, y: rowY + 3, width: 20, height: 20)
-        var x = w - pad - s
-        for b in [fullButton, pipButton, quickButton, subButton, audioButton] {
-            b.frame = CGRect(x: x, y: rowY + 4, width: s, height: s)
-            x -= s + 18
-        }
+        let row = ControlBarLayout.compute(width: w, showTrackButtons: showTrackButtons)
+        volumeButton.frame = row.volumeButton
+        volumeSlider.frame = row.volumeSlider
+        prevButton.frame = row.prev
+        backButton.frame = row.back
+        playButton.frame = row.play
+        forwardButton.frame = row.forward
+        nextButton.frame = row.next
+        fullButton.frame = row.full
+        pipButton.frame = row.pip
+        quickButton.frame = row.quick
+        subButton.frame = row.sub
+        audioButton.frame = row.audio
 
         topShade.frame = CGRect(x: 0, y: bounds.height - 80, width: bounds.width, height: 80)
         titleLabel.frame = CGRect(x: 90, y: bounds.height - 26, width: max(0, bounds.width - 180), height: 17)
@@ -520,10 +617,31 @@ final class PlayerView: NSView {
         // Nothing open: the panel is empty, and a lone button would look stray
         infoCopyButton.isHidden = infoLabel.isHidden || infoLabel.stringValue.isEmpty
         infoCopyButton.frame.origin = CGPoint(x: 16, y: infoLabel.frame.minY - infoCopyButton.frame.height - 6)
-        toastLabel.sizeToFit()
-        toastLabel.frame.size.width += 24
-        toastLabel.frame.size.height += 8
-        toastLabel.frame.origin = CGPoint(x: (bounds.width - toastLabel.frame.width) / 2, y: bounds.height - 90)
+        if !toastBox.isHidden {
+            toastLabel.sizeToFit()
+            let tw = ceil(toastLabel.frame.width), th = ceil(toastLabel.frame.height)
+            let bw = tw + 24, bh = th + 12
+            toastBox.frame = CGRect(x: ((bounds.width - bw) / 2).rounded(), y: (bounds.height - 90).rounded(), width: bw, height: bh)
+            toastLabel.frame = CGRect(x: 12, y: ((bh - th) / 2).rounded(), width: tw, height: th)
+        }
+
+        if !skipBox.isHidden {
+            skipTitle.sizeToFit()
+            let padX: CGFloat = 15, gap: CGFloat = 7, iconSide: CGFloat = 13, bh: CGFloat = 34
+            let tw = ceil(skipTitle.frame.width), th = ceil(skipTitle.frame.height)
+            let bw = padX + tw + gap + iconSide + padX
+            let x = max(16, bounds.width - bw - 24)
+            var y: CGFloat = 28
+            if controlsVisible && !bar.isHidden && bar.frame.maxX > x - 16 && bar.frame.minY < y + bh + 12 {
+                y = bar.frame.maxY + 14
+            }
+            y = min(y, max(28, bounds.height - bh - 44))
+            skipBox.layer?.cornerRadius = bh / 2
+            skipBox.frame = CGRect(x: x.rounded(), y: y.rounded(), width: bw.rounded(), height: bh)
+            skipTitle.frame = CGRect(x: padX, y: ((bh - th) / 2).rounded(), width: tw, height: th)
+            skipIcon.frame = CGRect(x: padX + tw + gap, y: ((bh - iconSide) / 2).rounded(), width: iconSide, height: iconSide)
+            skipButton.frame = skipBox.bounds
+        }
     }
 
     /// The control bar's usual place: bottom centre, width follows the window, at most 820
@@ -568,6 +686,9 @@ final class PlayerView: NSView {
     }
     @objc private func backClicked() { delegate?.playerViewSkip(-Prefs.skipSeconds) }
     @objc private func forwardClicked() { delegate?.playerViewSkip(Prefs.skipSeconds) }
+    @objc private func skipSegmentClicked() { delegate?.playerViewSkipSegment() }
+    @objc private func prevClicked() { delegate?.playerViewPrevious() }
+    @objc private func nextClicked() { delegate?.playerViewNext() }
     @objc private func pipClicked() { delegate?.playerViewTogglePiP() }
     @objc private func volumeMoved() {
         setVolume(volumeSlider.floatValue)
@@ -626,12 +747,14 @@ final class PlayerView: NSView {
     private func setControlsVisible(_ v: Bool, animated: Bool) {
         guard v != controlsVisible else { return }
         controlsVisible = v
+        onControlsVisibilityChanged?()
         defer { showSubtitles(lastSubs, second: lastSecond, primaryOn: lastPrimaryOn) }   // Subtitles move up and down with the controls
         let titlebar = window?.standardWindowButton(.closeButton)?.superview
         if v {
             bar.isHidden = false
             titleLabel.isHidden = !hasMedia
             topShade.opacity = hasMedia ? 1 : 0
+            needsLayout = true
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = animated ? 0.15 : 0
                 bar.animator().alphaValue = 1
@@ -649,8 +772,9 @@ final class PlayerView: NSView {
                 guard let self, !self.controlsVisible else { return }
                 self.bar.isHidden = true   // Truly hidden, not just transparent
                 self.titleLabel.isHidden = true
-                self.hoverBubble.isHidden = true
+                self.hoverBubbleBox.isHidden = true
                 self.hoverPreview.isHidden = true
+                self.needsLayout = true
                 self.showSubtitles(self.lastSubs, second: self.lastSecond, primaryOn: self.lastPrimaryOn)
                 if self.window?.styleMask.contains(.fullScreen) == true { NSCursor.setHiddenUntilMouseMoves(true) }
             })
@@ -685,11 +809,11 @@ final class PlayerView: NSView {
 
     func showToast(_ text: String, seconds: TimeInterval = 2.5) {
         toastLabel.stringValue = text
-        toastLabel.isHidden = false
+        toastBox.isHidden = false
         needsLayout = true
         toastTimer?.invalidate()
         toastTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            self?.toastLabel.isHidden = true
+            self?.toastBox.isHidden = true
         }
     }
 
@@ -984,6 +1108,23 @@ final class PlayerView: NSView {
         showHover((f, scrub.bounds.width * CGFloat(f)))
     }
     var previewShown: Bool { !hoverPreview.isHidden && hoverPreview.layer?.contents != nil }
+    func testClickPrev() { if !prevButton.isHidden && prevButton.isEnabled { prevButton.performClick(nil) } }
+    func testClickNext() { if !nextButton.isHidden && nextButton.isEnabled { nextButton.performClick(nil) } }
+    func testClickSkip() { if !skipBox.isHidden { skipButton.performClick(nil) } }
+    var testNavSummary: String {
+        layoutSubtreeIfNeeded()
+        var items: [NSView] = [volumeButton, volumeSlider, backButton, playButton, forwardButton,
+                               audioButton, subButton, quickButton, pipButton, fullButton]
+        if !prevButton.isHidden { items.append(prevButton) }
+        if !nextButton.isHidden { items.append(nextButton) }
+        var hasOverlap = false
+        for i in 0..<items.count {
+            for j in (i + 1)..<items.count {
+                if items[i].frame.intersects(items[j].frame) { hasOverlap = true }
+            }
+        }
+        return "shown=\(showTrackButtons) prev=\(prevButton.isEnabled) next=\(nextButton.isEnabled) overlap=\(hasOverlap) w=\(Int(bounds.width)) barW=\(Int(bar.frame.width))"
+    }
 
     override func magnify(with e: NSEvent) {
         guard hasMedia else { super.magnify(with: e); return }
