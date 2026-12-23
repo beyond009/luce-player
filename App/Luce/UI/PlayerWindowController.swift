@@ -27,7 +27,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var activeExternal: Int?
     private static let externalTag = 100_000
 
-    // Second subtitle: a text subtitle shown above the main one, with its own style and delay. Chosen per file, off at open
+    // Second subtitle: a text subtitle shown above the main one, with its own style and delay. Saved per show / movie.
     private enum SecondSource: Equatable { case stream(Int32), external(Int) }
     private var second: SecondSource?
     private(set) var subDelay2: Double = 0
@@ -37,6 +37,14 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     private var shownAss: [SubEvent] = []   // the last ASS image, redrawn when only the second subtitle changes
     /// Called after the main or second subtitle choice changes (the quick settings page rebuilds itself)
     var onSubtitleChoiceChanged: (() -> Void)?
+    /// Library scope key for subtitle persistence (show key for episodes, item path for remote movies)
+    var librarySubtitleScope: ((URL) -> String?)?
+    private var currentTrackScope: String?
+    private var currentSubFileKey: String?
+    private var restoredTrackPref: SubtitleStore.TrackPref?
+    private var userChangedPrimarySub = false
+    private var userChangedSecondSub = false
+    private var shouldPersistSubtitles: Bool { !isScriptedRun || UserDefaults.standard.bool(forKey: "persistSubtitlesInTest") }
 
     // Settings kept across files
     private var volume: Float = 1
@@ -345,7 +353,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             playerView.previewSource = { [weak preview] t, done in preview?.image(at: t, done) }
         }
 
-        // External subtitles: same-name subtitles next to the video load automatically and are usually preferred (putting them there usually means wanting them); the trade-off with the preferred subtitle language is in TrackLanguage.pickExternal
+        // External subtitles: same-name subtitles next to the video load automatically and are usually preferred;
+        // saved choices for this show / movie take priority over defaults, and delays restore per file.
         if let c = carried {
             externalSubs = c.externals
             activeExternal = c.activeExternal
@@ -353,16 +362,62 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
             subDelay = c.subDelay
             subDelay2 = c.subDelay2
         } else {
+            userChangedPrimarySub = false
+            userChangedSecondSub = false
+            let remotePath = RemotePlayback.shared.libraryPath(for: url)
+            let scope = SubtitleStore.trackScopeKey(for: url, libraryScope: librarySubtitleScope?(url))
+            let fKey = SubtitleStore.fileKey(for: url, remotePath: remotePath)
+            currentTrackScope = scope
+            currentSubFileKey = fKey
+            let sameFile = scope == fKey
+            let saved = SubtitleStore.loadTrackPref(scope: scope)
+            restoredTrackPref = saved
+
             if url.isFileURL { for u in ExternalSubtitle.candidates(for: url) { addExternalSubtitle(u, select: false) } }
-            if let k = TrackLanguage.pickExternal(externalSubs.map(\.url), embedded: d.subtitleTracks) {
+            if sameFile, let saved {
+                for spec in [saved.primary, saved.second] {
+                    if case .external(_, _, _, _, let fp?) = spec,
+                       FileManager.default.fileExists(atPath: fp),
+                       !externalSubs.contains(where: { $0.url.path == fp }) {
+                        addExternalSubtitle(URL(fileURLWithPath: fp), select: false)
+                    }
+                }
+            }
+
+            let emb = embeddedCandidates(from: d)
+            let ext = externalCandidates()
+            var appliedPrimary = false
+            if let prim = saved?.primary,
+               let match = prim.match(embedded: emb, externals: ext, isSecond: false, sameFile: sameFile) {
+                switch match {
+                case .off: d.selectSubtitle(-1); activeExternal = nil; appliedPrimary = true
+                case .embedded(let idx): d.selectSubtitle(idx); activeExternal = nil; appliedPrimary = true
+                case .external(let k): d.selectSubtitle(-1); activeExternal = k; appliedPrimary = true
+                }
+            }
+            if !appliedPrimary, let k = TrackLanguage.pickExternal(externalSubs.map(\.url), embedded: d.subtitleTracks) {
                 d.selectSubtitle(-1)
                 activeExternal = k
+            }
+            if let sec = saved?.second, sec != .off,
+               let match = sec.match(embedded: emb, externals: ext, isSecond: true, sameFile: sameFile,
+                                     excludeEmbedded: activeExternal == nil ? d.selection.subtitleIndex : nil,
+                                     excludeExternal: activeExternal) {
+                switch match {
+                case .embedded(let idx): d.selectSecondSubtitle(idx); second = .stream(idx)
+                case .external(let k): second = .external(k)
+                case .off: break
+                }
+            }
+            if let savedDelay = SubtitleStore.loadDelayPref(fileKey: fKey) {
+                subDelay = savedDelay.delay1
+                subDelay2 = savedDelay.delay2
             }
         }
         playlist = url.isFileURL && d.disc == nil ? Self.folderPlaylist(for: url) : []   // a disc folder has no folder playlist
         updateTrackNavigation()
         // Jellyfin / Emby: subtitle files stored next to the video on the server. They arrive after playback has
-        // started; one is switched on only if the subtitle choice made at open is still in place.
+        // started; restore a saved external choice if still untouched, otherwise apply the default pick.
         if RemotePlayback.shared.isRemote(url) {
             let openedSub = d.selection.subtitleIndex
             Task { [weak self] in
@@ -372,9 +427,28 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
                     let before = self.externalSubs.count
                     for (f, name) in files { self.addExternalSubtitle(f, select: false, name: name) }
                     let added = Array(self.externalSubs[before...])
-                    guard carried == nil, self.activeExternal == nil, d.selection.subtitleIndex == openedSub, !added.isEmpty,
-                          let k = TrackLanguage.pickExternal(added.map(\.url), embedded: d.subtitleTracks) else { return }
-                    self.selectExternal(before + k)
+                    guard carried == nil, !added.isEmpty else { return }
+                    let emb = self.embeddedCandidates(from: d)
+                    let ext = self.externalCandidates()
+                    if !self.userChangedPrimarySub {
+                        if case .external = self.restoredTrackPref?.primary,
+                           let match = self.restoredTrackPref?.primary?.match(embedded: emb, externals: ext, isSecond: false, sameFile: self.currentTrackScope == self.currentSubFileKey),
+                           case .external(let k) = match {
+                            self.selectExternal(k, persist: false)
+                        } else if self.restoredTrackPref?.primary == nil, self.activeExternal == nil, d.selection.subtitleIndex == openedSub,
+                                  let k = TrackLanguage.pickExternal(added.map(\.url), embedded: d.subtitleTracks) {
+                            self.selectExternal(before + k, persist: false)
+                        }
+                    }
+                    if !self.userChangedSecondSub,
+                       case .external = self.restoredTrackPref?.second,
+                       let match = self.restoredTrackPref?.second?.match(embedded: emb, externals: ext, isSecond: true,
+                                                                           sameFile: self.currentTrackScope == self.currentSubFileKey,
+                                                                           excludeEmbedded: self.activeExternal == nil ? d.selection.subtitleIndex : nil,
+                                                                           excludeExternal: self.activeExternal),
+                       case .external(let k) = match {
+                        self.selectSecond(.external(k), persist: false)
+                    }
                 }
             }
         }
@@ -449,6 +523,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         shownSecondKey = ""
         ass = nil
         subDelay = 0
+        currentTrackScope = nil
+        currentSubFileKey = nil
+        restoredTrackPref = nil
+        userChangedPrimarySub = false
+        userChangedSecondSub = false
         advancing = false
         playerView.showSubtitles([])
         extras.didClose()
@@ -674,6 +753,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     /// The main subtitle's delay (keys Z / X). With a second subtitle on, the toast says which one moved
     func changeSubDelay(_ d: Double) {
         subDelay = ((subDelay + d) * 10).rounded() / 10
+        persistSubDelays()
         refreshSubtitles(force: true)
         let v = String(format: "%+.1f", subDelay)
         let head = second == nil ? String(localized: "字幕延迟 \(v) 秒") : String(localized: "主字幕延迟 \(v) 秒")
@@ -682,6 +762,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
 
     func changeSubDelay2(_ d: Double) {
         subDelay2 = ((subDelay2 + d) * 10).rounded() / 10
+        persistSubDelays()
         refreshSubtitles(force: true)
         playerView.showToast(String(localized: "第二字幕延迟 \(String(format: "%+.1f", subDelay2)) 秒") + Self.delayHint(subDelay2))
     }
@@ -693,6 +774,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     @objc func resetDelays(_ sender: Any?) {
         subDelay = 0
         subDelay2 = 0
+        persistSubDelays()
         if let e = engine, e.audioDelay != 0 { e.setAudioDelay(0) }
         refreshSubtitles(force: true)
         playerView.showToast(String(localized: "音频和字幕延迟已重置"))
@@ -716,11 +798,61 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         if select { selectExternal(externalSubs.count - 1) }
     }
 
-    private func selectExternal(_ k: Int) {
+    private func embeddedCandidates(from d: Demuxer) -> [SubtitleTrackSpec.EmbeddedCandidate] {
+        d.subtitleTracks.map {
+            SubtitleTrackSpec.EmbeddedCandidate(index: $0.index, language: $0.language, title: $0.title, codec: $0.codec, isBitmap: $0.isBitmap)
+        }
+    }
+
+    private func externalCandidates() -> [SubtitleTrackSpec.ExternalCandidate] {
+        externalSubs.enumerated().map { k, sub in
+            SubtitleTrackSpec.ExternalCandidate(index: k, url: sub.url, name: sub.name, hasText: sub.events.contains { $0.text != nil })
+        }
+    }
+
+    private func specForEmbedded(_ index: Int32, in d: Demuxer) -> SubtitleTrackSpec {
+        guard index >= 0, let pos = d.subtitleTracks.firstIndex(where: { $0.index == index }) else { return .off }
+        let t = d.subtitleTracks[pos]
+        return .embedded(language: t.language, title: t.title, codec: t.codec, ordinal: pos, isBitmap: t.isBitmap)
+    }
+
+    private func specForExternal(_ k: Int) -> SubtitleTrackSpec {
+        guard externalSubs.indices.contains(k) else { return .off }
+        let sub = externalSubs[k]
+        return .external(tags: TrackLanguage.fileTags(sub.url), name: sub.name,
+                         ext: sub.url.pathExtension.lowercased(), ordinal: k,
+                         filePath: sub.url.isFileURL ? sub.url.path : nil)
+    }
+
+    private func specForSecond(_ src: SecondSource?) -> SubtitleTrackSpec {
+        guard let src else { return .off }
+        switch src {
+        case .stream(let i):
+            guard let d = demuxer else { return .off }
+            return specForEmbedded(i, in: d)
+        case .external(let k):
+            return specForExternal(k)
+        }
+    }
+
+    private func persistSubDelays() {
+        guard let key = currentSubFileKey else { return }
+        SubtitleStore.saveDelayPref(fileKey: key, delay1: subDelay, delay2: subDelay2, enabled: shouldPersistSubtitles)
+    }
+
+    private func selectExternal(_ k: Int, persist: Bool = true) {
         guard externalSubs.indices.contains(k) else { return }
         if demuxer?.selection.subtitleIndex != nil { engine?.selectSubtitle(-1) }
         activeExternal = k
-        if second == .external(k) { second = nil }   // now the main subtitle
+        let clearedSecond = second == .external(k)
+        if clearedSecond { second = nil }   // now the main subtitle
+        if persist {
+            userChangedPrimarySub = true
+            if let scope = currentTrackScope {
+                SubtitleStore.saveTrackPref(scope: scope, primary: specForExternal(k),
+                                            second: clearedSecond ? .off : nil, enabled: shouldPersistSubtitles)
+            }
+        }
         refreshSubtitles(force: true)
         onSubtitleChoiceChanged?()
         playerView.showToast(String(localized: "字幕: \(externalSubs[k].name)"))
@@ -840,11 +972,19 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
         playerView.showToast(String(localized: "音轨: \(name)"))
     }
 
-    private func selectSubtitle(_ index: Int32) {
+    private func selectSubtitle(_ index: Int32, persist: Bool = true) {
         guard let d = demuxer else { return }
         activeExternal = nil
-        if second == .stream(index) { second = nil }   // now the main subtitle (the demuxer drops it as second)
+        let clearedSecond = second == .stream(index)
+        if clearedSecond { second = nil }   // now the main subtitle (the demuxer drops it as second)
         engine?.selectSubtitle(index)
+        if persist {
+            userChangedPrimarySub = true
+            if let scope = currentTrackScope {
+                SubtitleStore.saveTrackPref(scope: scope, primary: specForEmbedded(index, in: d),
+                                            second: clearedSecond ? .off : nil, enabled: shouldPersistSubtitles)
+            }
+        }
         onSubtitleChoiceChanged?()
         let name = d.subtitleTracks.first { $0.index == index }?.label ?? String(localized: "关闭")
         playerView.showToast(String(localized: "字幕: \(name)"))
@@ -886,12 +1026,18 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, Player
     /// The second subtitle can be offered at all: there are at least two subtitles to choose from
     var canUseSecondSubtitle: Bool { allSubtitleSources.count >= 2 }
 
-    private func selectSecond(_ src: SecondSource?) {
+    private func selectSecond(_ src: SecondSource?, persist: Bool = true) {
         guard engine != nil else { return }
         if let src, secondUnavailableReason(src) != nil { return }
         if case .stream(let old) = second, src != .stream(old) { engine?.selectSecondSubtitle(-1) }
         if case .stream(let i) = src, second != src { engine?.selectSecondSubtitle(i) }
         second = src
+        if persist {
+            userChangedSecondSub = true
+            if let scope = currentTrackScope {
+                SubtitleStore.saveTrackPref(scope: scope, second: specForSecond(src), enabled: shouldPersistSubtitles)
+            }
+        }
         refreshSubtitles(force: true)
         onSubtitleChoiceChanged?()
         let n = src.map { name(of: $0) } ?? String(localized: "关闭")

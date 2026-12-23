@@ -27,8 +27,9 @@ if [[ -d $DEPS/lib ]]; then
   mkdir $T/eng && cp Tests/EngineTests.swift $T/eng/main.swift
   swiftc -O $SAN $TARGET -import-objc-header Luce/Support/Bridging-Header.h -I $DEPS/include -L $DEPS/lib \
     -lavformat -lavcodec -lavfilter -lavutil -lswresample -lswscale -ldovi -lass -Xlinker -rpath -Xlinker ${DEPS:A}/lib \
-    Luce/Engine/*.swift Luce/UI/Prefs.swift Luce/UI/SubtitleStyle.swift Luce/UI/UpdateChecker.swift \
-    Luce/UI/ScrollGesture.swift Luce/UI/ScrubPreview.swift Luce/UI/ControlBarLayout.swift Luce/Library/Thumbnailer.swift $T/eng/main.swift -o $OUT/engt
+    Luce/Engine/*.swift Luce/Library/NameParser.swift Luce/UI/Prefs.swift Luce/UI/SubtitleStyle.swift \
+    Luce/UI/SubtitleStore.swift Luce/UI/UpdateChecker.swift Luce/UI/ScrollGesture.swift Luce/UI/ScrubPreview.swift \
+    Luce/UI/ControlBarLayout.swift Luce/Library/Thumbnailer.swift $T/eng/main.swift -o $OUT/engt
   $OUT/engt ../testsuite || fail=1
   defaults delete engt 2>/dev/null || true   # the subtitle-style checks write to the test binary's own defaults
 else

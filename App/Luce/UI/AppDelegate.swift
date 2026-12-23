@@ -125,6 +125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         player.libraryMetadataByID = { [weak self] id in
             MainActor.assumeIsolated { self?.library.model.tmdbMetadata(forItemID: id) }
         }
+        player.librarySubtitleScope = { [weak self] url in
+            MainActor.assumeIsolated { self?.library.model.subtitleScope(for: url) }
+        }
         launched = true
 
         if let p = argPath {

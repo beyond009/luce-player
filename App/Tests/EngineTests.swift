@@ -1131,6 +1131,95 @@ do {
           "skipper: outro with post-credits seeks even without next episode")
 }
 
+// MARK: Subtitle persistence (SubtitleTrackSpec & SubtitleStore)
+
+do {
+    typealias E = SubtitleTrackSpec.EmbeddedCandidate
+    typealias X = SubtitleTrackSpec.ExternalCandidate
+
+    // Cross-episode embedded matching when stream indices shift
+    let ep5Embedded = [
+        E(index: 2, language: "eng", title: "English", codec: "subrip", isBitmap: false),
+        E(index: 3, language: "chi", title: "繁体", codec: "ass", isBitmap: false),
+        E(index: 4, language: "chi", title: "简体", codec: "ass", isBitmap: false),
+        E(index: 5, language: "jpn", title: "PGS", codec: "hdmv_pgs_subtitle", isBitmap: true),
+    ]
+    let savedSimp = SubtitleTrackSpec.embedded(language: "chi", title: "简体", codec: "ass", ordinal: 0, isBitmap: false)
+    check(savedSimp.match(embedded: ep5Embedded, externals: [], isSecond: false, sameFile: false) == .embedded(4),
+          "subtitle store: prefers Simplified Chinese across episodes when stream index shifts")
+
+    let savedTrad = SubtitleTrackSpec.embedded(language: "chi", title: "繁體", codec: "srt", ordinal: 1, isBitmap: false)
+    check(savedTrad.match(embedded: ep5Embedded, externals: [], isSecond: false, sameFile: false) == .embedded(3),
+          "subtitle store: prefers Traditional Chinese over Simplified")
+
+    // Explicit off overrides defaults
+    check(SubtitleTrackSpec.off.match(embedded: ep5Embedded, externals: [], isSecond: false, sameFile: false) == .off,
+          "subtitle store: off spec returns off")
+
+    // Non-matching language returns nil (does not pick arbitrary track)
+    let savedFre = SubtitleTrackSpec.embedded(language: "fre", title: "French", codec: "subrip", ordinal: 0, isBitmap: false)
+    check(savedFre.match(embedded: ep5Embedded, externals: [], isSecond: false, sameFile: false) == nil,
+          "subtitle store: unmatched language returns nil")
+
+    // Second subtitle rejects bitmap tracks and never collides with primary
+    let savedPGS = SubtitleTrackSpec.embedded(language: "jpn", title: "PGS", codec: "hdmv_pgs_subtitle", ordinal: 3, isBitmap: true)
+    check(savedPGS.match(embedded: ep5Embedded, externals: [], isSecond: true, sameFile: false) == nil,
+          "subtitle store: second subtitle rejects bitmap tracks")
+    let savedEng = SubtitleTrackSpec.embedded(language: "eng", title: "English", codec: "subrip", ordinal: 0, isBitmap: false)
+    check(savedEng.match(embedded: ep5Embedded, externals: [], isSecond: true, sameFile: false, excludeEmbedded: 2) == nil,
+          "subtitle store: second subtitle excludes primary track")
+
+    // External subtitles across episodes (by filename tag, server name, unmarked single .srt)
+    let ep5Externals = [
+        X(index: 0, url: URL(fileURLWithPath: "/Shows/Rick S07E05.chs.srt"), name: "chs", hasText: true),
+        X(index: 1, url: URL(fileURLWithPath: "/Shows/Rick S07E05.eng.srt"), name: "eng", hasText: true),
+    ]
+    let extSaved = SubtitleTrackSpec.external(tags: ["chs"], name: "chs", ext: "srt", ordinal: 0,
+                                              filePath: "/Shows/Rick S07E04.chs.srt")
+    check(extSaved.match(embedded: [], externals: ep5Externals, isSecond: false, sameFile: false) == .external(0),
+          "subtitle store: external subtitle matches across episodes by tag")
+
+    let srvExternals = [X(index: 0, url: URL(fileURLWithPath: "/tmp/stream.chi.2.srt"), name: "Chinese (服务器)", hasText: true)]
+    let srvSaved = SubtitleTrackSpec.external(tags: ["chi", "2"], name: "Chinese (服务器)", ext: "srt", ordinal: 0, filePath: nil)
+    check(srvSaved.match(embedded: [], externals: srvExternals, isSecond: false, sameFile: false) == .external(0),
+          "subtitle store: server external subtitle matches by display name")
+
+    let unmarkedExt = [X(index: 0, url: URL(fileURLWithPath: "/Shows/Rick S07E05.srt"), name: "Rick S07E05", hasText: true)]
+    let unmarkedSaved = SubtitleTrackSpec.external(tags: [], name: "Rick S07E04", ext: "srt", ordinal: 0,
+                                                   filePath: "/Shows/Rick S07E04.srt")
+    check(unmarkedSaved.match(embedded: [], externals: unmarkedExt, isSecond: false, sameFile: false) == .external(0),
+          "subtitle store: unmarked single external subtitle matches by ordinal")
+
+    // Scope keys: episodes share scope, movies stay per-file
+    let e1 = URL(fileURLWithPath: "/tmp/Show/Rick.and.Morty.S07E04.mkv")
+    let e2 = URL(fileURLWithPath: "/tmp/Show/Rick.and.Morty.S07E05.mkv")
+    let m1 = URL(fileURLWithPath: "/tmp/Movies/Dune.2021.mkv")
+    let m2 = URL(fileURLWithPath: "/tmp/Movies/Arrival.2016.mkv")
+    check(SubtitleStore.trackScopeKey(for: e1, libraryScope: nil) == SubtitleStore.trackScopeKey(for: e2, libraryScope: nil),
+          "subtitle store: non-library episodes of same show share scope")
+    check(SubtitleStore.trackScopeKey(for: m1, libraryScope: nil) != SubtitleStore.trackScopeKey(for: m2, libraryScope: nil),
+          "subtitle store: movies use distinct per-file scopes")
+    check(SubtitleStore.trackScopeKey(for: e1, libraryScope: "show:tmdb60625") == "show:tmdb60625",
+          "subtitle store: library scope wins")
+
+    // Round-trip save/load on isolated UserDefaults suite
+    let suiteName = "luce.subtitlestore.test.\(getpid())"
+    let ud = UserDefaults(suiteName: suiteName)!
+    defer { ud.removePersistentDomain(forName: suiteName) }
+
+    SubtitleStore.saveTrackPref(scope: "show:tmdb60625", primary: savedSimp, defaults: ud)
+    SubtitleStore.saveTrackPref(scope: "show:tmdb60625", second: savedEng, defaults: ud)
+    let loaded = SubtitleStore.loadTrackPref(scope: "show:tmdb60625", defaults: ud)
+    check(loaded?.primary == savedSimp && loaded?.second == savedEng,
+          "subtitle store: partial updates preserve primary and second", "\(String(describing: loaded))")
+
+    SubtitleStore.saveDelayPref(fileKey: "file:/a.mkv", delay1: 0.5, delay2: -0.2, defaults: ud)
+    let dLoaded = SubtitleStore.loadDelayPref(fileKey: "file:/a.mkv", defaults: ud)
+    check(dLoaded?.delay1 == 0.5 && dLoaded?.delay2 == -0.2, "subtitle store: delay round-trip")
+    SubtitleStore.saveDelayPref(fileKey: "file:/a.mkv", delay1: 0, delay2: 0, defaults: ud)
+    check(SubtitleStore.loadDelayPref(fileKey: "file:/a.mkv", defaults: ud) == nil, "subtitle store: zero delays clear entry")
+}
+
 // MARK: Open-error alert text: the title names the file, the body says why
 
 do {

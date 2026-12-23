@@ -327,6 +327,21 @@ final class LibraryModel: ObservableObject {
         return (item.url, nil, Self.navTitle(for: item))
     }
 
+    /// Scope key for persisting subtitle choices: shared across all episodes of a show, per item for remote movies.
+    func subtitleScope(for url: URL) -> String? {
+        let path = url.isFileURL ? url.path : RemotePlayback.shared.libraryPath(for: url)
+        guard let path else { return nil }
+        let cur = items.first(where: { $0.path == path }) ?? {
+            guard url.isFileURL else { return nil }
+            let real = url.resolvingSymlinksInPath().path
+            return items.first { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == real }
+        }()
+        guard let cur else { return nil }
+        if cur.kind == .episode { return "show:\(cur.showKey)" }
+        if cur.isRemote { return "remote:\(cur.path)" }
+        return nil
+    }
+
     /// Read-only TMDB metadata for a local library file (used for TheIntroDB fallback).
     func tmdbMetadata(for url: URL) -> (tmdbID: Int, season: Int?, episode: Int?, isMovie: Bool)? {
         guard url.isFileURL else { return nil }

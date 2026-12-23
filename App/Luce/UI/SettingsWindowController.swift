@@ -383,7 +383,7 @@ private final class AudioSubtitleSettings: SettingsPage {
         header.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         grid.addRow(with: [NSGridCell.emptyContentView, header])
         secondSubtitleStyleRows()
-        note(String(localized: "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 每个文件单独选, 默认关闭。它总是按纯文字显示, 只支持文字字幕。"))
+        note(String(localized: "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 按剧集或影片记住选择, 默认关闭。它总是按纯文字显示, 只支持文字字幕。"))
         spacer()
 
         row(String(localized: "声音输出"), outputDevicePopup())

@@ -9021,24 +9021,24 @@
         }
       }
     },
-    "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 每个文件单独选, 默认关闭。它总是按纯文字显示, 只支持文字字幕。" : {
+    "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 按剧集或影片记住选择, 默认关闭。它总是按纯文字显示, 只支持文字字幕。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the second subtitle from the Subtitles menu while playing (⇧S cycles through them). It is chosen per file and starts off. It is always shown as plain text, and only text subtitles can be used."
+            "value" : "Choose the second subtitle from the Subtitles menu while playing (⇧S cycles through them). It is remembered per series or movie and starts off. It is always shown as plain text, and only text subtitles can be used."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 每个文件单独选, 默认关闭。它总是按纯文字显示, 只支持文字字幕。"
+            "value" : "第二字幕在播放时从字幕菜单里选 (⇧S 切换), 按剧集或影片记住选择, 默认关闭。它总是按纯文字显示, 只支持文字字幕。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第二字幕在播放時從字幕選單裡選 (⇧S 切換), 每個檔案單獨選, 預設關閉。它總是按純文字顯示, 只支援文字字幕。"
+            "value" : "第二字幕在播放時從字幕選單裡選 (⇧S 切換), 依劇集或影片記住選擇, 預設關閉。它總是按純文字顯示, 只支援文字字幕。"
           }
         }
       }
